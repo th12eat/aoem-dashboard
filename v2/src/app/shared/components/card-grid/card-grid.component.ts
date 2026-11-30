@@ -11,6 +11,9 @@ interface GridCard {
   color?: string;
   /** Optional badge (e.g. "Unlocks Day 2"). */
   badge?: string;
+  /** Optional image (relative to app base) shown above the body — e.g. the
+   * v1.0 activity screenshots on Behemoth's Do-Each-Day cards. */
+  image?: string;
   /** Verbatim body text. */
   desc: string;
 }
@@ -52,6 +55,9 @@ interface CardGridOptions {
               <span class="cg-badge">{{ card.badge }}</span>
             }
           </div>
+          @if (card.image) {
+            <img class="cg-img" [src]="card.image" alt="" loading="lazy" />
+          }
           <div class="cg-desc">{{ card.desc }}</div>
         </div>
       }
@@ -114,6 +120,14 @@ interface CardGridOptions {
         color: var(--text-secondary);
         line-height: 1.5;
         font-size: var(--fs-label);
+      }
+      .cg-img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        margin: 4px 0 10px;
       }
     `,
   ],

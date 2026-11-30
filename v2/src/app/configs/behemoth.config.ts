@@ -88,13 +88,16 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
               { id: 'tame', label: 'Beast Taming', bright: '#8a2d54', dark: '#4a1f30' },
               { id: 'atk', label: 'Attack-Defense', bright: '#2dd4bf', dark: '#134e4a' },
             ],
-            // eventStart = the MATCHMAKING day (dayOffset 0, a Sunday). The
-            // competition proper starts Monday: Beast Taming = +1, Attack-
-            // Defense = +4 (bc: mm1 + tame3 + ad2 = 6 event-days).
+            // One node PER DAY (like v1.0's stageline), grouped by zone band:
+            // Day 1 Matchmaking · Days 2–4 Beast Taming · Days 5–6 Attack-Defense.
+            // eventStart = the Matchmaking day (dayOffset 0).
             stages: [
               { dayLabel: 'Day 1', label: 'Matchmaking', zone: 'mm', dayOffset: 0 },
-              { dayLabel: 'Days 2–4', label: 'Beast Taming', zone: 'tame', dayOffset: 1 },
-              { dayLabel: 'Days 5–6', label: 'Attack-Defense', zone: 'atk', dayOffset: 4 },
+              { dayLabel: 'Day 2', label: 'Beast Taming', zone: 'tame', dayOffset: 1 },
+              { dayLabel: 'Day 3', label: 'Cultivation', zone: 'tame', dayOffset: 2 },
+              { dayLabel: 'Day 4', label: 'Final Taming', zone: 'tame', dayOffset: 3 },
+              { dayLabel: 'Day 5', label: 'Attack Phase', zone: 'atk', dayOffset: 4 },
+              { dayLabel: 'Day 6', label: 'Defense Phase', zone: 'atk', dayOffset: 5 },
             ],
           },
         },
@@ -187,8 +190,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           options: {
             columns: 2,
             cards: [
-              { icon: '🦄', title: 'Trial of Scion', color: '#c47d9a', desc: 'Farm Scions in the 30-min window for runestones & eliminations.' },
-              { icon: '🔍', title: 'Cultivation Exploration', color: '#c47d9a', desc: '3 open at each of 04:00 / 12:00 / 20:00, 18 runestones each.' },
+              { icon: '🦄', title: 'Trial of Scion', color: '#c47d9a', image: 'assets/behemoth/trial_of_scion.jpg', desc: 'Farm Scions in the 30-min window for runestones & eliminations.' },
+              { icon: '🔍', title: 'Cultivation Exploration', color: '#c47d9a', image: 'assets/behemoth/behemoth_cultivation_exploration.jpg', desc: '3 open at each of 04:00 / 12:00 / 20:00, 18 runestones each.' },
               { icon: '⚔️', title: 'Rally vs Tribes', color: '#c47d9a', desc: 'Join every called rally. Days 2 & 4 only.' },
               { icon: '🎁', title: 'Donate as you go', color: '#c47d9a', desc: "Don't hoard — donating tips Bloodline Purity our way and earns 10 personal points per runestone." },
             ],

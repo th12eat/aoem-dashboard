@@ -2,91 +2,140 @@
   display: block;
 }
 
+/* -- Bloodline Blessings comparison table (1:1 with v1.0 .bless-tbl) -- */
 .bl-tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-label);
+  font-size: 11px;
 }
 .bl-tbl th,
 .bl-tbl td {
-  border: 1px solid var(--border);
-  padding: 4px 8px;
-  text-align: left;
-}
-.bl-tbl th {
-  color: var(--text-muted);
-  font-size: var(--fs-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--border);
   text-align: center;
 }
-.bl-grp.us {
-  color: #5b8def;
+.bl-tbl thead th {
+  font-weight: 600;
+  font-size: 9.5px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
-.bl-grp.them {
-  color: #f87171;
+.bl-tbl .bl-nm,
+.bl-tbl .bl-bf {
+  text-align: left;
 }
-.bl-t {
-  width: 56px;
-}
-.bl-name {
+.bl-tbl td.bl-name {
   color: var(--text-primary);
   font-weight: 600;
+  white-space: nowrap;
 }
-.bl-bf {
+.bl-tbl td.bl-bf {
   color: var(--text-secondary);
-  font-size: var(--fs-sub);
+}
+.bl-tbl .bl-grp.us {
+  color: #9dc0f0;
+  border-bottom: 2px solid var(--accent-blue-dim);
+}
+.bl-tbl .bl-grp.them {
+  color: #e89a9a;
+  border-bottom: 2px solid var(--accent-red-dim);
+}
+.bl-tbl .bl-t {
+  font-size: 9px;
 }
 
-/* value cells — lit per side from owned/open/locked */
-.bl-v {
-  text-align: right;
+/* value cells: tabular, narrow. Default state = locked (greyed). */
+.bl-tbl .bl-v {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-feature-settings: "tnum";
   white-space: nowrap;
+  width: 52px;
+  font-weight: 700;
   color: var(--text-muted);
   opacity: 0.4;
 }
-.bl-v.none {
+.bl-tbl .bl-v.none,
+.bl-tbl .bl-v.locked {
+  color: var(--text-muted);
   opacity: 0.4;
 }
-.bl-v.base {
+.bl-tbl .bl-v.base {
   color: var(--text-secondary);
   opacity: 1;
 }
-.bl-v.owned {
-  opacity: 1;
-}
-/* owned colour depends on which side's column — set via nth cell order:
-   cols 3,4 are US; cols 5,6 are THEM. Use :nth-child to tint owned cells. */
+/* owned colour depends on which side's column: cols 3,4 = US; 5,6 = THEM. */
 tr .bl-v:nth-child(3).owned,
 tr .bl-v:nth-child(4).owned {
   color: #5b8def;
   background: rgba(61, 124, 196, 0.16);
+  opacity: 1;
 }
 tr .bl-v:nth-child(5).owned,
 tr .bl-v:nth-child(6).owned {
   color: #c43d3d;
   background: rgba(196, 61, 61, 0.16);
-}
-.bl-v.open {
-  color: var(--accent-gold, #d4a843);
-  background: rgba(212, 168, 67, 0.16);
   opacity: 1;
-  box-shadow: inset 0 0 0 1px var(--accent-gold-dim, #a17e2f);
+}
+/* "open to donate next" — gold, gentle pulse */
+.bl-tbl .bl-v.open {
+  color: var(--accent-gold);
+  background: rgba(var(--kvk-accent-rgb), 0.16);
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px var(--accent-gold-dim);
   animation: blessPulse 1.6s ease-in-out infinite;
 }
 @keyframes blessPulse {
   0%,
   100% {
-    opacity: 1;
+    box-shadow: inset 0 0 0 1px rgba(var(--kvk-accent-rgb), 0.35);
   }
   50% {
-    opacity: 0.6;
+    box-shadow: inset 0 0 0 2px rgba(var(--kvk-accent-rgb), 0.9);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bl-v.open {
+  .bl-tbl .bl-v.open {
     animation: none;
+  }
+}
+
+/* Legend (1:1 with v1.0 .bless-legend) */
+.bl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 7px 0 3px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.bl-legend .lg-us {
+  color: #5b8def;
+}
+.bl-legend .lg-them {
+  color: #c43d3d;
+}
+.bl-legend .lg-open {
+  color: var(--accent-gold);
+}
+.bl-legend .lg-none {
+  color: var(--text-muted);
+  opacity: 0.5;
+}
+
+@media (max-width: 640px) {
+  .bl-tbl .bl-bf {
+    display: none;
+  }
+  .bl-tbl td.bl-name {
+    white-space: normal;
+  }
+  .bl-tbl th,
+  .bl-tbl td {
+    padding: 5px 3px;
+  }
+  .bl-tbl .bl-v {
+    width: auto;
+    font-size: 10.5px;
   }
 }
