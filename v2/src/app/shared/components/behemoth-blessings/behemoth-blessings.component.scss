@@ -60,19 +60,20 @@
   color: var(--text-muted);
   opacity: 0.4;
 }
-.bl-tbl .bl-v.base {
-  color: var(--text-secondary);
-  opacity: 1;
-}
-/* owned colour depends on which side's column: cols 3,4 = US; 5,6 = THEM. */
+/* Owned AND base (always-on starter buffs like Undying Force / Wild Healing)
+   are LIVE, so both take the side colour: cols 3,4 = US (blue), 5,6 = THEM (red). */
 tr .bl-v:nth-child(3).owned,
-tr .bl-v:nth-child(4).owned {
+tr .bl-v:nth-child(4).owned,
+tr .bl-v:nth-child(3).base,
+tr .bl-v:nth-child(4).base {
   color: #5b8def;
   background: rgba(61, 124, 196, 0.16);
   opacity: 1;
 }
 tr .bl-v:nth-child(5).owned,
-tr .bl-v:nth-child(6).owned {
+tr .bl-v:nth-child(6).owned,
+tr .bl-v:nth-child(5).base,
+tr .bl-v:nth-child(6).base {
   color: #c43d3d;
   background: rgba(196, 61, 61, 0.16);
   opacity: 1;

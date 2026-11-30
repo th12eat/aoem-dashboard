@@ -213,7 +213,7 @@ export const TME_CONFIG: EventDashboardConfig = {
       id: 'research',
       labelKey: 'tme.tabs.research',
       widgets: [
-        { kind: 'scoutingGrid', bind: 'research', titleKey: 'tme.research.alliances', options: { show: 'alliances' } },
+        { kind: 'scoutingGrid', bind: 'research', titleKey: 'tme.research.alliances', options: { show: 'alliances', crossBorder: true } },
         { kind: 'scoutingGrid', bind: 'research', titleKey: 'tme.research.players', options: { show: 'players' } },
         { kind: 'tierTable', bind: 'serverTiers', titleKey: 'tme.research.tiers', halfWidth: true },
         { kind: 'depthTable', bind: 'serverDepth', titleKey: 'tme.research.depth', halfWidth: true, ownTitle: true },
