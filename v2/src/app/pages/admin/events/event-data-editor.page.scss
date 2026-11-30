@@ -321,6 +321,61 @@
   font: inherit;
 }
 
+/* Behemoth Points + Bloodline Purity (two side columns) */
+.de-bscore {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .de-bscore {
+    grid-template-columns: 1fr;
+  }
+}
+.de-bscore-col {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+  background: var(--bg-card2);
+}
+.de-bscore-col.us {
+  border-color: var(--accent-blue-dim);
+}
+.de-bscore-col.them {
+  border-color: var(--accent-red-dim);
+}
+.de-bscore-col h4 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.de-bscore-col.us h4 {
+  color: #5b8def;
+}
+.de-bscore-col.them h4 {
+  color: #f87171;
+}
+.de-bscore-col label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.de-bscore-col label span {
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.de-bscore-col input {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  padding: 7px 9px;
+  font: inherit;
+}
+
 /* ── Invasion plan (IC map) editor ──────────────────────────────────────────── */
 .de-ic-side,
 .de-ic-tools,

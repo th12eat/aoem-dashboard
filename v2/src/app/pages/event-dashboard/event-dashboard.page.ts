@@ -67,9 +67,11 @@ type LoadState =
             <div class="shell kb-wrap">
               <app-prep-tug [config]="persistentBarConfig()" [data]="d.prep" />
             </div>
-          } @else if (persistentBar() === 'behemothScore' && d.prep) {
+          } @else if (persistentBar() === 'behemothScore') {
+            <!-- Behemoth's single score bar always shows (even at 0/0); falls
+                 back to a synthesized zero-prep when none is entered yet. -->
             <div class="shell kb-wrap">
-              <app-behemoth-score [config]="persistentBarConfig()" [data]="d.prep" />
+              <app-behemoth-score [config]="persistentBarConfig()" [data]="d.prep ?? behemothZeroPrep(d)" />
             </div>
           } @else if (persistentBar() === 'kingdomBar') {
             <div class="shell kb-wrap">
@@ -305,6 +307,21 @@ export class EventDashboardPage {
     card: false,
     options: { updatedLabel: this.readyData()?.pointsUpdatedLabel },
   }));
+
+  /** A zero-filled prep for the Behemoth score bar when no scores are entered
+   * yet, so the bar still renders (at 0/0) instead of vanishing. Labels come
+   * from the two kingdoms (ours first). */
+  behemothZeroPrep(d: EventData): NonNullable<EventData['prep']> {
+    const ours = d.meta.kingdoms.find(k => k.us) ?? d.meta.kingdoms[0];
+    const opp = d.meta.kingdoms.find(k => !k.us) ?? d.meta.kingdoms[1];
+    return {
+      stages: [{ label: 'Behemoth Points', ours: 0, opp: 0 }],
+      totalOurs: 0,
+      totalOpp: 0,
+      ourLabel: ours?.display ?? 'Us',
+      oppLabel: opp?.display ?? 'Opponent',
+    };
+  }
 
   selectTab(id: string): void {
     this.activeTab.set(id);

@@ -15,6 +15,7 @@ import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } f
 import { rankByDesc } from '@shared/utils/derive-ranks';
 import { buildTemplate, applyCsv } from '@shared/utils/event-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
+import { parseGameNumber, formatCompact } from '@shared/utils/numeric';
 import type { AllianceHoldings } from '@shared/models/map.model';
 import type { Kingdom } from '@shared/models/event-data.model';
 import { EditableGridComponent, type GridColumn, type GridRow } from './sections/editable-grid.component';
@@ -290,7 +291,34 @@ interface SetupServer {
               </div>
             }
             @case ('kingdomPoints') {
-              @if (isPrep()) {
+              @if (isBehemoth()) {
+                <h3>Behemoth Points &amp; Bloodline Purity</h3>
+                <p class="de-hint">
+                  Enter each side's running <strong>Behemoth Points</strong> (the score race — accepts 35B, 300.1M,
+                  300,100,000…) and <strong>Bloodline Purity</strong> (runestones donated). These drive the score bar
+                  and the Beast Taming purity race. Blank/0 still shows the bar at 0.
+                </p>
+                <div class="de-bscore">
+                  <div class="de-bscore-col us">
+                    <h4>Our Behemoth · {{ ourScoreLabel() }}</h4>
+                    <label><span>Behemoth Points</span>
+                      <input type="text" placeholder="e.g. 35B" [value]="bScore('us')" (input)="setBScore('us', $any($event.target).value)" />
+                    </label>
+                    <label><span>Bloodline Purity</span>
+                      <input type="text" placeholder="e.g. 382,673" [value]="bPurity('us')" (input)="setBPurity('us', $any($event.target).value)" />
+                    </label>
+                  </div>
+                  <div class="de-bscore-col them">
+                    <h4>Enemy Behemoth · {{ oppScoreLabel() }}</h4>
+                    <label><span>Behemoth Points</span>
+                      <input type="text" placeholder="e.g. 63.9B" [value]="bScore('them')" (input)="setBScore('them', $any($event.target).value)" />
+                    </label>
+                    <label><span>Bloodline Purity</span>
+                      <input type="text" placeholder="e.g. 409,813" [value]="bPurity('them')" (input)="setBPurity('them', $any($event.target).value)" />
+                    </label>
+                  </div>
+                </div>
+              } @else if (isPrep()) {
                 <h3>Stage points</h3>
                 <p class="de-hint">Per-stage prep totals (billions). Values are locked — use the reconciler below, which keeps them summing to the grand total. Toggle manual edit to override a cell.</p>
 
@@ -444,6 +472,9 @@ export class EventDataEditorPage {
   /** Prep-war events (TME-style): stage points instead of a kingdom scoreboard,
    * no diplomacy, both-sides alliance points. Detected via the prep-tug bar. */
   readonly isPrep = computed(() => this.cfg()?.persistentBar === 'prepTug');
+  /** Behemoth (1v1 score race): a single Behemoth-Points bar + Bloodline Purity.
+   * Detected via its persistent bar, so the Scores & Purity editor shows. */
+  readonly isBehemoth = computed(() => this.cfg()?.persistentBar === 'behemothScore');
   /** 1v1 events colour us blue / opponent red (vs. corner colours). */
   readonly isDuel = computed(() => this.kCount() === 2);
 
@@ -571,6 +602,62 @@ export class EventDataEditorPage {
     // keep nodes in canonical unlock order for stable storage/display
     const ordered = this.BLESS_NODE_LIST.map(n => n.id).filter(id => set.has(id));
     this.patch('blessings', { ...b, [side]: ordered });
+  }
+
+  // ── Behemoth Points + Bloodline Purity ──────────────────────────────────────
+  /** Side labels for the score form (our server · opponent). */
+  readonly ourScoreLabel = computed(() => fmtServer(this.ourNum, 'full'));
+  readonly oppScoreLabel = computed(() => (this.opponents()[0]?.num ? fmtServer(this.opponents()[0].num, 'full') : 'Opponent'));
+  /** The stored Behemoth-Points text per side (raw input the admin typed; the
+   * display re-derives on load from the stored billions). */
+  bScore(side: 'us' | 'them'): string {
+    const prep = this.obj(this.doc()['prep']);
+    const b = side === 'us' ? prep['totalOurs'] : prep['totalOpp'];
+    if (b == null || b === '') return '';
+    // stored in billions → show compact (35 → "35B", 0.3 → "300M")
+    const n = Number(b);
+    return Number.isFinite(n) ? formatCompact(n * 1e9) : String(b);
+  }
+  bPurity(side: 'us' | 'them'): string {
+    const p = this.obj(this.doc()['purity']);
+    const v = side === 'us' ? p['ours'] : p['opp'];
+    if (v == null || v === '') return '';
+    const n = Number(v);
+    return Number.isFinite(n) ? formatCompact(n) : String(v);
+  }
+  /** Write a side's Behemoth-Points (any format → billions) into prep (the bar
+   * + dashboard read prep) AND mirror to kingdomScoreboard (raw points). */
+  setBScore(side: 'us' | 'them', value: string): void {
+    const raw = parseGameNumber(value); // absolute units (e.g. 35e9)
+    const billions = Number.isFinite(raw) ? raw / 1e9 : 0;
+    const prep = this.obj(this.doc()['prep']);
+    const ours = side === 'us' ? billions : Number(prep['totalOurs'] ?? 0) || 0;
+    const opp = side === 'them' ? billions : Number(prep['totalOpp'] ?? 0) || 0;
+    const ourLabel = fmtServer(this.ourNum, 'full');
+    const oppLabel = this.oppScoreLabel();
+    this.patch('prep', {
+      ...prep,
+      stages: [{ label: 'Behemoth Points', ours, opp }],
+      totalOurs: ours,
+      totalOpp: opp,
+      ourLabel,
+      oppLabel,
+    });
+    // mirror to the kingdom scoreboard (raw points) so History + anything that
+    // reads kingdomScoreboard stays in sync.
+    this.patch('kingdomScoreboard', [
+      { server: fmtServer(this.ourNum, 'spaced'), points: ours * 1e9 },
+      { server: fmtServer(this.opponents()[0]?.num ?? 0, 'spaced'), points: opp * 1e9 },
+    ]);
+  }
+  /** Write a side's Bloodline Purity (plain count, any format). */
+  setBPurity(side: 'us' | 'them', value: string): void {
+    const n = parseGameNumber(value);
+    const count = Number.isFinite(n) ? n : 0;
+    const p = this.obj(this.doc()['purity']);
+    const ours = side === 'us' ? count : Number(p['ours'] ?? 0) || 0;
+    const opp = side === 'them' ? count : Number(p['opp'] ?? 0) || 0;
+    this.patch('purity', { ours, opp, ourLabel: fmtServer(this.ourNum, 'full'), oppLabel: this.oppScoreLabel() });
   }
 
   /** Behemoth growth stages for the Current Behemoth stat panel. A Behemoth
@@ -728,7 +815,7 @@ export class EventDataEditorPage {
     // Map only when the event actually has geometry.
     if (this.hasMap()) base.push({ id: 'map', label: 'Map' });
     // Prep events show stage points; land-war events show the kingdom scoreboard.
-    base.push({ id: 'kingdomPoints', label: prep ? 'Stage points' : 'Kingdom points', missingKey: 'kingdomScoreboard' });
+    base.push({ id: 'kingdomPoints', label: this.isBehemoth() ? 'Behemoth points' : prep ? 'Stage points' : 'Kingdom points', missingKey: 'kingdomScoreboard' });
     base.push({ id: 'alliancePoints', label: 'Alliance points', missingKey: 'alliancePoints' });
     base.push({ id: 'scouting', label: 'Scouting', missingKey: 'scouting' });
     base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
