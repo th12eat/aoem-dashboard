@@ -24,7 +24,7 @@ import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
 import { BLESSING_ROWS } from '@shared/models/behemoth-blessings';
 
 interface SectionDef {
-  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings';
+  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings' | 'atkDef';
   label: string;
   missingKey?: DataSection;
 }
@@ -205,11 +205,25 @@ interface SetupServer {
               }
             }
             @case ('blessings') {
-              <h3>Bloodline Blessings</h3>
+              <h3>Current Behemoth &amp; Blessings</h3>
               <p class="de-hint">
-                Toggle the Blessing nodes each server has unlocked. Nodes unlock in order (Tier II needs its Tier I); the PvE
-                dashboard lights owned nodes in each side's colour, the next-available node gold, and the rest grey.
+                Set each server's Behemoth growth <strong>stage</strong>, then toggle the Blessing nodes it has unlocked.
+                Siege &amp; Health on the dashboard are derived from the blessings (Iron Hoof / Mobile Fortress); Undying is
+                always 3×. Nodes unlock in order (Tier II needs its Tier I).
               </p>
+              <div class="de-bless-stage">
+                @for (side of ['us', 'them']; track side) {
+                  <label>
+                    <span [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us' : 'Opponent' }} — Behemoth stage</span>
+                    <select [value]="behStage($any(side))" (change)="setBehStage($any(side), $any($event.target).value)">
+                      <option value="">—</option>
+                      @for (s of BEH_STAGES; track s) {
+                        <option [value]="s">{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+              </div>
               <div class="de-bless">
                 @for (side of ['us', 'them']; track side) {
                   <div class="de-bless-col">
@@ -228,6 +242,37 @@ interface SetupServer {
                         </button>
                       }
                     </div>
+                  </div>
+                }
+              </div>
+            }
+            @case ('atkDef') {
+              <h3>Attack-Defense invasion windows</h3>
+              <p class="de-hint">
+                Set each invasion window's in-game <strong>coordinate</strong>, <strong>date</strong>, and
+                <strong>time</strong>. <span class="de-us">Attack</span> = our Behemoth invades the enemy server;
+                <span class="de-opp">Defense</span> = their Behemoth invades us. Coord/date/time are kept in history
+                (useful for replay); the <strong>spawn screenshot</strong> is live-only and is dropped once the event
+                completes.
+              </p>
+              <div class="de-atkdef">
+                @for (ph of ['attack', 'defense']; track ph) {
+                  <div class="de-atkdef-col">
+                    <h4 [style.color]="ph === 'attack' ? '#5b8def' : '#f87171'">
+                      {{ ph === 'attack' ? 'Attack — we invade #077' : 'Defense — #077 invades #008' }}
+                    </h4>
+                    <label><span>Coordinate</span>
+                      <input type="text" placeholder="e.g. 512, 640" [value]="atkDef($any(ph), 'coord')" (input)="setAtkDef($any(ph), 'coord', $any($event.target).value)" />
+                    </label>
+                    <label><span>Date</span>
+                      <input type="date" [value]="atkDef($any(ph), 'date')" (input)="setAtkDef($any(ph), 'date', $any($event.target).value)" />
+                    </label>
+                    <label><span>Time window</span>
+                      <input type="text" placeholder="e.g. 19:00–20:30 UTC" [value]="atkDef($any(ph), 'time')" (input)="setAtkDef($any(ph), 'time', $any($event.target).value)" />
+                    </label>
+                    <label><span>Spawn screenshot URL <em>(live only)</em></span>
+                      <input type="url" placeholder="https://…" [value]="atkDef($any(ph), 'screenshot')" (input)="setAtkDef($any(ph), 'screenshot', $any($event.target).value)" />
+                    </label>
                   </div>
                 }
               </div>
@@ -524,6 +569,38 @@ export class EventDataEditorPage {
     const ordered = this.BLESS_NODE_LIST.map(n => n.id).filter(id => set.has(id));
     this.patch('blessings', { ...b, [side]: ordered });
   }
+
+  /** Behemoth growth stages for the Current Behemoth stat panel. */
+  readonly BEH_STAGES = ['Juvenile', 'Adolescent', 'Adult'];
+  private behStageDoc(): { us: string; them: string } {
+    const s = this.obj(this.doc()['behemothStage']);
+    return { us: String(s['us'] ?? ''), them: String(s['them'] ?? '') };
+  }
+  behStage(side: 'us' | 'them'): string {
+    return this.behStageDoc()[side];
+  }
+  setBehStage(side: 'us' | 'them', value: string): void {
+    this.patch('behemothStage', { ...this.behStageDoc(), [side]: value });
+  }
+
+  /** Behemoth Attack-Defense invasion windows. `attack` = we invade the enemy
+   * server; `defense` = they invade ours. coord/date/time persist to history;
+   * screenshot is live-only (dropped when the occurrence completes). */
+  readonly ATKDEF_FIELDS = ['coord', 'date', 'time', 'screenshot'] as const;
+  private atkDefDoc(): Doc {
+    return this.obj(this.doc()['atkDef']);
+  }
+  private atkDefPhase(phase: 'attack' | 'defense'): Doc {
+    return this.obj(this.atkDefDoc()[phase]);
+  }
+  atkDef(phase: 'attack' | 'defense', field: string): string {
+    const v = this.atkDefPhase(phase)[field];
+    return v == null ? '' : String(v);
+  }
+  setAtkDef(phase: 'attack' | 'defense', field: string, value: string): void {
+    const next = { ...this.atkDefPhase(phase), [field]: value };
+    this.patch('atkDef', { ...this.atkDefDoc(), [phase]: next });
+  }
   /** Flip/clear the explicit side override (null = auto from prep). Changing the
    * side mirrors the whole battlefield, so every existing placement would land
    * in the wrong tile — confirm, then wipe the plan (keeping the new side). */
@@ -626,8 +703,12 @@ export class EventDataEditorPage {
     if (this.slug() === 'desolate') base.push({ id: 'placerGold', label: 'Placer economy', missingKey: 'placerGold' });
     // TME has no zone map but DOES have the Imperial City invasion-plan overlay.
     if (this.slug() === 'tme') base.push({ id: 'invasionPlan', label: 'Invasion plan' });
-    // Behemoth: per-side Bloodline Blessings owned-node state.
-    if (this.slug() === 'behemoth') base.push({ id: 'blessings', label: 'Blessings' });
+    // Behemoth: per-side Bloodline Blessings owned-node state + the
+    // Attack-Defense invasion windows (coord/date/time + live spawn shots).
+    if (this.slug() === 'behemoth') {
+      base.push({ id: 'blessings', label: 'Blessings' });
+      base.push({ id: 'atkDef', label: 'Attack-Defense' });
+    }
     return base;
   });
 
@@ -1476,6 +1557,8 @@ const DOC_KEY_LABELS: Record<string, string> = {
   invasionPlan: 'Invasion plan',
   purity: 'Bloodline Purity',
   blessings: 'Blessings',
+  behemothStage: 'Current Behemoth',
+  atkDef: 'Attack-Defense',
   result: 'Result',
   placement: 'Placement',
   star: 'Special-KvK flag',

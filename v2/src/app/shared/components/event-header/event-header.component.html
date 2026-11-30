@@ -142,7 +142,14 @@
       @if (h.image) {
         <img class="help-img" [src]="h.image" alt="" />
       }
-      <p class="help-body">{{ h.body }}</p>
+      @if (h.paragraphs?.length) {
+        @for (p of h.paragraphs; track $index) {
+          <!-- trusted config HTML (inline <strong>/<em>); spaced paragraphs -->
+          <p class="help-body" [innerHTML]="p"></p>
+        }
+      } @else {
+        <p class="help-body">{{ h.body }}</p>
+      }
     </div>
   </div>
 }

@@ -54,6 +54,91 @@ export const BLESS_STEPS: string[][] = [
 /** All assignable node ids (tier-I + tier-II, excludes the base step-0 rows). */
 export const BLESS_NODES: string[] = BLESS_STEPS.flat();
 
+/** Behemoth base combat stats (Juvenile). HP = per-revive max; siege =
+ * durability damage per second; Undying stacks are always 3. */
+export const BEHE_BASE = { hp: 3_500_000, siege: 8_750, stacks: 3 };
+
+/** Owned-node → stat bonuses (cumulative). Mobile Fortress raises HP, Iron Hoof
+ * raises siege; verbatim from v1.0's BLESS_STAT_BONUS. */
+export const BLESS_STAT_BONUS: Record<string, { hp?: number; siege?: number }> = {
+  fort1: { hp: 250_000 },
+  fort2: { hp: 500_000 },
+  hoof1: { siege: 625 },
+  hoof2: { siege: 1_250 },
+};
+
+/** Derive a side's Behemoth HP + siege from its owned blessing nodes. */
+export function beheStats(owned: readonly string[]): { hp: number; siege: number; stacks: number } {
+  let hp = BEHE_BASE.hp;
+  let siege = BEHE_BASE.siege;
+  for (const n of owned) {
+    const b = BLESS_STAT_BONUS[n];
+    if (b) {
+      hp += b.hp ?? 0;
+      siege += b.siege ?? 0;
+    }
+  }
+  return { hp, siege, stacks: BEHE_BASE.stacks };
+}
+
+/** Invasion score-projector point rates (mirror the "How points are scored"
+ * table). Verbatim from v1.0's CALC_RATES. */
+export const CALC_RATES = {
+  /** owner: per 1K durability dmg its Behemoth deals to citadels */
+  citadelPer1k: 300_000,
+  /** attacker: per 100 dmg to the enemy Behemoth */
+  behePer100: 80_000,
+  /** attacker: per Undying stack depleted */
+  stack: 1_000_000_000,
+  /** attacker: full defeat */
+  kill: 5_000_000_000,
+  /** owner: per 1K of remaining HP at invasion end */
+  hpPer1k: 2_000_000,
+} as const;
+
+/** The point components one Behemoth generates in an invasion, given its state.
+ *   hpPct 0..100 — remaining health across its whole life pool
+ *   timeMin — minutes alive · maxHP — per-life HP · siege — durability/sec ·
+ *   stacks — total Undying stacks.
+ * The pool spans (stacks+1) lives; each segment boundary = one stack burned.
+ * `enemyEarns` = points the OPPONENT scores off this Behemoth (chip + stacks +
+ * kill); `ownerEarns` = points this Behemoth scores for its OWN side (citadel
+ * damage over time + remaining-HP bonus). Verbatim from v1.0's calcBehemoth. */
+export interface BehemothCalc {
+  chip: number;
+  stackPts: number;
+  killPts: number;
+  enemyEarns: number;
+  citPts: number;
+  remPts: number;
+  ownerEarns: number;
+  burned: number;
+  slain: boolean;
+  remainHP: number;
+}
+
+export function calcBehemoth(hpPct: number, timeMin: number, maxHP: number, siege: number, stacks: number): BehemothCalc {
+  const lives = stacks + 1; // segments on the bar
+  const pool = maxHP * lives; // total effective HP
+  const remainHP = pool * (hpPct / 100);
+  const dmgTaken = pool - remainHP;
+  const slain = hpPct <= 0;
+  // stacks burned = full segments crossed (each segment = 100/lives percent)
+  const segPct = 100 / lives;
+  const burned = Math.min(stacks, Math.floor((100 - hpPct + 1e-9) / segPct));
+  // OFFENSE the ENEMY earns off this Behemoth:
+  const chip = (dmgTaken / 100) * CALC_RATES.behePer100;
+  const stackPts = burned * CALC_RATES.stack;
+  const killPts = slain ? CALC_RATES.kill : 0;
+  const enemyEarns = chip + stackPts + killPts;
+  // OWNER earns: citadel damage over time + remaining-HP score (0 if slain)
+  const citDmg = siege * timeMin * 60;
+  const citPts = (citDmg / 1000) * CALC_RATES.citadelPer1k;
+  const remPts = slain ? 0 : (remainHP / 1000) * CALC_RATES.hpPer1k;
+  const ownerEarns = citPts + remPts;
+  return { chip, stackPts, killPts, enemyEarns, citPts, remPts, ownerEarns, burned, slain, remainHP };
+}
+
 /** The set of nodes that are OPEN (next available) given an owned list: every
  * node in a step whose prior steps are all fully owned and which isn't owned. */
 export function blessOpenNodes(owned: readonly string[]): Set<string> {

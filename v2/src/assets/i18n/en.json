@@ -212,6 +212,17 @@
       "debuff": "Storm Power Debuff — Scaling",
       "machines": "Storm Machines",
       "buildings": "Alliance Buildings"
+    },
+    "stage": {
+      "mmStart": "Matchmaking",
+      "zonesStart": "Zones Open",
+      "zeusStart": "Temple of Zeus",
+      "recoveryStart": "Recovery",
+      "ends": "Ends",
+      "mmLive": "Matchmaking in Progress",
+      "zonesLive": "Zone Opening in Progress",
+      "zeusLive": "Temple of Zeus Battle in Progress",
+      "recoveryLive": "Recovery in Progress"
     }
   },
   "desolate": {
@@ -260,6 +271,17 @@
       "mechanics": "Key Mechanics",
       "tower": "Tower of Rotation / Peaceful Riverland",
       "buildings": "Alliance Buildings"
+    },
+    "stage": {
+      "mmStart": "Matchmaking",
+      "zonesStart": "Zones Open",
+      "aaruStart": "Aaru Palace",
+      "recoveryStart": "Recovery",
+      "ends": "Ends",
+      "mmLive": "Matchmaking in Progress",
+      "zonesLive": "Zone Opening in Progress",
+      "aaruLive": "Aaru Palace Fight in Progress",
+      "recoveryLive": "Recovery in Progress"
     }
   },
   "tme": {
@@ -282,7 +304,11 @@
       "invasionStarts": "Invasion Starts",
       "recoveryEnds": "Recovery Ends",
       "prepLive": "Prep Stage in Progress",
-      "invasionLive": "Invasion in Progress"
+      "invasionLive": "Invasion in Progress",
+      "mmStart": "Matchmaking",
+      "recoveryStart": "Recovery",
+      "mmLive": "Matchmaking in Progress",
+      "recoveryLive": "Recovery in Progress"
     },
     "tabs": {
       "overview": "Overview",
@@ -319,7 +345,11 @@
       "atkDefStart": "Attack-Defense",
       "ends": "Ends",
       "tamingLive": "Beast Taming in Progress",
-      "atkDefLive": "Attack-Defense in Progress"
+      "atkDefLive": "Attack-Defense in Progress",
+      "mmStart": "Matchmaking",
+      "recoveryStart": "Recovery",
+      "mmLive": "Matchmaking in Progress",
+      "recoveryLive": "Recovery in Progress"
     },
     "tabs": {
       "overview": "Overview",
@@ -333,7 +363,8 @@
       "bigPictureCallout": "Three ways to score: cultivate ours, defend ours, attack theirs. Spend Behemoth Crystals before the event ends — during Stellar Dynasty, trade them for Conquest Points instead.",
       "timeline": "Event Timeline",
       "objectives": "Daily Objectives (per player)",
-      "scionSchedule": "Daily Schedule — Trial of Scion"
+      "scionSchedule": "Daily Schedule — Trial of Scion",
+      "current": "Current Behemoth"
     },
     "research": {
       "alliances": "Top Alliances",
@@ -354,7 +385,9 @@
       "whatHappens": "What Happens",
       "attacking": "Attacking the Enemy Behemoth",
       "stunCycle": "The Stun / Undying Force Cycle",
-      "scoring": "How Points Are Scored"
+      "scoring": "How Points Are Scored",
+      "projector": "Score Projector",
+      "battlefield": "Battlefield Map"
     }
   },
   "primordial": {
@@ -395,6 +428,17 @@
     },
     "guide": {
       "title": "PVE Guide"
+    },
+    "stage": {
+      "mmStart": "Matchmaking",
+      "battlesStart": "1v1 Battles",
+      "showdownStart": "4-Way Showdown",
+      "recoveryStart": "Recovery",
+      "ends": "Ends",
+      "mmLive": "Matchmaking in Progress",
+      "battlesLive": "1v1 Battle Days in Progress",
+      "showdownLive": "Showdown in Progress",
+      "recoveryLive": "Recovery in Progress"
     }
   }
 }

@@ -31,7 +31,7 @@ interface Row {
       <thead>
         <tr>
           <th rowspan="2" class="bl-nm">Blessing</th>
-          <th rowspan="2" class="bl-bf">Buff</th>
+          <th rowspan="2" class="bl-nm bl-bf">Buff</th>
           <th colspan="2" class="bl-grp us">{{ ourLabel() }}</th>
           <th colspan="2" class="bl-grp them">{{ oppLabel() }}</th>
         </tr>
@@ -57,6 +57,12 @@ interface Row {
         }
       </tbody>
     </table>
+    <div class="bl-legend">
+      <span class="lg-us">■ {{ ourLabel() }} owned</span>
+      <span class="lg-them">■ {{ oppLabel() }} owned</span>
+      <span class="lg-open">■ Open to donate next</span>
+      <span class="lg-none">■ Locked</span>
+    </div>
   `,
   styleUrl: './behemoth-blessings.component.scss',
 })

@@ -31,12 +31,21 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
     ],
     help: {
       titleKey: 'behemoth.header.whatIs',
-      body: 'Two servers each raise a Behemoth. During Beast Taming you farm Awaken Runestones (Trial of Scion + Cultivation) and donate them to grow yours from Juvenile → Adult — donations also give 10 personal points each. Then in Attack-Defense, cross-server rallies attack the enemy Behemoth while defending your own. Highest total score wins. Milestones (stacks, the kill) dwarf chip damage — be online for the invasion windows.',
+      image: 'assets/behemoth/behemoth_cultivation_overview.jpg',
+      // v1.0-style: spaced paragraphs with bolded keywords (trusted config HTML).
+      body: 'Two servers each raise a Behemoth, cultivating it during Beast Taming, then attacking the enemy’s while defending their own. Highest total score wins.',
+      paragraphs: [
+        'Two servers each raise a <strong>Behemoth</strong>. During <strong>Beast Taming</strong> you farm <em>Awaken Runestones</em> (Trial of Scion + Cultivation) and donate them to grow yours from Juvenile → Adult — donations also give <strong>10 personal points each</strong>.',
+        'Then in <strong>Attack-Defense</strong>, cross-server rallies attack the enemy Behemoth while defending your own. <strong>Highest total score wins.</strong> Milestones (stacks, the kill) dwarf chip damage — be online for the invasion windows.',
+      ],
     },
-    // Staged countdown: Matchmaking → Beast Taming → Attack-Defense → Ends.
+    // Staged countdown (day offsets from eventStart): Matchmaking → Beast Taming
+    // → Attack-Defense → recovery. 6-day event + 2-day recovery.
     stages: [
-      { id: 'taming', fromLabelKey: 'behemoth.stage.tamingStart', toLabelKey: 'behemoth.stage.atkDefStart', liveLabelKey: 'behemoth.stage.tamingLive', startDate: '2026-10-27', endDate: '2026-10-30' },
-      { id: 'atkdef', fromLabelKey: 'behemoth.stage.atkDefStart', toLabelKey: 'behemoth.stage.ends', liveLabelKey: 'behemoth.stage.atkDefLive', startDate: '2026-10-30', endDate: '2026-11-01' },
+      { id: 'matchmaking', fromLabelKey: 'behemoth.stage.mmStart', toLabelKey: 'behemoth.stage.tamingStart', liveLabelKey: 'behemoth.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
+      { id: 'taming', fromLabelKey: 'behemoth.stage.tamingStart', toLabelKey: 'behemoth.stage.atkDefStart', liveLabelKey: 'behemoth.stage.tamingLive', startDayOffset: 1, endDayOffset: 4 },
+      { id: 'atkdef', fromLabelKey: 'behemoth.stage.atkDefStart', toLabelKey: 'behemoth.stage.recoveryStart', liveLabelKey: 'behemoth.stage.atkDefLive', startDayOffset: 4, endDayOffset: 6 },
+      { id: 'recovery', fromLabelKey: 'behemoth.stage.recoveryStart', toLabelKey: 'behemoth.stage.ends', liveLabelKey: 'behemoth.stage.recoveryLive', startDayOffset: 6, endDayOffset: 8 },
     ],
     // Trial of Scion — four fixed 30-min windows during Beast Taming (Days 2–4).
     badge: {
@@ -67,13 +76,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       id: 'overview',
       labelKey: 'behemoth.tabs.overview',
       widgets: [
-        {
-          kind: 'callouts',
-          titleKey: 'behemoth.overview.bigPicture',
-          options: {
-            items: [{ bodyKey: 'behemoth.overview.bigPictureBody' }, { bodyKey: 'behemoth.overview.bigPictureCallout' }],
-          },
-        },
+        // (Removed the 'Big Picture' callouts — its text duplicates the header's
+        // ❓ help popup, which now carries the same prose + the overview image.)
         {
           kind: 'timeline',
           bind: 'meta',
@@ -84,15 +88,24 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
               { id: 'tame', label: 'Beast Taming', bright: '#8a2d54', dark: '#4a1f30' },
               { id: 'atk', label: 'Attack-Defense', bright: '#2dd4bf', dark: '#134e4a' },
             ],
-            // eventStart = the MATCHMAKING day (dayOffset 0, a Sunday). The
-            // competition proper starts Monday: Beast Taming = +1, Attack-
-            // Defense = +4 (bc: mm1 + tame3 + ad2 = 6 event-days).
+            // One node PER DAY (like v1.0's stageline), grouped by zone band:
+            // Day 1 Matchmaking · Days 2–4 Beast Taming · Days 5–6 Attack-Defense.
+            // eventStart = the Matchmaking day (dayOffset 0).
             stages: [
               { dayLabel: 'Day 1', label: 'Matchmaking', zone: 'mm', dayOffset: 0 },
-              { dayLabel: 'Days 2–4', label: 'Beast Taming', zone: 'tame', dayOffset: 1 },
-              { dayLabel: 'Days 5–6', label: 'Attack-Defense', zone: 'atk', dayOffset: 4 },
+              { dayLabel: 'Day 2', label: 'Beast Taming', zone: 'tame', dayOffset: 1 },
+              { dayLabel: 'Day 3', label: 'Cultivation', zone: 'tame', dayOffset: 2 },
+              { dayLabel: 'Day 4', label: 'Final Taming', zone: 'tame', dayOffset: 3 },
+              { dayLabel: 'Day 5', label: 'Attack Phase', zone: 'atk', dayOffset: 4 },
+              { dayLabel: 'Day 6', label: 'Defense Phase', zone: 'atk', dayOffset: 5 },
             ],
           },
+        },
+        {
+          // Current Behemoth — stage (editor) + HP/siege derived from blessings,
+          // static 3× Undying, us/them toggle (1:1 with v1.0).
+          kind: 'behemothCurrent',
+          titleKey: 'behemoth.overview.current',
         },
         {
           kind: 'specTable',
@@ -152,17 +165,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       id: 'taming',
       labelKey: 'behemoth.tabs.taming',
       widgets: [
-        {
-          kind: 'callouts',
-          titleKey: 'behemoth.taming.goal',
-          options: {
-            items: [
-              { bodyKey: 'behemoth.taming.goal1' },
-              { bodyKey: 'behemoth.taming.goal2' },
-              { bodyKey: 'behemoth.taming.schedulePtr' },
-            ],
-          },
-        },
+        // (Removed the 'Goal' callouts — redundant; the purity race + blessings
+        // table below carry the Beast Taming story.)
         {
           // Bloodline Purity race (us vs opponent runestones donated) — the
           // live per-occurrence tug, mirroring v1.0's Beast Taming purity bar.
@@ -186,8 +190,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           options: {
             columns: 2,
             cards: [
-              { icon: '🦄', title: 'Trial of Scion', color: '#c47d9a', desc: 'Farm Scions in the 30-min window for runestones & eliminations.' },
-              { icon: '🔍', title: 'Cultivation Exploration', color: '#c47d9a', desc: '3 open at each of 04:00 / 12:00 / 20:00, 18 runestones each.' },
+              { icon: '🦄', title: 'Trial of Scion', color: '#c47d9a', image: 'assets/behemoth/trial_of_scion.jpg', desc: 'Farm Scions in the 30-min window for runestones & eliminations.' },
+              { icon: '🔍', title: 'Cultivation Exploration', color: '#c47d9a', image: 'assets/behemoth/behemoth_cultivation_exploration.jpg', desc: '3 open at each of 04:00 / 12:00 / 20:00, 18 runestones each.' },
               { icon: '⚔️', title: 'Rally vs Tribes', color: '#c47d9a', desc: 'Join every called rally. Days 2 & 4 only.' },
               { icon: '🎁', title: 'Donate as you go', color: '#c47d9a', desc: "Don't hoard — donating tips Bloodline Purity our way and earns 10 personal points per runestone." },
             ],
@@ -213,6 +217,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
               { icon: '🎯', title: 'Be online for the window', desc: 'This is where the bulk of the score (and personal points) is won.' },
             ],
           },
+        },
+        {
+          // Battlefield map — v1.0's two-server invasion diagram with the
+          // #008/#077 toggle. Invading Behemoth HP derives from blessings;
+          // coord/date/time from atkDef; spawn screenshots are live-only.
+          kind: 'behemothBattlefield',
+          titleKey: 'behemoth.atkdef.battlefield',
+          options: { ourTag: '#008', oppTag: '#077' },
         },
         {
           kind: 'cardGrid',
@@ -253,6 +265,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
             footnote:
               'Milestones dwarf chip damage: a stack (1B) and the kill (5B) are the big swings. Keeping ours alive pays 2M per 1K HP left — defense matters as much as offense.',
           },
+        },
+        {
+          // Score projector — blessing-aware invasion calculator (us/them HP +
+          // time sliders → projected points). Max HP/siege read each side's
+          // owned Bloodline Blessings via beheStats. Self-contained (whole doc).
+          kind: 'behemothCalc',
+          titleKey: 'behemoth.atkdef.projector',
+          options: { ourLabel: 'Era #008', oppLabel: 'Opponent' },
         },
       ],
     },

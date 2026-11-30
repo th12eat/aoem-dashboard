@@ -194,6 +194,39 @@ export interface BlessingsData {
   them: string[];
 }
 
+/** Current Behemoth growth stage per side (Juvenile → Adolescent → Adult),
+ * entered by an admin. HP/siege are derived from blessings, not stored. */
+export interface BehemothStage {
+  us: string;
+  them: string;
+}
+
+/** One invasion window in the Attack-Defense stage. The battlefield map itself
+ * is a fixed illustration; these are the per-phase facts a strategist sets:
+ *   • attack  — WE invade the enemy server (our Behemoth spawns on theirs)
+ *   • defense — THEY invade us (their Behemoth spawns on our server)
+ * `coord` (the in-game map coordinate, e.g. "X:512 Y:640"), `date`, and `time`
+ * are useful for replay and so ARE persisted to history. `screenshot` is a
+ * live-only spawn image URL — it is dropped when an occurrence completes, so
+ * history carries the timings/coords but not the transient screenshot. */
+export interface InvasionPhase {
+  /** In-game spawn coordinate, verbatim (e.g. "512, 640"). */
+  coord: string;
+  /** Date of this invasion window (YYYY-MM-DD). */
+  date: string;
+  /** Time window label, verbatim (e.g. "19:00–20:30 UTC"). */
+  time: string;
+  /** Spawn-point screenshot URL. LIVE-ONLY — not written to history. */
+  screenshot?: string;
+}
+
+/** Behemoth Attack-Defense invasion data — one phase each for attack (we
+ * invade) and defense (they invade). Undefined when the event has none. */
+export interface AttackDefenseData {
+  attack: InvasionPhase;
+  defense: InvasionPhase;
+}
+
 export interface PrepData {
   stages: PrepStage[];
   /** Our running total across all stages (billions). */
@@ -221,6 +254,11 @@ export interface EventData {
   purity?: PurityData;
   /** Bloodline Blessings owned per side (Behemoth). Undefined when absent. */
   blessings?: BlessingsData;
+  /** Current Behemoth growth stage per side (Behemoth). Undefined when absent. */
+  behemothStage?: BehemothStage;
+  /** Behemoth Attack-Defense invasion windows (coord/date/time per phase).
+   * Undefined when the event has none / not yet set. */
+  atkDef?: AttackDefenseData;
   diplomacy: DiplomacyRow[];
   research: ResearchData;
   serverTiers: TierMatrix;

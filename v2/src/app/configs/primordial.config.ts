@@ -24,6 +24,15 @@ export const PRIMORDIAL_CONFIG: EventDashboardConfig = {
     timezone: 'UTC+0',
     calendarStub: true,
     vsAfterIndex: 1,
+    // Staged countdown (day offsets from eventStart): Matchmaking → the three
+    // 1v1 battle days → battlefield selection + 4-way showdown → recovery.
+    // 7-day event + 4-day recovery.
+    stages: [
+      { id: 'matchmaking', fromLabelKey: 'primordial.stage.mmStart', toLabelKey: 'primordial.stage.battlesStart', liveLabelKey: 'primordial.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
+      { id: 'battles', fromLabelKey: 'primordial.stage.battlesStart', toLabelKey: 'primordial.stage.showdownStart', liveLabelKey: 'primordial.stage.battlesLive', startDayOffset: 1, endDayOffset: 4 },
+      { id: 'showdown', fromLabelKey: 'primordial.stage.showdownStart', toLabelKey: 'primordial.stage.recoveryStart', liveLabelKey: 'primordial.stage.showdownLive', startDayOffset: 4, endDayOffset: 6 },
+      { id: 'recovery', fromLabelKey: 'primordial.stage.recoveryStart', toLabelKey: 'primordial.stage.ends', liveLabelKey: 'primordial.stage.recoveryLive', startDayOffset: 6, endDayOffset: 10 },
+    ],
     buttons: [
       { glyph: '📜', titleKey: 'primordial.header.jumpObjectives', jumpToTab: 'overview', jumpToAnchor: 'daily-objectives' },
       { glyph: '❓', titleKey: 'primordial.header.whatIs', help: true },
