@@ -25,19 +25,19 @@ import { beheStats } from '@shared/models/behemoth-blessings';
       </div>
       <div class="bc-row">
         <div class="bc-box">
-          <div class="bc-val">{{ stage() || '—' }}</div>
+          <div class="bc-val" [style.color]="sideColor()">{{ stage() || '—' }}</div>
           <div class="bc-lbl">Stage</div>
         </div>
         <div class="bc-box">
-          <div class="bc-val">{{ fmtSiege() }}</div>
+          <div class="bc-val" [style.color]="sideColor()">{{ fmtSiege() }}</div>
           <div class="bc-lbl">Siege</div>
         </div>
         <div class="bc-box">
-          <div class="bc-val">{{ fmtHp() }}</div>
+          <div class="bc-val" [style.color]="sideColor()">{{ fmtHp() }}</div>
           <div class="bc-lbl">Health</div>
         </div>
         <div class="bc-box">
-          <div class="bc-val">3×</div>
+          <div class="bc-val" [style.color]="sideColor()">3×</div>
           <div class="bc-lbl">Undying Stacks</div>
         </div>
       </div>
@@ -120,6 +120,9 @@ export class BehemothCurrentComponent {
   readonly data = input.required<unknown>();
 
   readonly side = signal<'us' | 'them'>('us');
+  /** Stat values take the side's colour (blue us / red them) rather than the
+   * event's maroon accent, so the toggle reads clearly at a glance. */
+  readonly sideColor = computed(() => (this.side() === 'us' ? '#5b8def' : '#f87171'));
 
   private readonly ev = computed<EventData | null>(() => {
     const d = this.data() as EventData | undefined;
@@ -141,7 +144,9 @@ export class BehemothCurrentComponent {
 
   readonly stage = computed(() => {
     const st = this.ev()?.behemothStage;
-    return this.side() === 'us' ? (st?.us ?? '') : (st?.them ?? '');
+    // A Behemoth starts Juvenile — default to that rather than a blank dash.
+    const v = this.side() === 'us' ? st?.us : st?.them;
+    return v || 'Juvenile';
   });
 
   fmtSiege(): string {

@@ -18,6 +18,7 @@ import type {
   InvasionPhase,
 } from '@shared/models/event-data.model';
 import { toNumericValue } from '@shared/utils/numeric';
+import { serverNumber } from '@shared/utils/corners';
 
 /** Raw record coming off the wire (1.0 schemaVersion 2 JSON). Deliberately
  * loose — normalization is the one place that touches raw shapes. */
@@ -87,8 +88,16 @@ function normalizeMeta(raw: Raw): EventMeta {
 type KingdomLookup = (server: string) => { display: string; color: string; barColor: string; rgb: string };
 function kingdomLookup(kingdoms: Kingdom[]): KingdomLookup {
   const map = new Map(kingdoms.map(k => [k.server, k]));
+  // Secondary index by server NUMBER, so a roster keyed "Era 46" still matches a
+  // kingdom stored "Era 046"/"Era #046" (different adapters pad differently).
+  // Without this, mismatched padding falls through to the grey UNKNOWN colour.
+  const byNumber = new Map<number, Kingdom>();
+  for (const k of kingdoms) {
+    const n = serverNumber(k.server);
+    if (Number.isFinite(n)) byNumber.set(n, k);
+  }
   return server => {
-    const k = map.get(server);
+    const k = map.get(server) ?? byNumber.get(serverNumber(server));
     return k
       ? { display: k.display, color: k.color, barColor: k.barColor ?? k.color, rgb: k.rgb }
       : { ...UNKNOWN_KINGDOM, display: server, barColor: UNKNOWN_KINGDOM.color };

@@ -40,7 +40,8 @@ export type WidgetKind =
   | 'behemothBlessings'
   | 'behemothCurrent'
   | 'behemothCalc'
-  | 'behemothBattlefield';
+  | 'behemothBattlefield'
+  | 'bulletList';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -129,9 +130,15 @@ export interface HeaderBadge {
   glyph: string;
   /** Daily windows (UTC minutes) that define "live". */
   windows: { startMin: number; endMin: number }[];
-  /** Active date range (YYYY-MM-DD); outside this, the badge is locked. */
+  /** Active date range (YYYY-MM-DD); outside this, the badge is locked. Used
+   * only when the day-offset fields below are absent (legacy/fixed events). */
   startDate: string;
   endDate: string;
+  /** Preferred: active window as day offsets from the occurrence's eventStart
+   * (0 = eventStart day). Resolves per-occurrence so a fresh occurrence's badge
+   * tracks its own dates instead of a hardcoded calendar range. */
+  startDayOffset?: number;
+  endDayOffset?: number;
   /** i18n keys for the locked-before / locked-after tooltips. */
   lockedBeforeKey: string;
   lockedAfterKey: string;
@@ -228,6 +235,10 @@ export interface EventDashboardConfig {
   kvkTheme: string;
   /** i18n key for the event display title. */
   titleKey: string;
+  /** Optional i18n key for a second title word rendered in the event accent
+   * colour right after `titleKey` (v1.0's "BEHEMOTH <span>CONQUEST</span>").
+   * When set, `titleKey` carries the leading word(s), this the accented tail. */
+  titleAccentKey?: string;
   /** i18n key for the small tag line above the title. */
   tagKey?: string;
   /** i18n key for the subtitle under the title. */
@@ -276,4 +287,5 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'behemothCurrent',
   'behemothCalc',
   'behemothBattlefield',
+  'bulletList',
 ] as const;

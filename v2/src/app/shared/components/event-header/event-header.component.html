@@ -34,13 +34,23 @@
     }
   }
 
-  <!-- eyebrow line above the title: 1.0-styled (TME) or the generic grey subtitle -->
+  <!-- eyebrow line above the title: 1.0-styled (TME/Behemoth "Command Center").
+       With an eyebrow, the subtitle slogan drops BELOW the title (v1.0); without
+       one, the grey subtitle sits above the title as before. -->
   @if (eyebrowKey()) {
     <div class="kvk-eyebrow">{{ eyebrowKey()! | translate }}</div>
   } @else if (subtitleKey()) {
     <div class="kvk-subtitle">{{ subtitleKey()! | translate }}</div>
   }
-  <h1 class="kvk-title" [class.kvk-title-accent]="!eyebrowKey()" [class.kvk-title-light]="eyebrowKey()">{{ titleKey() | translate }}</h1>
+  <h1 class="kvk-title" [class.kvk-title-accent]="!eyebrowKey()" [class.kvk-title-light]="eyebrowKey()">
+    {{ titleKey() | translate
+    }}@if (titleAccentKey()) {<!--
+      --> <span class="kvk-title-split">{{ titleAccentKey()! | translate }}</span>
+    }
+  </h1>
+  @if (eyebrowKey() && subtitleKey()) {
+    <div class="kvk-subtitle kvk-subtitle-below">{{ subtitleKey()! | translate }}</div>
+  }
 
   @if (crests().length) {
     <div class="hdr-crests">

@@ -17,6 +17,7 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
   slug: 'behemoth',
   kvkTheme: 'behemoth',
   titleKey: 'behemoth.title',
+  titleAccentKey: 'behemoth.titleAccent',
   tagKey: 'behemoth.tag',
   subtitleKey: 'behemoth.subtitle',
   header: {
@@ -58,6 +59,10 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
         { startMin: 780, endMin: 810 },
         { startMin: 1140, endMin: 1170 },
       ],
+      // Trial runs Days 2–4 (offsets 1–3 from eventStart). Day offsets resolve
+      // per-occurrence; the fixed dates remain a fallback for older rows.
+      startDayOffset: 1,
+      endDayOffset: 3,
       startDate: '2026-10-27',
       endDate: '2026-10-29',
       lockedBeforeKey: 'behemoth.header.scionBefore',
@@ -190,10 +195,10 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           options: {
             columns: 2,
             cards: [
-              { icon: '🦄', title: 'Trial of Scion', color: '#c47d9a', image: 'assets/behemoth/trial_of_scion.jpg', desc: 'Farm Scions in the 30-min window for runestones & eliminations.' },
-              { icon: '🔍', title: 'Cultivation Exploration', color: '#c47d9a', image: 'assets/behemoth/behemoth_cultivation_exploration.jpg', desc: '3 open at each of 04:00 / 12:00 / 20:00, 18 runestones each.' },
-              { icon: '⚔️', title: 'Rally vs Tribes', color: '#c47d9a', desc: 'Join every called rally. Days 2 & 4 only.' },
-              { icon: '🎁', title: 'Donate as you go', color: '#c47d9a', desc: "Don't hoard — donating tips Bloodline Purity our way and earns 10 personal points per runestone." },
+              { title: 'Trial of Scion', color: '#c47d9a', image: 'assets/behemoth/trial_of_scion.jpg', desc: 'Farm Scions in the 30-min window for runestones & eliminations.' },
+              { title: 'Cultivation Exploration', color: '#c47d9a', image: 'assets/behemoth/behemoth_cultivation_exploration.jpg', desc: '3 open at each of 04:00 / 12:00 / 20:00, 18 runestones each.' },
+              { title: 'Rally vs Tribes', color: '#c47d9a', desc: 'Join every called rally. Days 2 & 4 only.' },
+              { title: 'Donate as you go', color: '#c47d9a', desc: "Don't hoard — donating tips Bloodline Purity our way and earns 10 personal points per runestone." },
             ],
           },
         },
@@ -206,15 +211,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       labelKey: 'behemoth.tabs.atkdef',
       widgets: [
         {
-          kind: 'cardGrid',
+          kind: 'bulletList',
           titleKey: 'behemoth.atkdef.whatHappens',
           options: {
-            columns: 1,
-            cards: [
-              { icon: '🕐', title: 'Invasion time is locked by Day 3', desc: 'Our server admin locks the invasion time & location by Day 3, 12:00 UTC.' },
-              { icon: '🐾', title: '90-minute invasions', desc: 'Each Behemoth invades the other server at the locked time & location. Each invasion lasts 90 minutes.' },
-              { icon: '🏰', title: 'Ignores shields', desc: 'The invading Behemoth wrecks citadels and alliance buildings. Unlimited range, ignores shields — bubbling won’t protect your city.' },
-              { icon: '🎯', title: 'Be online for the window', desc: 'This is where the bulk of the score (and personal points) is won.' },
+            items: [
+              { text: 'Our server admin locks the invasion time & location by Day 3, 12:00 UTC.' },
+              { lead: 'Each Behemoth invades the other server', text: 'at the locked time & location. Each invasion lasts 90 minutes.' },
+              { lead: 'Unlimited range, ignores shields', text: '— the invading Behemoth wrecks citadels and alliance buildings; bubbling won’t protect your city.' },
+              { lead: 'Be online for the window', text: '— this is where the bulk of the score (and personal points) is won.' },
             ],
           },
         },
@@ -227,26 +231,24 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           options: { ourTag: '#008', oppTag: '#077' },
         },
         {
-          kind: 'cardGrid',
+          kind: 'bulletList',
           titleKey: 'behemoth.atkdef.attacking',
           options: {
-            columns: 1,
-            cards: [
-              { icon: '⚔️', title: 'Only rallies damage it', desc: '1,000/sec each — per rally, not per march. More separate rallies = more damage; keep as many on it as possible.' },
-              { icon: '⏳', title: 'Hold rallies long', desc: 'After 5 min, damage ramps +500 every 15s. Don’t let them disband.' },
-              { icon: '📍', title: 'Relocate to the enemy server', desc: 'Relocate to the enemy server to join the offense.' },
+            items: [
+              { lead: 'Only rallies damage it', text: '(1,000/sec each — per rally, not per march). More separate rallies = more damage; keep as many on it as possible.' },
+              { lead: 'Hold rallies long', text: '— after 5 min, damage ramps +500 every 15s. Don’t let them disband.' },
+              { lead: 'Relocate to the enemy server', text: 'to join the offense.' },
             ],
           },
         },
         {
-          kind: 'cardGrid',
+          kind: 'bulletList',
           titleKey: 'behemoth.atkdef.stunCycle',
           options: {
-            columns: 1,
-            cards: [
-              { icon: '💫', title: 'The stun cycle', desc: 'At 0 HP it burns 1 Undying Force stack, disbands all rallies, dazes for 30s (can’t attack), then revives full. Dies only when all stacks are gone.' },
-              { icon: '🔁', title: '~4 zeroes to kill', desc: '3 stacks → ~4 zeroes to kill. Coordinate fresh waves to re-zero the moment it revives.' },
-              { icon: '🛡️', title: 'Defenders: zero theirs', desc: 'Zeroing theirs scatters their rallies and stops their scoring.' },
+            items: [
+              { lead: 'At 0 HP', text: 'it burns 1 Undying Force stack, disbands all rallies, dazes for 30s (can’t attack), then revives full. Dies only when all stacks are gone.' },
+              { lead: '3 stacks → ~4 zeroes to kill.', text: 'Coordinate fresh waves to re-zero the moment it revives.' },
+              { lead: 'Defenders:', text: 'zeroing theirs scatters their rallies and stops their scoring.' },
             ],
           },
         },

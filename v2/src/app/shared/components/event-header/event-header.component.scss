@@ -20,6 +20,20 @@
   margin-top: 0;
   margin-bottom: 6px;
 }
+/* With an eyebrow (TME/Behemoth), the subtitle slogan instead sits BELOW the
+   title (v1.0): nudge it back under, slightly larger + letter-spaced. */
+:host .kvk-subtitle-below {
+  margin: 8px 0 0;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: var(--fs-lead, 16px);
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+/* Accented title tail word (v1.0 "BEHEMOTH <span>CONQUEST</span>"). */
+:host .kvk-title-split {
+  color: var(--kvk-accent);
+}
 
 /* Stormlands-style: the whole title is the event accent colour (not white). */
 :host .kvk-title-accent {
