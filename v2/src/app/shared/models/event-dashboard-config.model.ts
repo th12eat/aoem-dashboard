@@ -33,7 +33,8 @@ export type WidgetKind =
   | 'placerBalances'
   | 'prepTug'
   | 'stageTabs'
-  | 'prepRankings';
+  | 'prepRankings'
+  | 'icGuide';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -254,4 +255,5 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'prepTug',
   'stageTabs',
   'prepRankings',
+  'icGuide',
 ] as const;

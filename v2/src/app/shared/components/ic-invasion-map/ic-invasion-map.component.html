@@ -32,12 +32,37 @@
       <clipPath id="icm-clip-us" clipPathUnits="userSpaceOnUse">
         <polygon [attr.points]="ourZonePoly()" />
       </clipPath>
+
+      <!-- radial fade centred on the Imperial City: the terrain stays vivid out
+           past the mountains, then falls off (exponentially) to transparent by
+           the corners so the open outer space recedes into the dark backdrop.
+           A mask's luminance is its alpha → white = shown, black = hidden. -->
+      <radialGradient
+        id="icm-terrain-grad"
+        gradientUnits="userSpaceOnUse"
+        [attr.cx]="geo.courtyard.center.x"
+        [attr.cy]="geo.courtyard.center.y"
+        r="1120"
+      >
+        <stop offset="0" stop-color="#fff" stop-opacity="1" />
+        <stop offset="0.62" stop-color="#fff" stop-opacity="1" />
+        <stop offset="0.72" stop-color="#fff" stop-opacity="0.82" />
+        <stop offset="0.82" stop-color="#fff" stop-opacity="0.5" />
+        <stop offset="0.9" stop-color="#fff" stop-opacity="0.24" />
+        <stop offset="0.96" stop-color="#fff" stop-opacity="0.08" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0" />
+      </radialGradient>
+      <mask id="icm-terrain-fade" maskUnits="userSpaceOnUse" [attr.x]="vb()[0]" [attr.y]="vb()[1]" [attr.width]="vb()[2]" [attr.height]="vb()[3]">
+        <rect [attr.x]="vb()[0]" [attr.y]="vb()[1]" [attr.width]="vb()[2]" [attr.height]="vb()[3]" fill="url(#icm-terrain-grad)" />
+      </mask>
     </defs>
 
     <g #scene [attr.transform]="sceneTransform()">
-      <!-- game-art underlay: terrain base + structure sprites (towers/gates/IC) -->
+      <!-- game-art underlay: terrain base + structure sprites (towers/gates/IC).
+           The terrain fades out toward the corners via the radial mask. -->
       <image
         class="icm-img"
+        mask="url(#icm-terrain-fade)"
         [attr.href]="geo.terrain.href"
         [attr.x]="geo.terrain.x"
         [attr.y]="geo.terrain.y"
@@ -57,15 +82,25 @@
         }
       </g>
 
-      <!-- structures sprite sheet drawn ABOVE the zone tint so the towers/gates/
-           IC read clearly on top of the coloured halves -->
+      <!-- structures drawn ABOVE the zone tint so towers/gates/IC read clearly.
+           Two layers: the base (towers + gates + wall, aligned to terrain) and
+           the castle (nudged down to sit centred in its plaza). -->
       <image
         class="icm-img icm-structures"
-        [attr.href]="geo.structures.href"
-        [attr.x]="geo.structures.x"
-        [attr.y]="geo.structures.y"
-        [attr.width]="geo.structures.width"
-        [attr.height]="geo.structures.height"
+        [attr.href]="geo.structuresBase.href"
+        [attr.x]="geo.structuresBase.x"
+        [attr.y]="geo.structuresBase.y"
+        [attr.width]="geo.structuresBase.width"
+        [attr.height]="geo.structuresBase.height"
+        preserveAspectRatio="none"
+      />
+      <image
+        class="icm-img icm-castle"
+        [attr.href]="geo.castle.href"
+        [attr.x]="geo.castle.x"
+        [attr.y]="geo.castle.y"
+        [attr.width]="geo.castle.width"
+        [attr.height]="geo.castle.height"
         preserveAspectRatio="none"
       />
 

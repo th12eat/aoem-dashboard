@@ -103,6 +103,9 @@ export interface RosterAlliance {
   name: string;
   power: NumericValue;
   merits: NumericValue;
+  /** Cross-Border invasion points (TME scouting). Separate from the overall
+   * event total; shown as its own column in the alliance scouting table. */
+  crossBorder: NumericValue;
 }
 
 export interface RosterPlayer {

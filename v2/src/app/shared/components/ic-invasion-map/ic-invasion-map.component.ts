@@ -41,6 +41,17 @@ function parsePoly(s: string): number[][] {
     .map(p => p.split(',').map(Number));
 }
 
+/** Shortest distance from point p to segment a→b (for hit-testing lines). */
+function distToSegment(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
 /** Ray-cast point-in-polygon. */
 function inPoly(x: number, y: number, poly: number[][]): boolean {
   let inside = false;
@@ -258,28 +269,80 @@ export class IcInvasionMapComponent {
     return a.to ?? null;
   }
 
-  /** Build the march path. If the target is the walled Imperial City, bend the
-   * line through the gate nearest the SOURCE (can't hop the wall). `offset` fans
-   * converging lines apart: each segment is shifted perpendicular to its own
-   * direction so parallel marches stay individually legible. */
+  /** Build the march path. Two wall rules enforced here:
+   *   • target = Imperial City → bend through the gate nearest the SOURCE (the
+   *     IC is walled; you enter through a gate, not over the wall).
+   *   • ANY other segment that would slice through the courtyard wall is routed
+   *     AROUND the wall ring (a short arc hugging just outside it).
+   * `offset` fans converging lines apart (perpendicular per segment) so parallel
+   * marches stay individually legible; it's applied to the control points first,
+   * then wall-avoidance arcs are inserted so the offset lines also clear. */
   private buildArrowPath(from: PtXY, target: PtXY, toNode: string | undefined, offset: number): string {
-    const waypoints: PtXY[] = toNode === 'imperial-city' ? [from, nearestGate(from), target] : [from, target];
-    if (!offset) return 'M ' + waypoints.map(p => `${p.x} ${p.y}`).join(' L ');
-    // Shift each segment sideways by `offset` along its own normal; join at the
-    // shifted endpoints (good enough for the short, few-segment marches here).
-    const shifted: PtXY[] = waypoints.map((p, i) => {
-      // use the direction of the segment this point leads into (or the previous
-      // one for the last point) to pick a stable normal.
-      const a = waypoints[Math.min(i, waypoints.length - 2)];
-      const b = waypoints[Math.min(i + 1, waypoints.length - 1)];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-      return { x: p.x + nx * offset, y: p.y + ny * offset };
-    });
-    return 'M ' + shifted.map(p => `${Math.round(p.x)} ${Math.round(p.y)}`).join(' L ');
+    const isIc = toNode === 'imperial-city';
+    let ctrl: PtXY[] = isIc ? [from, nearestGate(from), target] : [from, target];
+    // perpendicular fan offset on the control points
+    if (offset) {
+      ctrl = ctrl.map((p, i) => {
+        const a = ctrl[Math.min(i, ctrl.length - 2)];
+        const b = ctrl[Math.min(i + 1, ctrl.length - 1)];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        return { x: p.x + (-dy / len) * offset, y: p.y + (dx / len) * offset };
+      });
+    }
+    // Expand each control segment with wall-avoidance. The LAST segment of an IC
+    // march (gate → city centre) is the legitimate way in — never detour it.
+    const out: PtXY[] = [ctrl[0]];
+    for (let i = 0; i < ctrl.length - 1; i++) {
+      const a = ctrl[i];
+      const b = ctrl[i + 1];
+      const entersCity = isIc && i === ctrl.length - 2;
+      if (!entersCity) out.push(...this.aroundWall(a, b));
+      out.push(b);
+    }
+    return 'M ' + out.map(p => `${Math.round(p.x)} ${Math.round(p.y)}`).join(' L ');
+  }
+
+  /** Detour points (entry → arc → exit) to route a straight A→B around the
+   * courtyard wall when it would cut through, else [] (A→B is already clear).
+   * Both endpoints are expected OUTSIDE the ring (IC-interior targets are
+   * handled via the gate, not here). Arcs along a slightly-inflated ring so the
+   * line visibly clears the wall art. */
+  private aroundWall(a: PtXY, b: PtXY): PtXY[] {
+    const c = GEO.courtyard.center;
+    const RR = GEO.courtyard.wallRadius + 26; // clearance past the wall art
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const fx = a.x - c.x;
+    const fy = a.y - c.y;
+    const qa = dx * dx + dy * dy;
+    const qb = 2 * (fx * dx + fy * dy);
+    const qc = fx * fx + fy * fy - RR * RR;
+    let disc = qb * qb - 4 * qa * qc;
+    if (disc <= 0 || qa === 0) return []; // misses the ring entirely
+    disc = Math.sqrt(disc);
+    const t1 = (-qb - disc) / (2 * qa);
+    const t2 = (-qb + disc) / (2 * qa);
+    // A true "cuts through" needs both crossings strictly within the segment;
+    // otherwise an endpoint sits inside the ring (shouldn't happen off-IC) — skip.
+    if (!(t1 > 0.001 && t2 < 0.999)) return [];
+    const E = { x: a.x + t1 * dx, y: a.y + t1 * dy };
+    const X = { x: a.x + t2 * dx, y: a.y + t2 * dy };
+    // Walk the MINOR arc from E to X along the inflated ring (shorter detour).
+    const angE = Math.atan2(E.y - c.y, E.x - c.x);
+    const angX = Math.atan2(X.y - c.y, X.x - c.x);
+    let delta = angX - angE;
+    while (delta > Math.PI) delta -= 2 * Math.PI;
+    while (delta < -Math.PI) delta += 2 * Math.PI;
+    const steps = Math.max(2, Math.round(Math.abs(delta) / (Math.PI / 14)));
+    const pts: PtXY[] = [E];
+    for (let i = 1; i < steps; i++) {
+      const ang = angE + (delta * i) / steps;
+      pts.push({ x: c.x + RR * Math.cos(ang), y: c.y + RR * Math.sin(ang) });
+    }
+    pts.push(X);
+    return pts;
   }
 
   // ── teleport quarters (real tile wedges, split by area from the centroid) ──
@@ -434,6 +497,7 @@ export class IcInvasionMapComponent {
       arrows: [...(p.arrows ?? [])],
       hazards: [...(p.hazards ?? [])],
       teleport: [...(p.teleport ?? [])],
+      towers: [...(p.towers ?? [])],
     };
   }
 
@@ -461,9 +525,11 @@ export class IcInvasionMapComponent {
       return;
     }
     const p = this.clone();
-    // One leader per (tag, role): replace if it exists, else add.
-    p.leaders = p.leaders.filter(l => !(l.tag === tag && l.role === role));
-    p.leaders.push({ tag, role, x: Math.round(u.x), y: Math.round(u.y) });
+    // Multiple leaders per alliance+role are allowed — each click adds another
+    // (dedupe only an exact-same-spot double tap).
+    const spot = { x: Math.round(u.x), y: Math.round(u.y) };
+    if (p.leaders.some(l => l.tag === tag && l.role === role && l.x === spot.x && l.y === spot.y)) return;
+    p.leaders.push({ tag, role, ...spot });
     this.rejectHint.set(false);
     this.emit(p);
   }
@@ -507,25 +573,35 @@ export class IcInvasionMapComponent {
       return;
     }
     const p = this.clone();
-    // One arrow per (tag, role) — replace any previous target for this leader.
-    p.arrows = p.arrows.filter(a => !(a.tag === lead.tag && a.role === lead.role));
-    p.arrows.push({
-      tag: lead.tag,
-      role: lead.role,
-      from: { x: lead.x, y: lead.y },
-      ...(node ? { toNode: node.id } : { to: { x: Math.round(u.x), y: Math.round(u.y) } }),
-    });
+    // A leader may have MULTIPLE lines — each drag adds one more, anchored to
+    // this specific leader's position (so other leads of the same alliance keep
+    // their own). Dedupe only an identical from→to line.
+    const from = { x: lead.x, y: lead.y };
+    const target = node ? { toNode: node.id } : { to: { x: Math.round(u.x), y: Math.round(u.y) } };
+    const sameTarget = (a: InvasionArrow) =>
+      node ? a.toNode === node.id : a.to && a.to.x === (target as { to: PtXY }).to.x && a.to.y === (target as { to: PtXY }).to.y;
+    if (p.arrows.some(a => a.tag === lead.tag && a.role === lead.role && a.from.x === from.x && a.from.y === from.y && sameTarget(a))) return;
+    p.arrows.push({ tag: lead.tag, role: lead.role, from, ...target });
     this.rejectHint.set(false);
     this.emit(p);
   }
 
   private eraseAt(u: PtXY): void {
     const p = this.clone();
-    // Priority: a leader (and its arrow), then a loose arrow, then a hazard.
+    // Priority: a specific leader (and ONLY its own lines — matched by this
+    // leader's exact anchor, so sibling leads of the same alliance survive),
+    // then a loose arrow, then a hazard.
     const lead = this.leaderAt(u);
     if (lead) {
-      p.leaders = p.leaders.filter(l => !(l.tag === lead.tag && l.role === lead.role));
-      p.arrows = p.arrows.filter(a => !(a.tag === lead.tag && a.role === lead.role));
+      p.leaders = p.leaders.filter(l => !(l.tag === lead.tag && l.role === lead.role && l.x === lead.x && l.y === lead.y));
+      p.arrows = p.arrows.filter(a => !(a.tag === lead.tag && a.role === lead.role && a.from.x === lead.x && a.from.y === lead.y));
+      this.emit(p);
+      return;
+    }
+    // Not on a leader → erase the nearest line whose body is under the cursor.
+    const arrowIdx = this.arrowIndexAt(u);
+    if (arrowIdx >= 0) {
+      p.arrows.splice(arrowIdx, 1);
       this.emit(p);
       return;
     }
@@ -534,6 +610,25 @@ export class IcInvasionMapComponent {
       p.hazards.splice(hzIdx, 1);
       this.emit(p);
     }
+  }
+
+  /** Index of the arrow whose straight from→target segment passes nearest the
+   * cursor (within a small threshold), else -1. Lets Erase remove one line
+   * without hitting its leader. */
+  private arrowIndexAt(u: PtXY): number {
+    const arrows = this.plan().arrows ?? [];
+    let best = -1;
+    let bestD = 18; // user-unit tolerance
+    arrows.forEach((a, i) => {
+      const t = this.resolveArrowTarget(a);
+      if (!t) return;
+      const d = distToSegment(u, a.from, t);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
   }
 
   // ── hit tests (user space) ───────────────────────────────────────────────────

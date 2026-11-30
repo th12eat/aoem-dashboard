@@ -61,6 +61,13 @@ export interface InvasionTeleport {
   quarter: TeleportQuarter;
 }
 
+/** A per-alliance tower assignment (which Sacred Tower that alliance holds).
+ * `tower` is a geo tower node id, e.g. 'tower-sword'. */
+export interface InvasionTowerAssignment {
+  tag: string;
+  tower: string;
+}
+
 export interface InvasionPlan {
   /** Explicit side override; when absent the renderer falls back to the prep
    * totals (prep leader = attacker). */
@@ -69,11 +76,14 @@ export interface InvasionPlan {
   arrows: InvasionArrow[];
   hazards: InvasionHazard[];
   teleport: InvasionTeleport[];
+  /** Per-alliance Sacred Tower assignments (the PvE Guide's Tower Assignments
+   * table). Empty until a strategist assigns them. */
+  towers: InvasionTowerAssignment[];
 }
 
 /** An empty plan (editor fresh-start / missing data). */
 export function emptyInvasionPlan(): InvasionPlan {
-  return { leaders: [], arrows: [], hazards: [], teleport: [] };
+  return { leaders: [], arrows: [], hazards: [], teleport: [], towers: [] };
 }
 
 /**

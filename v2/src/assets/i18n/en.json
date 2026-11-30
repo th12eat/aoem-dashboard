@@ -80,6 +80,7 @@
     },
     "scouting": {
       "mp": "M:P",
+      "crossBorder": "Cross-Border",
       "top4": "Top-4 Total",
       "awaiting": "Awaiting scouting data."
     },
@@ -286,7 +287,7 @@
     "tabs": {
       "overview": "Overview",
       "research": "Scouting",
-      "battlefield": "Battlefield"
+      "pve": "PvE Guide"
     },
     "overview": {
       "timeline": "Event Timeline",
@@ -298,15 +299,6 @@
       "players": "Top Players",
       "tiers": "Power Tier Distribution",
       "depth": "Roster Depth by Rank"
-    },
-    "battlefield": {
-      "layout": "Battlefield Layout",
-      "towers": "Tower Assignments",
-      "siege": "War Machines (per alliance)",
-      "icRules": "IC Hold Rules",
-      "icRule1": "4-hour IC contest window begins after the gates fall.",
-      "icRule2": "Win by holding the IC longest over the 4 hours, OR by holding it for 1 consecutive hour.",
-      "icRule3": "After 4 hours, the map reverts to open PvP for 2 more hours before the event ends."
     }
   },
   "behemoth": {
