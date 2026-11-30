@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { TranslateModule } from '@ngx-translate/core';
 import { ClockService } from '@core/services/clock.service';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
+import type { EventMeta } from '@shared/models/event-data.model';
+import { fmtServer } from '@shared/utils/corners';
 
 interface TimeWindow {
   /** Verbatim label, e.g. "19:00 – 20:00 UTC". */
@@ -10,6 +12,9 @@ interface TimeWindow {
   startMin: number;
   /** Window end minutes-from-UTC-midnight. */
   endMin: number;
+  /** Optional side tag: renders a server-# chip (from the bound meta.kingdoms)
+   * + colours the cell blue (us) / red (them). Requires binding to `meta`. */
+  side?: 'us' | 'them';
 }
 
 interface ScheduleOptions {
@@ -66,8 +71,20 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
     }
     <div class="sw-grid" [class.is-dim]="lockState()">
       @for (w of computedWindows(); track $index) {
-        <div class="sw-slot" [class.is-live]="!lockState() && w.state === 'live'" [class.is-next]="!lockState() && w.state === 'next'" [class.is-passed]="!lockState() && w.state === 'passed'">
-          <div class="sw-label">{{ w.label }}</div>
+        <div
+          class="sw-slot"
+          [class.is-live]="!lockState() && w.state === 'live'"
+          [class.is-next]="!lockState() && w.state === 'next'"
+          [class.is-passed]="!lockState() && w.state === 'passed'"
+          [class.side-us]="w.side === 'us'"
+          [class.side-them]="w.side === 'them'"
+        >
+          <div class="sw-label">
+            {{ w.label }}
+            @if (w.chip) {
+              <span class="sw-chip" [style.color]="w.chipColor" [style.border-color]="w.chipColor">{{ w.chip }}</span>
+            }
+          </div>
           <div class="sw-state">
             @if (lockState()) {
               {{ 'widget.schedule.upcoming' | translate }}
@@ -116,6 +133,27 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
         border-radius: 9px;
         padding: 12px 14px;
         text-align: center;
+      }
+      /* Side tint (ours blue / theirs red) — v1.0 coloured the window cell. */
+      .sw-slot.side-us {
+        background: rgba(61, 124, 196, 0.1);
+        border-color: var(--accent-blue-dim);
+      }
+      .sw-slot.side-them {
+        background: rgba(196, 61, 61, 0.1);
+        border-color: var(--accent-red-dim);
+      }
+      /* Server-# chip next to the time. */
+      .sw-chip {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 7px;
+        border: 1px solid;
+        border-radius: 999px;
+        font-size: var(--fs-micro);
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        vertical-align: middle;
       }
       .sw-slot.is-passed {
         opacity: 0.5;
@@ -231,8 +269,22 @@ export class ScheduleWindowsComponent {
     return null;
   });
 
+  /** Per-side server chip + colour from the bound meta.kingdoms (us vs them). */
+  private readonly sideInfo = computed(() => {
+    const m = this.data() as EventMeta | undefined;
+    const kingdoms = m?.kingdoms ?? [];
+    const us = kingdoms.find(k => k.us);
+    const them = kingdoms.find(k => !k.us);
+    const chip = (k: { server: string } | undefined) => (k ? fmtServer(k.server, 'hashed') : '');
+    return {
+      us: { chip: chip(us), color: '#5b8def' },
+      them: { chip: chip(them), color: '#f87171' },
+    };
+  });
+
   readonly computedWindows = computed(() => {
     const windows = this.opts().windows ?? [];
+    const sides = this.sideInfo();
     const d = new Date(this.now());
     const nowMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
 
@@ -256,7 +308,8 @@ export class ScheduleWindowsComponent {
         const s = Math.floor((msLeft % 60000) / 1000);
         countdown = `${m}m ${s}s`;
       }
-      return { label: w.label, state, countdown };
+      const sv = w.side ? sides[w.side] : null;
+      return { label: w.label, state, countdown, side: w.side ?? null, chip: sv?.chip ?? '', chipColor: sv?.color ?? '' };
     });
   });
 }
