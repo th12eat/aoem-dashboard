@@ -64,11 +64,11 @@
     { "nameKey": "prepStage2", "ourPts": 12.2, "oppPts": 5.06, "won": true },
     { "nameKey": "prepStage3", "ourPts": 23.2, "oppPts": 6.74, "won": true },
     { "nameKey": "prepStage4", "ourPts": 39.13, "oppPts": 6.1, "won": true },
-    { "nameKey": "prepStage5", "ourPts": 7.97, "oppPts": 5.3, "won": true }
+    { "nameKey": "prepStage5", "ourPts": 14.37, "oppPts": 9.4, "won": true }
   ],
-  "totalOur": 84,
-  "totalOpp": 24,
-  "prepLastUpdated": "2026-11-27 — Day 5 (Stage 5). Total us 84B vs #024 24B. Swept all 5 prep stages. (Stage 4 back-calculated: us 39.13B vs 6.1B.)",
+  "totalOur": 90.4,
+  "totalOpp": 28.1,
+  "prepLastUpdated": "2026-11-29 — Prep final (pre-invasion). Total us 90.4B vs #024 28.1B. Swept all 5 prep stages. (Stage 4 back-calc: us 39.13B vs 6.1B; Stage 5: us 14.37B vs 9.4B.)",
   "oppAlliances": [
     {
       "tag": "ROD",
