@@ -52,20 +52,26 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
     @if (title()) {
       <h3 class="widget-title">{{ title()! | translate }}</h3>
     }
+    <!-- When out of its active window the schedule is LOCKED: show the lock
+         banner, but keep the windows visible beneath it (dimmed) so players can
+         still read the upcoming times (v1.0 behaviour). -->
     @if (lockState(); as lock) {
       <div class="sw-locked">
         <div class="sw-lock-glyph">{{ lock.glyph }}🔒</div>
         <div class="sw-lock-msg">{{ lock.message }}</div>
       </div>
-    } @else {
-      @if (intro()) {
-        <p class="sw-intro">{{ intro() }}</p>
-      }
-      <div class="sw-grid">
-        @for (w of computedWindows(); track $index) {
-          <div class="sw-slot" [class.is-live]="w.state === 'live'" [class.is-next]="w.state === 'next'" [class.is-passed]="w.state === 'passed'">
-            <div class="sw-label">{{ w.label }}</div>
-            <div class="sw-state">
+    }
+    @if (intro()) {
+      <p class="sw-intro">{{ intro() }}</p>
+    }
+    <div class="sw-grid" [class.is-dim]="lockState()">
+      @for (w of computedWindows(); track $index) {
+        <div class="sw-slot" [class.is-live]="!lockState() && w.state === 'live'" [class.is-next]="!lockState() && w.state === 'next'" [class.is-passed]="!lockState() && w.state === 'passed'">
+          <div class="sw-label">{{ w.label }}</div>
+          <div class="sw-state">
+            @if (lockState()) {
+              {{ 'widget.schedule.upcoming' | translate }}
+            } @else {
               @switch (w.state) {
                 @case ('live') {
                   <span class="sw-dot"></span>{{ 'widget.schedule.liveNow' | translate }} · {{ w.countdown }}
@@ -80,6 +86,7 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
                   {{ 'widget.schedule.upcoming' | translate }}
                 }
               }
+            }
             </div>
           </div>
         }
@@ -87,7 +94,6 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
       @if (footnote()) {
         <p class="sw-foot">{{ footnote() }}</p>
       }
-    }
   `,
   styles: [
     `
@@ -156,27 +162,29 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
         line-height: 1.5;
         margin: 10px 0 0;
       }
+      /* Compact banner above the (still-visible) windows grid. */
       .sw-locked {
         display: flex;
-        flex-direction: column;
         align-items: center;
-        gap: 8px;
-        padding: 28px 16px;
-        background: var(--bg-card);
-        border: 1px solid var(--border);
-        border-radius: 9px;
-        opacity: 0.75;
+        gap: 10px;
+        padding: 10px 14px;
+        margin-bottom: 12px;
+        background: rgba(var(--kvk-accent-rgb), 0.1);
+        border: 1px solid var(--kvk-accent-dim);
+        border-radius: 8px;
       }
       .sw-lock-glyph {
-        font-size: 26px;
-        filter: grayscale(0.4);
+        font-size: 20px;
+        flex: none;
       }
       .sw-lock-msg {
-        font-family: var(--font-ui);
         font-size: var(--fs-label);
-        letter-spacing: 0.04em;
-        color: var(--text-muted);
-        text-align: center;
+        line-height: 1.5;
+        color: var(--text-secondary);
+      }
+      /* Dim the windows while locked — they're a preview, not live timing. */
+      .sw-grid.is-dim {
+        opacity: 0.6;
       }
     `,
   ],

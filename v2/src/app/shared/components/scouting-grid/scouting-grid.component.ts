@@ -7,6 +7,9 @@ import { formatRoster } from '@shared/utils/numeric';
 interface ScoutingOptions {
   /** 'alliances' (Top-4 total row + alliance M:P thresholds) or 'players'. */
   show?: 'alliances' | 'players';
+  /** Show the Cross-Border invasion-points column (TME-only metric). Off by
+   * default — only TME's alliance scouting opts in. */
+  crossBorder?: boolean;
 }
 
 interface Cell {
@@ -60,13 +63,16 @@ interface Card {
             [style.color]="card.color"
           >
             <span>{{ card.display }}@if (card.isOurs) { · {{ 'common.us' | translate }} }</span>
-            @if (card.sdRank !== null) {
-              <span class="sg-sd">SD #{{ card.sdRank }}</span>
-            }
             @if (card.priority && card.priority !== 'TBD') {
               <span class="sg-priority">{{ card.priority }}</span>
             }
           </div>
+          @if (card.sdRank !== null) {
+            <div class="sg-sd-box" [style.border-bottom-color]="'rgba(' + card.rgb + ',0.4)'">
+              <div class="sg-sd-rank" [style.color]="card.color">#{{ card.sdRank }}</div>
+              <div class="sg-sd-lbl">Stellar Dynasty rank</div>
+            </div>
+          }
           @if (card.empty) {
             <div class="sg-empty">{{ 'widget.scouting.awaiting' | translate }}</div>
           } @else {
@@ -106,16 +112,21 @@ interface Card {
       :host {
         display: block;
       }
-      .sg-sd {
-        font-size: 10px;
-        font-family: var(--font-ui);
-        font-weight: 700;
-        letter-spacing: 0.5px;
-        color: #cbd5e1;
-        background: rgba(255, 255, 255, 0.06);
-        padding: 1px 6px;
-        border-radius: 4px;
-        margin-left: 8px;
+      /* Stellar Dynasty rank — its own stat box under the header (v1.0). */
+      .sg-sd-box {
+        text-align: center;
+        padding: 8px 12px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sg-sd-rank {
+        font-family: var(--font-display);
+        font-size: var(--fs-stat, 30px);
+        line-height: 1.1;
+      }
+      .sg-sd-lbl {
+        font-size: 10.5px;
+        color: var(--text-muted);
+        margin-top: 2px;
       }
       .sg-priority {
         margin-left: auto;
@@ -151,8 +162,8 @@ export class ScoutingGridComponent {
 
   private readonly opts = computed<ScoutingOptions>(() => (this.config().options as ScoutingOptions) ?? {});
   readonly show = computed(() => this.opts().show ?? 'alliances');
-  /** Cross-Border is an alliance-only column (TME invasion points). */
-  readonly showCrossBorder = computed(() => this.show() === 'alliances');
+  /** Cross-Border is a TME-only invasion metric: alliance view AND opted in. */
+  readonly showCrossBorder = computed(() => this.show() === 'alliances' && this.opts().crossBorder === true);
 
   readonly cards = computed<Card[]>(() => {
     const research = this.data() as ResearchData | undefined;
