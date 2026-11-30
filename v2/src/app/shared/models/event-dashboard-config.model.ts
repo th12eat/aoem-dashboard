@@ -40,7 +40,8 @@ export type WidgetKind =
   | 'behemothBlessings'
   | 'behemothCurrent'
   | 'behemothCalc'
-  | 'behemothBattlefield';
+  | 'behemothBattlefield'
+  | 'bulletList';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -228,6 +229,10 @@ export interface EventDashboardConfig {
   kvkTheme: string;
   /** i18n key for the event display title. */
   titleKey: string;
+  /** Optional i18n key for a second title word rendered in the event accent
+   * colour right after `titleKey` (v1.0's "BEHEMOTH <span>CONQUEST</span>").
+   * When set, `titleKey` carries the leading word(s), this the accented tail. */
+  titleAccentKey?: string;
   /** i18n key for the small tag line above the title. */
   tagKey?: string;
   /** i18n key for the subtitle under the title. */
@@ -276,4 +281,5 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'behemothCurrent',
   'behemothCalc',
   'behemothBattlefield',
+  'bulletList',
 ] as const;

@@ -41,6 +41,8 @@ export class EventHeaderComponent {
 
   readonly header = computed(() => this.config().header ?? {});
   readonly titleKey = computed(() => this.config().titleKey);
+  /** Optional accented tail word (v1.0's "<span>CONQUEST</span>"). */
+  readonly titleAccentKey = computed(() => this.config().titleAccentKey);
   readonly subtitleKey = computed(() => this.config().subtitleKey);
   /** 1.0-styled eyebrow line above the title (TME "Command Center"). When set,
    * it replaces the generic grey subtitle treatment. */

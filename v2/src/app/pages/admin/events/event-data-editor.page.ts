@@ -216,7 +216,6 @@ interface SetupServer {
                   <label>
                     <span [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us' : 'Opponent' }} — Behemoth stage</span>
                     <select [value]="behStage($any(side))" (change)="setBehStage($any(side), $any($event.target).value)">
-                      <option value="">—</option>
                       @for (s of BEH_STAGES; track s) {
                         <option [value]="s">{{ s }}</option>
                       }
@@ -570,11 +569,12 @@ export class EventDataEditorPage {
     this.patch('blessings', { ...b, [side]: ordered });
   }
 
-  /** Behemoth growth stages for the Current Behemoth stat panel. */
+  /** Behemoth growth stages for the Current Behemoth stat panel. A Behemoth
+   * starts as Juvenile, so that's the default when nothing is stored. */
   readonly BEH_STAGES = ['Juvenile', 'Adolescent', 'Adult'];
   private behStageDoc(): { us: string; them: string } {
     const s = this.obj(this.doc()['behemothStage']);
-    return { us: String(s['us'] ?? ''), them: String(s['them'] ?? '') };
+    return { us: String(s['us'] ?? 'Juvenile'), them: String(s['them'] ?? 'Juvenile') };
   }
   behStage(side: 'us' | 'them'): string {
     return this.behStageDoc()[side];

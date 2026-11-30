@@ -29,6 +29,7 @@ import { BehemothBlessingsComponent } from '../behemoth-blessings/behemoth-bless
 import { BehemothCurrentComponent } from '../behemoth-current/behemoth-current.component';
 import { BehemothCalcComponent } from '../behemoth-calc/behemoth-calc.component';
 import { BehemothBattlefieldComponent } from '../behemoth-battlefield/behemoth-battlefield.component';
+import { BulletListComponent } from '../bullet-list/bullet-list.component';
 
 /**
  * The single source of truth mapping a WidgetKind to its component. Adding a
@@ -68,4 +69,5 @@ export const WIDGET_REGISTRY: Record<WidgetKind, Type<unknown>> = {
   behemothCurrent: BehemothCurrentComponent,
   behemothCalc: BehemothCalcComponent,
   behemothBattlefield: BehemothBattlefieldComponent,
+  bulletList: BulletListComponent,
 };

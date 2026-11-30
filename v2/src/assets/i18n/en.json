@@ -328,7 +328,8 @@
     }
   },
   "behemoth": {
-    "title": "BEHEMOTH CONQUEST",
+    "title": "BEHEMOTH",
+    "titleAccent": "CONQUEST",
     "tag": "New Game Mode · Era 8",
     "subtitle": "Awaken the bloodline · March into enemy empires · Cross-server war",
     "header": {
