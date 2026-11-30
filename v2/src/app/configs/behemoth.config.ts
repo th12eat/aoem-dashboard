@@ -163,6 +163,13 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           },
         },
         {
+          // Bloodline Purity race (us vs opponent runestones donated) — the
+          // live per-occurrence tug, mirroring v1.0's Beast Taming purity bar.
+          kind: 'purityTug',
+          bind: 'purity',
+          titleKey: 'behemoth.taming.purity',
+        },
+        {
           kind: 'specTable',
           titleKey: 'behemoth.taming.blessings',
           options: {

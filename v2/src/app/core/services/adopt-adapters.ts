@@ -199,7 +199,27 @@ function adoptBehemoth(raw: Doc): Doc {
   const oppServer = `Era ${str(raw['opponent']).replace(/\D/g, '') || '?'}`;
   const US_BLUE = { color: '#3d7cc4', barColor: '#5b8def', rgb: '91,141,239' };
   const OPP_RED = { color: '#c43d3d', barColor: '#f87171', rgb: '248,113,113' };
-  const toB = (v: unknown) => toNumericValue(v).value || 0; // "35B"/"63.9B" → 35 / 63.9
+  // Behemoth scores are written WITH a unit suffix ("35B", "63.9B") that
+  // toNumericValue can't parse (it only strips commas/spaces). Parse the number
+  // + K/M/B/T suffix ourselves → billions. "35B"→35, "900M"→0.9, "35"→35.
+  const toB = (v: unknown): number => {
+    // Tolerate commas, a leading "~" (approx, e.g. "~32B"), and a K/M/B/T unit.
+    const s = str(v).trim().replace(/,/g, '').replace(/^[~≈]/, '');
+    const m = s.match(/(-?\d+(?:\.\d+)?)\s*([kmbtKMBT])?/);
+    if (!m) return 0;
+    const n = parseFloat(m[1]);
+    if (!Number.isFinite(n)) return 0;
+    const mult = { k: 1e-6, m: 1e-3, b: 1, t: 1e3 }[(m[2] || 'b').toLowerCase()] ?? 1;
+    return n * mult;
+  };
+  // Bloodline Purity is a plain count ("382,673") — strip commas, parse.
+  const toNum = (v: unknown): number => {
+    const n = parseFloat(str(v).replace(/[,\s]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const purityUs = toNum(raw['purityUs']);
+  const purityThem = toNum(raw['purityThem']);
+  const hasPurity = purityUs > 0 || purityThem > 0;
 
   return {
     schemaVersion: 2,
@@ -226,6 +246,9 @@ function adoptBehemoth(raw: Doc): Doc {
       ourLabel: ourDisplay,
       oppLabel: oppServer,
     },
+    // Bloodline Purity race (a plain count, not billions) — carried through so
+    // it's preserved + available to display. Omitted when the source had none.
+    ...(hasPurity ? { purity: { ours: purityUs, opp: purityThem, ourLabel: ourDisplay, oppLabel: oppServer } } : {}),
   };
 }
 
