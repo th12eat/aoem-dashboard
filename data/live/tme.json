@@ -8,7 +8,7 @@
   "ourRank": null,
   "oppRank": null,
   "prepStarted": true,
-  "eventOver": false,
+  "eventOver": true,
   "alliances": [
     {
       "tag": "ʀ★ᴡ",
@@ -20,7 +20,8 @@
       "allies": 165,
       "power": "26,312,885,607",
       "merits": "3,276,870,670",
-      "prepPoints": "56,273,437,318"
+      "prepPoints": "59,825,568,158",
+      "crossBorder": "72,970,806,910"
     },
     {
       "tag": "ʀ★ɢ",
@@ -32,7 +33,8 @@
       "allies": 126,
       "power": "13,073,698,341",
       "merits": "355,429,850",
-      "prepPoints": "17,515,173,148"
+      "prepPoints": "19,271,776,928",
+      "crossBorder": "42,264,288,430"
     },
     {
       "tag": "ʀ★ᴍ",
@@ -44,7 +46,8 @@
       "allies": 121,
       "power": "9,625,328,509",
       "merits": "461,698,169",
-      "prepPoints": "9,851,007,327"
+      "prepPoints": "11,071,353,037",
+      "crossBorder": "6,089,494,270"
     },
     {
       "tag": "ʀ★ᴜ",
@@ -56,7 +59,8 @@
       "allies": 15,
       "power": "661,203,225",
       "merits": "381,684",
-      "prepPoints": "627,948,654"
+      "prepPoints": "699,944,814",
+      "crossBorder": "2,835,180"
     }
   ],
   "prepStages": [
@@ -66,9 +70,9 @@
     { "nameKey": "prepStage4", "ourPts": 39.13, "oppPts": 6.1, "won": true },
     { "nameKey": "prepStage5", "ourPts": 14.37, "oppPts": 9.4, "won": true }
   ],
-  "totalOur": 90.4,
-  "totalOpp": 28.1,
-  "prepLastUpdated": "2026-11-29 — Prep final (pre-invasion). Total us 90.4B vs #024 28.1B. Swept all 5 prep stages. (Stage 4 back-calc: us 39.13B vs 6.1B; Stage 5: us 14.37B vs 9.4B.)",
+  "totalOur": 194,
+  "totalOpp": 99.2,
+  "prepLastUpdated": "2026-11-29 — FINAL · WIN vs Era #024. Event total 194B vs 99.2B (won the Cross-Border invasion; swept all 5 prep stages 90.4B vs 28.1B).",
   "oppAlliances": [
     {
       "tag": "ROD",
@@ -76,7 +80,8 @@
       "allies": 163,
       "power": "19,840,099,109",
       "merits": "1,097,258,216",
-      "prepPoints": "10,417,861,240"
+      "prepPoints": "12,138,366,440",
+      "crossBorder": "42,264,288,430"
     },
     {
       "tag": "AOD",
@@ -84,7 +89,8 @@
       "allies": 169,
       "power": "18,748,791,720",
       "merits": "732,034,678",
-      "prepPoints": "12,421,195,267"
+      "prepPoints": "14,524,807,587",
+      "crossBorder": "25,156,820,430"
     },
     {
       "tag": "KRÜ",
@@ -92,7 +98,8 @@
       "allies": 74,
       "power": "1,858,750,985",
       "merits": "48,844,500",
-      "prepPoints": "84,773,630"
+      "prepPoints": "91,882,710",
+      "crossBorder": "56,084,620"
     },
     {
       "tag": "FOX",
@@ -100,7 +107,8 @@
       "allies": 26,
       "power": "1,504,663,043",
       "merits": "34,715,042",
-      "prepPoints": "366,918,527"
+      "prepPoints": "490,967,147",
+      "crossBorder": "2,009,397,730"
     }
   ],
   "krakens": [
@@ -143,7 +151,7 @@
     "ʀ★ɢ": { "rallyLead": "TBD", "taxiRunners": ["TBD","TBD","TBD","TBD"], "siegeCoord": "TBD", "siegeHelpers": ["TBD","TBD","TBD","TBD"] },
     "ʀ★ᴜ": { "rallyLead": "TBD", "taxiRunners": ["TBD","TBD","TBD","TBD"], "siegeCoord": "TBD", "siegeHelpers": ["TBD","TBD","TBD","TBD"] }
   },
-  "result": null,
+  "result": "Win",
   "serverTiers": {
     "labels": ["100M+", "200M+", "300M+", "400M+", "500M+", "600M+"],
     "us": [273, 29, 5, 2, 1, 0],
