@@ -43,13 +43,36 @@ export function shadeSpread(base: string, n: number): string[] {
   });
 }
 
+/** Multiplier for a K/M/B/T magnitude suffix (case-insensitive). */
+const UNIT_MULT: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9, t: 1e12 };
+
+/**
+ * Parse a game-display number string into a raw numeric value, accepting every
+ * format a human might paste: bare digits ("300100000"), grouped
+ * ("300,100,000"), or shorthand with a magnitude suffix ("300.1M", "0.3B",
+ * "35B", "~32B", "2.5 K"). Returns NaN for placeholders ("—", "TBD", "").
+ */
+export function parseGameNumber(input: unknown): number {
+  if (typeof input === 'number') return input;
+  if (typeof input !== 'string') return NaN;
+  // drop commas, spaces, and a leading approx marker (~ / ≈)
+  const s = input.trim().replace(/[,\s]/g, '').replace(/^[~≈]/, '');
+  if (!s) return NaN;
+  const m = s.match(/^(-?\d+(?:\.\d+)?)([kmbtKMBT])?$/);
+  if (!m) return NaN;
+  const n = parseFloat(m[1]);
+  if (!Number.isFinite(n)) return NaN;
+  return m[2] ? n * UNIT_MULT[m[2].toLowerCase()] : n;
+}
+
 /**
  * Parse a game-display number into a {@link NumericValue}.
  *
  * The 1.0 data mixes raw numbers (50200000000) and human strings
- * ("50,200,000,000", "21,613,610,877", "—"). We keep the exact `display` text
- * and derive a sortable `value`. Non-numeric placeholders like "—" yield
- * value: NaN so sorts can push them last while the UI still shows the dash.
+ * ("50,200,000,000", "21,613,610,877", "—"), plus admin-pasted shorthand
+ * ("300.1M", "0.3B"). We keep the exact `display` text and derive a sortable,
+ * suffix-aware `value`. Non-numeric placeholders like "—"/"TBD" yield value NaN
+ * so sorts push them last while the UI still shows the original text.
  */
 export function toNumericValue(input: unknown): NumericValue {
   if (typeof input === 'number') {
@@ -57,10 +80,7 @@ export function toNumericValue(input: unknown): NumericValue {
   }
   if (typeof input === 'string') {
     const display = input.trim();
-    // strip grouping commas/spaces; anything non-numeric (—, N/A) → NaN
-    const cleaned = display.replace(/[,\s]/g, '');
-    const value = /^-?\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : NaN;
-    return { value, display: display || '—' };
+    return { value: parseGameNumber(display), display: display || '—' };
   }
   return { value: NaN, display: '—' };
 }
