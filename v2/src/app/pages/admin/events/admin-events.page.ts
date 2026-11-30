@@ -7,6 +7,7 @@ import { ACCESS } from '@core/access/access.service';
 import { ServerRosterService, type RosterAllianceEntry } from '@core/services/server-roster.service';
 import { displayName } from '@core/services/history.model';
 import { withPlacements } from '@shared/utils/placement';
+import { stripLiveOnly } from '@shared/utils/strip-live-only';
 import { fmtServer, ourServerNumber } from '@shared/utils/corners';
 
 /**
@@ -353,7 +354,9 @@ export class AdminEventsPage {
     if (status === 'complete') {
       const doc = await this.events.loadDoc(o.id);
       if (doc) {
-        const stamped = withPlacements(doc);
+        // Compute placements, then drop live-only fields (e.g. spawn
+        // screenshots) so they never travel into history.
+        const stamped = stripLiveOnly(withPlacements(doc));
         if (stamped !== doc) {
           const res = await this.events.saveDoc(o.id, stamped);
           if (res.error) {

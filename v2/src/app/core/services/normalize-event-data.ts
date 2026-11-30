@@ -14,6 +14,8 @@ import type {
   PurityData,
   BlessingsData,
   BehemothStage,
+  AttackDefenseData,
+  InvasionPhase,
 } from '@shared/models/event-data.model';
 import { toNumericValue } from '@shared/utils/numeric';
 
@@ -185,6 +187,7 @@ export function normalizeEventData(input: unknown): EventData {
     purity: normalizePurity(raw['purity']),
     blessings: normalizeBlessings(raw['blessings']),
     behemothStage: normalizeBehemothStage(raw['behemothStage']),
+    atkDef: normalizeAtkDef(raw['atkDef']),
     diplomacy: asArray(raw['diplomacy']).map((r): DiplomacyRow => {
       const server = str(r['server']);
       const relation = str(r['relation']);
@@ -355,6 +358,28 @@ function normalizeBehemothStage(raw: unknown): BehemothStage | undefined {
   const them = str(b['them']);
   if (!us && !them) return undefined;
   return { us, them };
+}
+
+/** One Attack-Defense invasion phase (coord/date/time + optional live
+ * screenshot). Empty strings are fine — the editor fills them progressively. */
+function normalizePhase(raw: unknown): InvasionPhase {
+  const p = asObject(raw);
+  const phase: InvasionPhase = { coord: str(p['coord']), date: str(p['date']), time: str(p['time']) };
+  const shot = str(p['screenshot']);
+  if (shot) phase.screenshot = shot;
+  return phase;
+}
+
+/** Behemoth Attack-Defense invasion windows. Undefined unless at least one
+ * field across either phase is set, so the section only shows when authored. */
+function normalizeAtkDef(raw: unknown): AttackDefenseData | undefined {
+  const b = asObject(raw);
+  if (!b['attack'] && !b['defense']) return undefined;
+  const attack = normalizePhase(b['attack']);
+  const defense = normalizePhase(b['defense']);
+  const any = (p: InvasionPhase) => p.coord || p.date || p.time || p.screenshot;
+  if (!any(attack) && !any(defense)) return undefined;
+  return { attack, defense };
 }
 
 function normalizeTiers(raw: Raw, kd: KingdomLookup, ourServer: string): TierMatrix {

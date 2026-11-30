@@ -468,3 +468,52 @@
   padding: 6px 9px;
   font: inherit;
 }
+
+/* Attack-Defense invasion windows — two phase columns of coord/date/time. */
+.de-atkdef {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .de-atkdef {
+    grid-template-columns: 1fr;
+  }
+}
+.de-atkdef-col {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+  background: var(--bg-card2);
+}
+.de-atkdef-col h4 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.de-atkdef-col label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.de-atkdef-col label span {
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.de-atkdef-col label span em {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.de-atkdef-col input {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  padding: 7px 9px;
+  font: inherit;
+}

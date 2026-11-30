@@ -38,7 +38,9 @@ export type WidgetKind =
   | 'purityTug'
   | 'behemothScore'
   | 'behemothBlessings'
-  | 'behemothCurrent';
+  | 'behemothCurrent'
+  | 'behemothCalc'
+  | 'behemothBattlefield';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -272,4 +274,6 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'behemothScore',
   'behemothBlessings',
   'behemothCurrent',
+  'behemothCalc',
+  'behemothBattlefield',
 ] as const;

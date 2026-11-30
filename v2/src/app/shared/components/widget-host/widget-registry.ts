@@ -27,6 +27,8 @@ import { PurityTugComponent } from '../purity-tug/purity-tug.component';
 import { BehemothScoreComponent } from '../behemoth-score/behemoth-score.component';
 import { BehemothBlessingsComponent } from '../behemoth-blessings/behemoth-blessings.component';
 import { BehemothCurrentComponent } from '../behemoth-current/behemoth-current.component';
+import { BehemothCalcComponent } from '../behemoth-calc/behemoth-calc.component';
+import { BehemothBattlefieldComponent } from '../behemoth-battlefield/behemoth-battlefield.component';
 
 /**
  * The single source of truth mapping a WidgetKind to its component. Adding a
@@ -64,4 +66,6 @@ export const WIDGET_REGISTRY: Record<WidgetKind, Type<unknown>> = {
   behemothScore: BehemothScoreComponent,
   behemothBlessings: BehemothBlessingsComponent,
   behemothCurrent: BehemothCurrentComponent,
+  behemothCalc: BehemothCalcComponent,
+  behemothBattlefield: BehemothBattlefieldComponent,
 };

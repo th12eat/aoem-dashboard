@@ -219,6 +219,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           },
         },
         {
+          // Battlefield map — v1.0's two-server invasion diagram with the
+          // #008/#077 toggle. Invading Behemoth HP derives from blessings;
+          // coord/date/time from atkDef; spawn screenshots are live-only.
+          kind: 'behemothBattlefield',
+          titleKey: 'behemoth.atkdef.battlefield',
+          options: { ourTag: '#008', oppTag: '#077' },
+        },
+        {
           kind: 'cardGrid',
           titleKey: 'behemoth.atkdef.attacking',
           options: {
@@ -257,6 +265,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
             footnote:
               'Milestones dwarf chip damage: a stack (1B) and the kill (5B) are the big swings. Keeping ours alive pays 2M per 1K HP left — defense matters as much as offense.',
           },
+        },
+        {
+          // Score projector — blessing-aware invasion calculator (us/them HP +
+          // time sliders → projected points). Max HP/siege read each side's
+          // owned Bloodline Blessings via beheStats. Self-contained (whole doc).
+          kind: 'behemothCalc',
+          titleKey: 'behemoth.atkdef.projector',
+          options: { ourLabel: 'Era #008', oppLabel: 'Opponent' },
         },
       ],
     },
