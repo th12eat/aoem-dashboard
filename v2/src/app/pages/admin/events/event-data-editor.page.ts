@@ -1441,9 +1441,15 @@ export class EventDataEditorPage {
   }
 
   // ── Server tiers (fixed labels) ──────────────────────────────────────────────
+  /** The power-tier brackets are a FIXED game constant (100M+ … 600M+), not
+   * user-editable — so always use the canonical six, ignoring any shorter list
+   * a doc saved before 600M+ was added. Editing tiers re-persists all six. */
+  private static readonly TIER_LABELS = ['100M+', '200M+', '300M+', '400M+', '500M+', '600M+'];
   private tierLabels(): string[] {
     const labels = this.obj(this.doc()['serverTiers'])['labels'] as string[] | undefined;
-    return labels?.length ? labels : ['100M+', '200M+', '300M+', '400M+', '500M+', '600M+'];
+    // Keep stored labels only if they already cover all six brackets; otherwise
+    // fall back to the canonical set so the 600M+ column always appears.
+    return labels && labels.length >= EventDataEditorPage.TIER_LABELS.length ? labels : [...EventDataEditorPage.TIER_LABELS];
   }
   tierCols(): GridColumn[] {
     return [

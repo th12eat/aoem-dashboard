@@ -62,7 +62,7 @@ interface Card {
             [style.border-bottom-color]="'rgba(' + card.rgb + ',0.4)'"
             [style.color]="card.color"
           >
-            <span>{{ card.display }}@if (card.isOurs) { · {{ 'common.us' | translate }} }</span>
+            <span>{{ card.display }}</span>
             @if (card.priority && card.priority !== 'TBD') {
               <span class="sg-priority">{{ card.priority }}</span>
             }

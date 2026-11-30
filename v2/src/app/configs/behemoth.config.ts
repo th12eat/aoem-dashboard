@@ -138,12 +138,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           anchor: 'scion-schedule',
           options: {
             intro:
-              'Four fixed 30-min windows daily (UTC+0). Blue = on #008 (ours), red = on the enemy server. Cross-border tiles open during our windows — zeroing risk. Runs during Beast Taming (Days 2–4).',
+              'Four fixed 30-min windows daily (UTC+0). Blue = on our server, red = on the enemy server. Cross-border tiles open during our windows — zeroing risk. Runs during Beast Taming (Days 2–4).',
+            // `side` tags each window ours/them; the widget renders the server-#
+            // chip + the blue/red cell colour from this occurrence's kingdoms.
             windows: [
-              { label: '01:00 – 01:30 UTC · ours', startMin: 60, endMin: 90 },
-              { label: '07:00 – 07:30 UTC · enemy', startMin: 420, endMin: 450 },
-              { label: '13:00 – 13:30 UTC · ours', startMin: 780, endMin: 810 },
-              { label: '19:00 – 19:30 UTC · enemy', startMin: 1140, endMin: 1170 },
+              { label: '01:00 – 01:30 UTC', side: 'us', startMin: 60, endMin: 90 },
+              { label: '07:00 – 07:30 UTC', side: 'them', startMin: 420, endMin: 450 },
+              { label: '13:00 – 13:30 UTC', side: 'us', startMin: 780, endMin: 810 },
+              { label: '19:00 – 19:30 UTC', side: 'them', startMin: 1140, endMin: 1170 },
             ],
             footnote: 'Trial of Scion — tap the "Behemoth Scion" Elite, then Attack/Teleport. Farm Scions for runestones & eliminations.',
             // Days 2–4 (offsets 1–3 from eventStart); fixed dates are a fallback.
