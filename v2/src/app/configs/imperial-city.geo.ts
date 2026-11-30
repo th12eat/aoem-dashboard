@@ -66,7 +66,13 @@ export interface ImperialCityGeometry {
    * gates, IC, courtyard ring) at their exact rects — the same two layers the
    * source export used. Drawn beneath the vector zones + plan overlay. */
   terrain: IcImageLayer;
-  structures: IcImageLayer;
+  /** Towers + gates + courtyard wall ring (castle removed), at the EXPORTED rect
+   * so they stay aligned to the terrain. */
+  structuresBase: IcImageLayer;
+  /** Just the Imperial City castle (same source frame), nudged DOWN so it sits
+   * centred in its plaza — independent of the gates, which are baked together
+   * with it in the source art. */
+  castle: IcImageLayer;
   /** Outer battlefield diamond (the fightable bounds). */
   diamond: string;
   /** The two halves. `left` is the NW half, `right` the SE half. By design the
@@ -100,10 +106,18 @@ const ZONE_RIGHT =
   '908.5,109.5 1425,626 1386,665 1454.5,733.5 1008,1180 1051.5,1223.5 1012.5,1262.5 1019.2,1295 1015.4,1316.5 1001.7,1327.8 988,1328 1146,1486 1287,1345 1223.5,1281.5 1475.5,1029.5 1456,985.7 1456.4,967.9 1464.7,951 1481.5,934.4 1513.8,913 1597.2,877.4 1614,857.2 1616.4,832.9 1607.9,747.1 1600,710.9 1553.1,613.5 1532.5,557.9 1493.1,507.9 1484.8,485.2 1486.6,460.8 1497.8,438.6 1519.1,417.9 1544.5,404.5 1461.5,321.5 1396.5,386.5 934,-76 838,20 856.6,33.6 860,61';
 
 export const IMPERIAL_CITY_GEOMETRY: ImperialCityGeometry = {
-  viewBox: '76 -106 1571 1622',
-  // Rects verbatim from the source export's <image> elements.
+  // A square frame CENTRED on the Imperial City (958.2, 644.8) that still
+  // contains the whole battlefield + padding — so the IC sits dead-centre and
+  // zoom (which scales about the viewBox centre) pivots on it.
+  viewBox: '66 -248 1785 1785',
+  // Rects from the source export's <image> elements. structuresBase keeps the
+  // exported y (gates/wall stay glued to the terrain); the castle layer shares
+  // the same frame but is nudged DOWN ~17u so the castle sits centred in its
+  // plaza. NODE coordinates are unchanged, so the IC node stays dead-centre and
+  // arrows still terminate at true centres.
   terrain: { href: 'assets/ic-terrain.webp', x: -400, y: -400, width: 2571, height: 2239 },
-  structures: { href: 'assets/ic-structures.webp', x: 380, y: 40, width: 1120, height: 1160 },
+  structuresBase: { href: 'assets/ic-structures-base.webp', x: 380, y: 40, width: 1120, height: 1160 },
+  castle: { href: 'assets/ic-castle.webp', x: 380, y: 57, width: 1120, height: 1160 },
   diamond: DIAMOND,
   zoneLeft: ZONE_LEFT,
   zoneRight: ZONE_RIGHT,

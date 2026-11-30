@@ -22,6 +22,7 @@ import { PlacerBalancesComponent } from '../placer-balances/placer-balances.comp
 import { PrepTugComponent } from '../prep-tug/prep-tug.component';
 import { StageTabsComponent } from '../stage-tabs/stage-tabs.component';
 import { PrepRankingsComponent } from '../prep-rankings/prep-rankings.component';
+import { IcGuideComponent } from '../ic-guide/ic-guide.component';
 
 /**
  * The single source of truth mapping a WidgetKind to its component. Adding a
@@ -54,4 +55,5 @@ export const WIDGET_REGISTRY: Record<WidgetKind, Type<unknown>> = {
   prepTug: PrepTugComponent,
   stageTabs: StageTabsComponent,
   prepRankings: PrepRankingsComponent,
+  icGuide: IcGuideComponent,
 };

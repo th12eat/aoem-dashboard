@@ -60,8 +60,8 @@ export const TME_CONFIG: EventDashboardConfig = {
       endDate: '2026-08-09',
       lockedBeforeKey: 'tme.header.invasionBefore',
       lockedAfterKey: 'tme.header.invasionAfter',
-      jumpToTab: 'battlefield',
-      jumpToAnchor: 'tme-map',
+      jumpToTab: 'overview',
+      jumpToAnchor: 'daily-plan',
     },
   },
   // The persistent bar above the tabs is TME's prep tug (current stage + total,
@@ -216,69 +216,17 @@ export const TME_CONFIG: EventDashboardConfig = {
       ],
     },
 
-    // ─────────────────────────── BATTLEFIELD ───────────────────────────
+    // ─────────────────────────── PvE GUIDE ───────────────────────────
+    // The 1:1 port of v1.0's last (Map) tab reference sections — Tower
+    // Assignments, War Machines, IC Hold Rules — all rendered by the data-driven
+    // icGuide widget (reads our alliances + the invasion plan's tower picks +
+    // the resolved attack/defence side). The interactive battlefield map itself
+    // lives in the Daily Plan's Invasion tab. Labelled "PvE Guide" to match the
+    // sibling KvKs' tab-naming.
     {
-      id: 'battlefield',
-      labelKey: 'tme.tabs.battlefield',
-      widgets: [
-        {
-          kind: 'cardGrid',
-          titleKey: 'tme.battlefield.layout',
-          anchor: 'tme-map',
-          options: {
-            intro:
-              'Invasion is fought on a fixed diamond battlefield — the Imperial City (IC) at the centre, four gates on the diagonals, and four towers at the compass points. Each alliance has a designated teleport zone; group up there, then push gates → IC.',
-            columns: 2,
-            cards: [
-              { icon: '🏰', title: 'Imperial City (IC)', color: '#fbbf24', desc: 'The centre objective. After the gates fall, a 4-hour IC contest window begins — holding it decides the war.' },
-              { icon: '🚪', title: 'Gates', color: '#60a5fa', desc: 'Four gates ring the IC. Break them with siege first; they are the path from the rally staging into the IC zone.' },
-              { icon: '🗼', title: 'Towers', color: '#60a5fa', desc: 'Four towers at the compass points — Sword (N), Arrow (E), Cavalry (S), Pike (W). Assigned per alliance.' },
-              { icon: '📍', title: 'Rally zones', color: '#3daa6d', desc: 'Each alliance teleports into its colored zone — rally leaders stage in the outer ring, siege leaders push the inner ring toward the gates.' },
-            ],
-          },
-        },
-        {
-          kind: 'specTable',
-          titleKey: 'tme.battlefield.towers',
-          options: {
-            intro: 'Tower assignments per alliance (N Sword · E Arrow · S Cavalry · W Pike).',
-            columns: [{ header: 'Tower' }, { header: 'Compass' }, { header: 'Priority' }],
-            rows: [
-              ['Sword', 'North', 'Primary'],
-              ['Arrow', 'East', 'Low — contest only on opportunity'],
-              ['Cavalry', 'South', 'Primary'],
-              ['Pike', 'West', 'Likely conceded on defense; WC1 if Sword secured'],
-            ],
-          },
-        },
-        {
-          kind: 'specTable',
-          titleKey: 'tme.battlefield.siege',
-          options: {
-            intro:
-              'War machines per alliance. Trebuchets & rams hit gates first; after gates fall, remaining siege hunts enemy Krakens (whale citadels). Escalades spread as jump points between gate and IC.',
-            columns: [
-              { header: 'Trebuchets', align: 'right' },
-              { header: 'Rams', align: 'right' },
-              { header: 'Escalades', align: 'right' },
-            ],
-            rows: [['12', '3', '3']],
-            footnote:
-              'Rams: ~500 dmg/2s (infinite) · Trebs: ~2,500 dmg/3s (50 shots) · Citadel HP ~1.25M. 4-hour build time — once spent, gone. Siege is a DEFENSE tool.',
-          },
-        },
-        {
-          kind: 'callouts',
-          titleKey: 'tme.battlefield.icRules',
-          options: {
-            items: [
-              { bodyKey: 'tme.battlefield.icRule1' },
-              { bodyKey: 'tme.battlefield.icRule2' },
-              { bodyKey: 'tme.battlefield.icRule3' },
-            ],
-          },
-        },
-      ],
+      id: 'pve',
+      labelKey: 'tme.tabs.pve',
+      widgets: [{ kind: 'icGuide', card: false, anchor: 'tme-pve' }],
     },
   ],
 };

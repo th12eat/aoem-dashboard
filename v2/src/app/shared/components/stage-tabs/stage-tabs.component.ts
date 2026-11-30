@@ -4,7 +4,7 @@ import { ClockService } from '@core/services/clock.service';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
 import type { EventData, EventMeta } from '@shared/models/event-data.model';
 import { IcInvasionMapComponent, type IcAlliance } from '../ic-invasion-map/ic-invasion-map.component';
-import { invasionAllianceColor, type InvasionSide } from '@shared/models/invasion-plan.model';
+import { emptyInvasionPlan, invasionAllianceColor, type InvasionSide } from '@shared/models/invasion-plan.model';
 
 /** One stage tab's verbatim content (TME prep week). */
 interface StageTab {
@@ -265,7 +265,7 @@ export class StageTabsComponent {
   private readonly startMs = computed(() => Date.parse(this.meta()?.eventStart ?? ''));
 
   // ── Imperial City invasion map inputs (Invasion tab only) ───────────────────
-  readonly invasionPlan = computed(() => this.eventData()?.invasionPlan ?? { leaders: [], arrows: [], hazards: [], teleport: [] });
+  readonly invasionPlan = computed(() => this.eventData()?.invasionPlan ?? emptyInvasionPlan());
   /** Attacker holds blue; the prep LEADER attacks. An explicit plan.side wins. */
   readonly invasionSide = computed<InvasionSide>(() => {
     const explicit = this.eventData()?.invasionPlan?.side;

@@ -15,6 +15,8 @@ interface Cell {
   name: string;
   tag: string;
   powerText: string;
+  /** Cross-Border invasion points (alliances only), em-dash when none. */
+  cbText: string;
   mpText: string;
   mpClass: '' | 'hi' | 'mid' | 'lo';
   isTotal?: boolean;
@@ -74,6 +76,9 @@ interface Card {
                   <th class="c-rk">#</th>
                   <th class="c-nm"></th>
                   <th class="c-p">{{ 'widget.leaderboard.power' | translate }}</th>
+                  @if (showCrossBorder()) {
+                    <th class="c-cb">{{ 'widget.scouting.crossBorder' | translate }}</th>
+                  }
                   <th class="c-mp">{{ 'widget.scouting.mp' | translate }}</th>
                 </tr>
               </thead>
@@ -83,6 +88,9 @@ interface Card {
                     <td class="c-rk">{{ row.rank }}</td>
                     <td class="c-nm">{{ row.name }} <span class="tg">{{ row.tag }}</span></td>
                     <td class="c-p" [style.color]="card.color">{{ row.powerText }}</td>
+                    @if (showCrossBorder()) {
+                      <td class="c-cb">{{ row.cbText }}</td>
+                    }
                     <td class="c-mp" [class]="row.mpClass">{{ row.mpText }}</td>
                   </tr>
                 }
@@ -143,6 +151,8 @@ export class ScoutingGridComponent {
 
   private readonly opts = computed<ScoutingOptions>(() => (this.config().options as ScoutingOptions) ?? {});
   readonly show = computed(() => this.opts().show ?? 'alliances');
+  /** Cross-Border is an alliance-only column (TME invasion points). */
+  readonly showCrossBorder = computed(() => this.show() === 'alliances');
 
   readonly cards = computed<Card[]>(() => {
     const research = this.data() as ResearchData | undefined;
@@ -154,13 +164,17 @@ export class ScoutingGridComponent {
 
   private buildCard(r: ServerRoster, isOurs: boolean, players: boolean): Card {
     const rows: Cell[] = players
-      ? r.players.map(p => this.cell(p.rank, p.name, `[${p.alliance}]`, p.power.value, p.merits.value, true))
-      : r.alliances.map((a, i) => this.cell(i + 1, a.name, `[${a.tag}]`, a.power.value, a.merits.value, false));
+      ? r.players.map(p => this.cell(p.rank, p.name, `[${p.alliance}]`, p.power.value, p.merits.value, true, NaN))
+      : r.alliances.map((a, i) => this.cell(i + 1, a.name, `[${a.tag}]`, a.power.value, a.merits.value, false, a.crossBorder?.value ?? NaN));
 
     if (!players && r.alliances.length) {
       const totPower = r.alliances.reduce((s, a) => s + (Number.isFinite(a.power.value) ? a.power.value : 0), 0);
       const totMerits = r.alliances.reduce((s, a) => s + (Number.isFinite(a.merits.value) ? a.merits.value : 0), 0);
-      rows.push({ ...this.cell('', 'Top-4 Total', '', totPower, totMerits, false), isTotal: true });
+      // Sum cross-border only over alliances that actually have a value (em-dash
+      // the total when none do — matching v1.0's anyCb check).
+      const cbVals = r.alliances.map(a => a.crossBorder?.value).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      const totCb = cbVals.length ? cbVals.reduce((s, v) => s + v, 0) : NaN;
+      rows.push({ ...this.cell('', 'Top-4 Total', '', totPower, totMerits, false, totCb), isTotal: true });
     }
 
     return {
@@ -176,7 +190,7 @@ export class ScoutingGridComponent {
     };
   }
 
-  private cell(rank: number | string, name: string, tag: string, power: number, merits: number, player: boolean): Cell {
+  private cell(rank: number | string, name: string, tag: string, power: number, merits: number, player: boolean, crossBorder: number): Cell {
     const has = Number.isFinite(merits) && Number.isFinite(power) && power > 0;
     const pct = has ? (merits / power) * 100 : NaN;
     return {
@@ -184,6 +198,7 @@ export class ScoutingGridComponent {
       name,
       tag,
       powerText: formatRoster(power),
+      cbText: Number.isFinite(crossBorder) && crossBorder > 0 ? formatRoster(crossBorder) : '—',
       mpText: has ? `${pct.toFixed(1)}%` : '—',
       mpClass: has ? this.mpClass(pct, player) : '',
     };

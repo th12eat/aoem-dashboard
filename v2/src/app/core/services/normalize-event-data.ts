@@ -48,6 +48,14 @@ function normalizeMeta(raw: Raw): EventMeta {
   const prep = asObject(raw['prep']);
   const prepStages = asArray(prep['stages']);
   const hasPrep = prepStages.length > 0;
+  // The ATTACK/DEFENSE badge is decided on PREP points only — you can win prep
+  // but lose on the Invasion stage, and the badge must not flip for that. So the
+  // badge totals sum the prep stages EXCLUDING the Invasion stage (whereas the
+  // tug's headline total includes it as the final score).
+  const prepOnly = prepStages.filter(s => !/invasion/i.test(str(s['label'])));
+  const prepStarted = prepOnly.some(s => num(s['ours']) > 0 || num(s['opp']) > 0);
+  const prepOnlyOurs = prepOnly.reduce((a, s) => a + num(s['ours']), 0);
+  const prepOnlyOpp = prepOnly.reduce((a, s) => a + num(s['opp']), 0);
   return {
     eventStart: str(c['eventStart']),
     eventEnd: str(c['eventEnd']),
@@ -62,10 +70,11 @@ function normalizeMeta(raw: Raw): EventMeta {
     notes: str(c['notes']),
     eventOver: c['eventOver'] === true,
     // Prep standing for the header's attack/defense badge: "started" once any
-    // stage has points; totals are the summed tug (already in billions).
-    prepStarted: hasPrep ? prepStages.some(s => num(s['ours']) > 0 || num(s['opp']) > 0) : undefined,
-    prepOursTotal: hasPrep ? num(prep['totalOurs']) : undefined,
-    prepOppTotal: hasPrep ? num(prep['totalOpp']) : undefined,
+    // PREP stage has points; totals sum the prep stages only (Invasion excluded
+    // so it can't flip the badge).
+    prepStarted: hasPrep ? prepStarted : undefined,
+    prepOursTotal: hasPrep ? round3(prepOnlyOurs) : undefined,
+    prepOppTotal: hasPrep ? round3(prepOnlyOpp) : undefined,
   };
 }
 
@@ -98,6 +107,7 @@ function normalizeRoster(raw: Raw, kd: KingdomLookup): ServerRoster {
         name: str(a['name']),
         power: toNumericValue(a['power']),
         merits: toNumericValue(a['merits']),
+        crossBorder: toNumericValue(a['crossBorder']),
       }),
     ),
     players: asArray(raw['players']).map(
@@ -267,11 +277,15 @@ function normalizeInvasionPlan(raw: Raw): import('@shared/models/invasion-plan.m
       tag: str(t['tag']),
       quarter: (['NW', 'NE', 'SE', 'SW'].includes(str(t['quarter'])) ? str(t['quarter']) : 'NW') as 'NW' | 'NE' | 'SE' | 'SW',
     })),
+    towers: asArray(raw['towers']).map(t => ({ tag: str(t['tag']), tower: str(t['tower']) })),
   };
 }
 
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
 }
 
 function colorMap(servers: string[], kd: KingdomLookup): Record<string, string> {

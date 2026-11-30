@@ -20,6 +20,7 @@ import { EditableGridComponent, type GridColumn, type GridRow } from './sections
 import { MapEditorPage } from '../map-editor/map-editor.page';
 import { IcInvasionMapComponent, type IcAlliance, type IcTool } from '@shared/components/ic-invasion-map/ic-invasion-map.component';
 import { emptyInvasionPlan, invasionAllianceColor, type InvasionPlan, type InvasionSide } from '@shared/models/invasion-plan.model';
+import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
 
 interface SectionDef {
   id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan';
@@ -142,7 +143,10 @@ interface SetupServer {
               <div class="de-ic-tools">
                 <button type="button" [class.on]="icTool() === 'none'" (click)="icPickTool('none')">🖐 View</button>
                 <button type="button" [class.on]="icTool() === 'rally'" (click)="icPickTool('rally')">🚩 Rally lead</button>
-                <button type="button" [class.on]="icTool() === 'siege'" (click)="icPickTool('siege')">💥 Siege lead</button>
+                <!-- Siege is a DEFENSE-only tool — hidden when we're attacking. -->
+                @if (icSide() === 'defend') {
+                  <button type="button" [class.on]="icTool() === 'siege'" (click)="icPickTool('siege')">💥 Siege lead</button>
+                }
                 <button type="button" [class.on]="icTool() === 'arrow'" (click)="icPickTool('arrow')">➴ Arrow</button>
                 <button type="button" [class.on]="icTool() === 'hazard'" (click)="icPickTool('hazard')">⚠️ Hazard</button>
                 <button type="button" [class.on]="icTool() === 'teleport'" (click)="icPickTool('teleport')">📍 Teleport</button>
@@ -171,6 +175,33 @@ interface SetupServer {
                 [armedTag]="icArmed()"
                 (planChange)="onInvasionPlanChange($event)"
               />
+
+              <!-- Tower assignments (feeds the PvE Guide's Tower Assignments). -->
+              @if (icAlliances().length) {
+                <h4>Tower assignments</h4>
+                <p class="de-hint">Toggle each alliance's Sacred Tower(s) — an alliance can hold more than one. Shown on the PvE Guide tab.</p>
+                <div class="de-ic-towers">
+                  @for (a of icAlliances(); track a.tag) {
+                    <div class="de-ic-tower">
+                      <span class="de-ic-sw" [style.background]="a.color"></span>
+                      <span class="de-ic-tt" [style.color]="a.color">{{ a.tag }}</span>
+                      <div class="de-ic-twbtns">
+                        @for (tw of IC_TOWERS; track tw.id) {
+                          <button
+                            type="button"
+                            class="de-ic-twbtn"
+                            [class.on]="hasTower(a.tag, tw.id)"
+                            [style.--chip]="a.color"
+                            (click)="toggleTower(a.tag, tw.id)"
+                          >
+                            {{ tw.label }}
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
             }
             @case ('kingdomPoints') {
               @if (isPrep()) {
@@ -187,12 +218,19 @@ interface SetupServer {
                         }
                       </select>
                     </label>
-                    <label><span class="de-us">This stage — Us (B)</span><input type="number" step="0.001" [value]="calcOursStage()" (input)="calcOursStage.set($any($event.target).value)" /></label>
-                    <label><span class="de-us">Grand total — Us (B)</span><input type="number" step="0.001" [value]="calcOursTotal()" (input)="calcOursTotal.set($any($event.target).value)" /></label>
-                    <label><span class="de-opp">This stage — Opp (B)</span><input type="number" step="0.001" [value]="calcOppStage()" (input)="calcOppStage.set($any($event.target).value)" /></label>
-                    <label><span class="de-opp">Grand total — Opp (B)</span><input type="number" step="0.001" [value]="calcOppTotal()" (input)="calcOppTotal.set($any($event.target).value)" /></label>
+                    @if (!calcIsInvasion()) {
+                      <label><span class="de-us">This stage — Us (B)</span><input type="number" step="0.001" [value]="calcOursStage()" (input)="calcOursStage.set($any($event.target).value)" /></label>
+                    }
+                    <label><span class="de-us">{{ calcIsInvasion() ? 'Final total — Us (B)' : 'Grand total — Us (B)' }}</span><input type="number" step="0.001" [value]="calcOursTotal()" (input)="calcOursTotal.set($any($event.target).value)" /></label>
+                    @if (!calcIsInvasion()) {
+                      <label><span class="de-opp">This stage — Opp (B)</span><input type="number" step="0.001" [value]="calcOppStage()" (input)="calcOppStage.set($any($event.target).value)" /></label>
+                    }
+                    <label><span class="de-opp">{{ calcIsInvasion() ? 'Final total — Opp (B)' : 'Grand total — Opp (B)' }}</span><input type="number" step="0.001" [value]="calcOppTotal()" (input)="calcOppTotal.set($any($event.target).value)" /></label>
                     <button type="button" class="de-calc-btn" (click)="reconcileStages()">↻ Reconcile</button>
                   </div>
+                  @if (calcIsInvasion()) {
+                    <p class="de-hint">Invasion isn’t entered directly — enter each side’s <strong>final total</strong> and the invasion points are inferred (final − prep sum).</p>
+                  }
                   @if (calcMsg()) { <p class="de-calc-msg" [class.warn]="calcWarn()">{{ calcMsg() }}</p> }
                   <label class="de-calc-manual"><input type="checkbox" [checked]="stageManual()" (change)="stageManual.set($any($event.target).checked)" /> Allow manual stage edits</label>
                 </div>
@@ -343,6 +381,11 @@ export class EventDataEditorPage {
   /** Active editor tool for the IC map (place rally/siege leaders, draw arrows,
    * mark hazards, paint teleport quarters, erase). */
   readonly icTool = signal<IcTool>('none');
+  /** Siege is a DEFENSE-only tool — if the side is (or becomes) attack while the
+   * siege tool is active, snap back to View so it can't be used. */
+  private readonly icSiegeGuard = effect(() => {
+    if (this.icSide() === 'attack' && this.icTool() === 'siege') this.icTool.set('none');
+  });
   /** Armed alliance tag for place/teleport tools. */
   readonly icArmed = signal<string | null>(null);
   /** The current invasion plan from the doc (empty-but-present fallback). */
@@ -354,6 +397,7 @@ export class EventDataEditorPage {
       arrows: Array.isArray(raw['arrows']) ? (raw['arrows'] as InvasionPlan['arrows']) : [],
       hazards: Array.isArray(raw['hazards']) ? (raw['hazards'] as InvasionPlan['hazards']) : [],
       teleport: Array.isArray(raw['teleport']) ? (raw['teleport'] as InvasionPlan['teleport']) : [],
+      towers: Array.isArray(raw['towers']) ? (raw['towers'] as InvasionPlan['towers']) : [],
     };
   });
   /** Our alliances (from Event Setup) paired with the marker palette, for the
@@ -362,20 +406,32 @@ export class EventDataEditorPage {
     const us = this.setup().find(s => s.num === this.ourNum);
     return (us?.alliances ?? []).map((tag, i) => ({ tag, color: invasionAllianceColor(i) }));
   });
+  /** Prep-ONLY tug totals (excludes the Invasion stage) — the attack/defense
+   * side is decided on prep, never on invasion, per v1.0. */
+  private prepOnlyTotals(): { ours: number; opp: number } {
+    let ours = 0;
+    let opp = 0;
+    for (const s of this.prepStageList()) {
+      if (s.label === EventDataEditorPage.INVASION_LABEL) continue;
+      ours += s.ours;
+      opp += s.opp;
+    }
+    return { ours, opp };
+  }
   /** Resolved side: explicit plan.side, else prep leader attacks (defaults to
    * attack pre-start). Drives which half is blue in the editor preview. */
   readonly icSide = computed<InvasionSide>(() => {
     const explicit = this.invasionPlan().side;
     if (explicit) return explicit;
-    const prep = this.obj(this.doc()['prep']);
-    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-    const ours = n(prep['totalOurs']);
-    const opp = n(prep['totalOpp']);
+    // read the stages (tracked) so this recomputes on edits
+    const { ours, opp } = this.prepOnlyTotals();
     return ours > 0 || opp > 0 ? (ours < opp ? 'defend' : 'attack') : 'attack';
   });
 
-  /** Pick a tool; some tools require an armed alliance (auto-arm the first). */
+  /** Pick a tool; some tools require an armed alliance (auto-arm the first).
+   * Siege is defense-only — refuse it while attacking. */
   icPickTool(t: IcTool): void {
+    if (t === 'siege' && this.icSide() === 'attack') return;
     this.icTool.set(t);
     if ((t === 'rally' || t === 'siege' || t === 'arrow' || t === 'teleport') && !this.icArmed()) {
       this.icArmed.set(this.icAlliances()[0]?.tag ?? null);
@@ -386,6 +442,23 @@ export class EventDataEditorPage {
   }
   /** Persist a plan edit from the map into the doc. */
   onInvasionPlanChange(plan: InvasionPlan): void {
+    this.patch('invasionPlan', plan);
+  }
+
+  /** The four Sacred Towers for the assignment toggles (from geometry). */
+  readonly IC_TOWERS = IMPERIAL_CITY_GEOMETRY.nodes
+    .filter(n => n.kind === 'tower')
+    .map(n => ({ id: n.id, label: `${n.label.replace(' Sacred Tower', '')} (${n.compass})` }));
+  /** Does an alliance currently hold this tower? (An alliance may hold several.) */
+  hasTower(tag: string, towerId: string): boolean {
+    return this.invasionPlan().towers.some(t => t.tag === tag && t.tower === towerId);
+  }
+  /** Toggle one of an alliance's tower assignments on/off. */
+  toggleTower(tag: string, towerId: string): void {
+    const plan = { ...this.invasionPlan() };
+    plan.towers = this.hasTower(tag, towerId)
+      ? plan.towers.filter(t => !(t.tag === tag && t.tower === towerId))
+      : [...plan.towers, { tag, tower: towerId }];
     this.patch('invasionPlan', plan);
   }
   /** Flip/clear the explicit side override (null = auto from prep). Changing the
@@ -410,12 +483,9 @@ export class EventDataEditorPage {
     if (side) fresh.side = side;
     this.patch('invasionPlan', fresh);
   }
-  /** The side prep would pick automatically (no explicit override). */
+  /** The side prep would pick automatically (no explicit override) — prep only. */
   private icAutoSide(): InvasionSide {
-    const prep = this.obj(this.doc()['prep']);
-    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-    const ours = n(prep['totalOurs']);
-    const opp = n(prep['totalOpp']);
+    const { ours, opp } = this.prepOnlyTotals();
     return ours > 0 || opp > 0 ? (ours < opp ? 'defend' : 'attack') : 'attack';
   }
   /** Clear the whole plan (keeps the current side override). */
@@ -461,6 +531,7 @@ export class EventDataEditorPage {
     { key: 'name', label: 'Name' },
     { key: 'power', label: 'Power' },
     { key: 'merits', label: 'Merits' },
+    { key: 'crossBorder', label: 'Cross-Border' },
   ];
   // Gates (by transition), Pillars and Gen/h are DERIVED from the live map
   // (read-only). Pillars give NO placer gold. Only flags + peaks are entered.
@@ -772,16 +843,25 @@ export class EventDataEditorPage {
 
   // ── Stage points (prep events: TME) + reconcile calculator ──────────────────
   /** Default prep stage labels when the doc has no prep block yet (fresh TME). */
-  private static readonly TME_STAGES = ['Forging Gear', 'Enhancing Buildings', 'Enhancing Technologies', 'Unit Training', 'Power Boost'];
+  // Five prep stages + the Invasion stage. Invasion isn't entered directly: you
+  // enter the FINAL total and its points are inferred (final − Σ prep).
+  private static readonly TME_PREP_STAGES = ['Forging Gear', 'Enhancing Buildings', 'Enhancing Technologies', 'Unit Training', 'Power Boost'];
+  static readonly INVASION_LABEL = 'Invasion';
+  private static readonly TME_STAGES = [...EventDataEditorPage.TME_PREP_STAGES, EventDataEditorPage.INVASION_LABEL];
 
   /** The prep stages to render: the doc's own labels if present, else defaults. */
   prepStageList(): { label: string; ours: number; opp: number }[] {
     const prep = this.obj(this.doc()['prep']);
     const stages = (prep['stages'] as Doc[] | undefined) ?? [];
-    if (stages.length) {
-      return stages.map(s => ({ label: String(s['label'] ?? ''), ours: Number(s['ours']) || 0, opp: Number(s['opp']) || 0 }));
+    const list = stages.length
+      ? stages.map(s => ({ label: String(s['label'] ?? ''), ours: Number(s['ours']) || 0, opp: Number(s['opp']) || 0 }))
+      : EventDataEditorPage.TME_STAGES.map(label => ({ label, ours: 0, opp: 0 }));
+    // Ensure the Invasion stage exists (older docs stored only the 5 prep
+    // stages). Append it so the 6th-stage reconcile + display have a slot.
+    if (!list.some(s => s.label === EventDataEditorPage.INVASION_LABEL)) {
+      list.push({ label: EventDataEditorPage.INVASION_LABEL, ours: 0, opp: 0 });
     }
-    return EventDataEditorPage.TME_STAGES.map(label => ({ label, ours: 0, opp: 0 }));
+    return list;
   }
 
   // reconcile calculator inputs
@@ -849,14 +929,48 @@ export class EventDataEditorPage {
     ]);
   }
 
-  /** Reconcile: set the current stage to the entered value, then true-up the
-   * PRIOR stage so the stages sum to the grand total (missing points land on
-   * yesterday). Stage 1 = grand total. Clamp negatives to 0 with a warning. */
+  /** The index of the Invasion stage (last), or -1 if the list has none. */
+  invasionIdx(): number {
+    return this.prepStageList().findIndex(s => s.label === EventDataEditorPage.INVASION_LABEL);
+  }
+  /** True when the reconciler's selected stage is the Invasion stage — which
+   * behaves differently: you enter the FINAL total, and the invasion points are
+   * INFERRED as final − Σ(prep stages). */
+  readonly calcIsInvasion = computed(() => this.calcStage() === this.prepStageList().length - 1 && this.invasionIdx() === this.prepStageList().length - 1);
+
+  /** Reconcile. Prep stages (1-5): set the current stage, true-up the PRIOR so
+   * they sum to the grand total. Invasion stage: the grand total is the FINAL
+   * score; invasion = final − Σ(prep), clamped to ≥0, prep left untouched. */
   reconcileStages(): void {
     const stages = this.prepStageList().map(s => ({ ...s }));
     const idx = Math.max(0, Math.min(this.calcStage(), stages.length - 1));
     const num = (v: string) => (v.trim() === '' ? null : Number(v));
+    const invIdx = this.invasionIdx();
+    const invasion = idx === invIdx && invIdx >= 0;
     let warned = false;
+
+    if (invasion) {
+      // Grand-total inputs are the FINAL score; infer invasion = final − Σprep.
+      const applyInv = (key: 'ours' | 'opp', finalStr: string) => {
+        const final = num(finalStr);
+        if (final == null || !Number.isFinite(final)) return;
+        const prepSum = stages.reduce((a, s, i) => (i === invIdx ? a : a + s[key]), 0);
+        const inv = round3(final - prepSum);
+        stages[invIdx][key] = Math.max(0, inv);
+        if (inv < 0) warned = true;
+      };
+      applyInv('ours', this.calcOursTotal());
+      applyInv('opp', this.calcOppTotal());
+      this.writePrep(stages);
+      this.calcWarn.set(warned);
+      this.calcMsg.set(
+        warned
+          ? '⚠ Final total is below the prep sum — invasion would be negative (clamped to 0). Check your numbers.'
+          : '✓ Invasion inferred from the final total (final − prep).',
+      );
+      return;
+    }
+
     const apply = (key: 'ours' | 'opp', stageVal: number | null, totalStr: string) => {
       const total = num(totalStr);
       if (total == null || !Number.isFinite(total)) return; // no grand total → skip this side
@@ -929,10 +1043,22 @@ export class EventDataEditorPage {
   }
   setAlliancePts(rows: GridRow[]): void {
     const sides = this.alliancePtsSides();
-    this.patch(
-      'alliancePoints',
-      rows.map((r, i) => ({ tag: sides[i]?.tag ?? '', points: r['points'], side: sides[i]?.side })),
-    );
+    const entries = rows.map((r, i) => ({ tag: sides[i]?.tag ?? '', points: r['points'], side: sides[i]?.side }));
+    this.patch('alliancePoints', entries);
+    // TME's dashboard "Alliance Rankings" reads prep.ourRankings / oppRankings
+    // (the normalizer re-ranks them), NOT alliancePoints — so for prep events we
+    // ALSO mirror these points into those arrays as {tag, prepPoints}. Without
+    // this the rankings card never updates after an edit.
+    if (this.isPrep()) {
+      const toNum = (v: unknown) => {
+        const n = Number(String(v ?? '').replace(/[,\s]/g, ''));
+        return Number.isFinite(n) ? n : 0;
+      };
+      const forSide = (side: 'us' | 'opp') =>
+        entries.filter(e => e.side === side && e.tag).map(e => ({ tag: e.tag, prepPoints: toNum(e.points) }));
+      const prep = this.obj(this.doc()['prep']);
+      this.patch('prep', { ...prep, ourRankings: forSide('us'), oppRankings: forSide('opp') });
+    }
   }
 
   // ── Diplomacy ────────────────────────────────────────────────────────────────
@@ -987,6 +1113,7 @@ export class EventDataEditorPage {
         name: String(a['name'] ?? ''),
         power: String(a['power'] ?? ''),
         merits: String(a['merits'] ?? ''),
+        crossBorder: String(a['crossBorder'] ?? ''),
         rank: '',
       }));
       // Prefill blank rows with this server's known tags from Event Setup (and
@@ -997,10 +1124,10 @@ export class EventDataEditorPage {
           r.tag = tag;
           if (!r.name) r.name = ourNameByTag.get(tag) ?? '';
         } else if (!r) {
-          allianceRows.push({ tag, name: ourNameByTag.get(tag) ?? '', power: '', merits: '', rank: '' });
+          allianceRows.push({ tag, name: ourNameByTag.get(tag) ?? '', power: '', merits: '', crossBorder: '', rank: '' });
         }
       });
-      while (allianceRows.length < 4) allianceRows.push({ tag: '', name: '', power: '', merits: '', rank: '' });
+      while (allianceRows.length < 4) allianceRows.push({ tag: '', name: '', power: '', merits: '', crossBorder: '', rank: '' });
       const aRanks = rankByDesc(allianceRows, 'power');
       allianceRows.forEach((r, i) => (r['rank'] = String(aRanks[i])));
 
