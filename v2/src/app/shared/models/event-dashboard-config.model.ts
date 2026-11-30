@@ -160,11 +160,15 @@ export interface CountdownStage {
   toLabelKey: string;
   /** i18n key for the in-progress status, e.g. "Prep Stage in Progress". */
   liveLabelKey: string;
-  /** The ISO date this stage starts (YYYY-MM-DD); the first stage's start is
-   * also the overall event start. */
-  startDate: string;
-  /** The ISO date this stage ends / the next begins (YYYY-MM-DD). */
-  endDate: string;
+  /** Preferred: day offset from the occurrence's eventStart when this stage
+   * begins (0 = eventStart day). Resolves per-occurrence, so no hardcoded dates.
+   * The last stage's `endDayOffset` is the overall event end. */
+  startDayOffset?: number;
+  endDayOffset?: number;
+  /** Legacy absolute dates (YYYY-MM-DD). Used only when day offsets are absent.
+   * Day offsets take precedence when both are set. */
+  startDate?: string;
+  endDate?: string;
 }
 
 /** A dynamic ATTACKING/DEFENDING badge driven by who leads the prep tug. The

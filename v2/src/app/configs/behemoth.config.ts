@@ -33,10 +33,13 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       titleKey: 'behemoth.header.whatIs',
       body: 'Two servers each raise a Behemoth. During Beast Taming you farm Awaken Runestones (Trial of Scion + Cultivation) and donate them to grow yours from Juvenile → Adult — donations also give 10 personal points each. Then in Attack-Defense, cross-server rallies attack the enemy Behemoth while defending your own. Highest total score wins. Milestones (stacks, the kill) dwarf chip damage — be online for the invasion windows.',
     },
-    // Staged countdown: Matchmaking → Beast Taming → Attack-Defense → Ends.
+    // Staged countdown (day offsets from eventStart): Matchmaking → Beast Taming
+    // → Attack-Defense → recovery. 6-day event + 2-day recovery.
     stages: [
-      { id: 'taming', fromLabelKey: 'behemoth.stage.tamingStart', toLabelKey: 'behemoth.stage.atkDefStart', liveLabelKey: 'behemoth.stage.tamingLive', startDate: '2026-10-27', endDate: '2026-10-30' },
-      { id: 'atkdef', fromLabelKey: 'behemoth.stage.atkDefStart', toLabelKey: 'behemoth.stage.ends', liveLabelKey: 'behemoth.stage.atkDefLive', startDate: '2026-10-30', endDate: '2026-11-01' },
+      { id: 'matchmaking', fromLabelKey: 'behemoth.stage.mmStart', toLabelKey: 'behemoth.stage.tamingStart', liveLabelKey: 'behemoth.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
+      { id: 'taming', fromLabelKey: 'behemoth.stage.tamingStart', toLabelKey: 'behemoth.stage.atkDefStart', liveLabelKey: 'behemoth.stage.tamingLive', startDayOffset: 1, endDayOffset: 4 },
+      { id: 'atkdef', fromLabelKey: 'behemoth.stage.atkDefStart', toLabelKey: 'behemoth.stage.recoveryStart', liveLabelKey: 'behemoth.stage.atkDefLive', startDayOffset: 4, endDayOffset: 6 },
+      { id: 'recovery', fromLabelKey: 'behemoth.stage.recoveryStart', toLabelKey: 'behemoth.stage.ends', liveLabelKey: 'behemoth.stage.recoveryLive', startDayOffset: 6, endDayOffset: 8 },
     ],
     // Trial of Scion — four fixed 30-min windows during Beast Taming (Days 2–4).
     badge: {

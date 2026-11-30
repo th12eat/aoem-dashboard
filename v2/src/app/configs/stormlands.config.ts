@@ -31,6 +31,15 @@ export const STORMLANDS_CONFIG: EventDashboardConfig = {
     fightTimeLabelKey: 'stormlands.header.zeus',
     calendarStub: true,
     vsAfterIndex: 1,
+    // Staged countdown (day offsets from eventStart): Matchmaking → zone opening
+    // (Z1→Z4) → the Temple of Zeus battles → recovery. 15-day event + 4-day
+    // recovery (Zeus fights land on Days 13–14, i.e. offsets 12–13).
+    stages: [
+      { id: 'matchmaking', fromLabelKey: 'stormlands.stage.mmStart', toLabelKey: 'stormlands.stage.zonesStart', liveLabelKey: 'stormlands.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
+      { id: 'zones', fromLabelKey: 'stormlands.stage.zonesStart', toLabelKey: 'stormlands.stage.zeusStart', liveLabelKey: 'stormlands.stage.zonesLive', startDayOffset: 1, endDayOffset: 12 },
+      { id: 'zeus', fromLabelKey: 'stormlands.stage.zeusStart', toLabelKey: 'stormlands.stage.recoveryStart', liveLabelKey: 'stormlands.stage.zeusLive', startDayOffset: 12, endDayOffset: 14 },
+      { id: 'recovery', fromLabelKey: 'stormlands.stage.recoveryStart', toLabelKey: 'stormlands.stage.ends', liveLabelKey: 'stormlands.stage.recoveryLive', startDayOffset: 14, endDayOffset: 18 },
+    ],
     buttons: [
       { glyph: '📜', titleKey: 'stormlands.header.jumpObjectives', jumpToTab: 'overview', jumpToAnchor: 'daily-objectives' },
       { glyph: '❓', titleKey: 'stormlands.header.whatIs', help: true },

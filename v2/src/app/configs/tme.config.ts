@@ -37,9 +37,13 @@ export const TME_CONFIG: EventDashboardConfig = {
     },
     // Stage-aware countdown: cycles Prep → Invasion → Recovery labels. Dates are
     // the occurrence's own; these defaults mirror the committed static TME.
+    // Day offsets from eventStart (= Matchmaking Sat). Matchmaking Sat+Sun
+    // (0→2), Prep week Mon–Sat (2→8), Invasion Sun (8→9), 2-day recovery (9→11).
     stages: [
-      { id: 'prep', fromLabelKey: 'tme.stage.prepStart', toLabelKey: 'tme.stage.invasionStarts', liveLabelKey: 'tme.stage.prepLive', startDate: '2026-11-23', endDate: '2026-11-29' },
-      { id: 'invasion', fromLabelKey: 'tme.stage.invasionStarts', toLabelKey: 'tme.stage.recoveryEnds', liveLabelKey: 'tme.stage.invasionLive', startDate: '2026-11-29', endDate: '2026-11-30' },
+      { id: 'matchmaking', fromLabelKey: 'tme.stage.mmStart', toLabelKey: 'tme.stage.prepStart', liveLabelKey: 'tme.stage.mmLive', startDayOffset: 0, endDayOffset: 2 },
+      { id: 'prep', fromLabelKey: 'tme.stage.prepStart', toLabelKey: 'tme.stage.invasionStarts', liveLabelKey: 'tme.stage.prepLive', startDayOffset: 2, endDayOffset: 8 },
+      { id: 'invasion', fromLabelKey: 'tme.stage.invasionStarts', toLabelKey: 'tme.stage.recoveryStart', liveLabelKey: 'tme.stage.invasionLive', startDayOffset: 8, endDayOffset: 9 },
+      { id: 'recovery', fromLabelKey: 'tme.stage.recoveryStart', toLabelKey: 'tme.stage.recoveryEnds', liveLabelKey: 'tme.stage.recoveryLive', startDayOffset: 9, endDayOffset: 11 },
     ],
     buttons: [
       { glyph: '📜', titleKey: 'tme.header.jumpDaily', jumpToTab: 'overview', jumpToAnchor: 'daily-plan' },

@@ -26,6 +26,14 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
     fightTimeLabelKey: 'desolate.header.aaru',
     calendarStub: true,
     vsAfterIndex: 1,
+    // Staged countdown (day offsets from eventStart): Matchmaking → zone opening
+    // (Z1→Z3) → the Aaru Palace showdown → recovery. 8-day event + 2-day recovery.
+    stages: [
+      { id: 'matchmaking', fromLabelKey: 'desolate.stage.mmStart', toLabelKey: 'desolate.stage.zonesStart', liveLabelKey: 'desolate.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
+      { id: 'zones', fromLabelKey: 'desolate.stage.zonesStart', toLabelKey: 'desolate.stage.aaruStart', liveLabelKey: 'desolate.stage.zonesLive', startDayOffset: 1, endDayOffset: 7 },
+      { id: 'aaru', fromLabelKey: 'desolate.stage.aaruStart', toLabelKey: 'desolate.stage.recoveryStart', liveLabelKey: 'desolate.stage.aaruLive', startDayOffset: 7, endDayOffset: 8 },
+      { id: 'recovery', fromLabelKey: 'desolate.stage.recoveryStart', toLabelKey: 'desolate.stage.ends', liveLabelKey: 'desolate.stage.recoveryLive', startDayOffset: 8, endDayOffset: 10 },
+    ],
     buttons: [
       { glyph: '📜', titleKey: 'desolate.header.jumpObjectives', jumpToTab: 'overview', jumpToAnchor: 'daily-objectives' },
       { glyph: '❓', titleKey: 'desolate.header.whatIs', help: true },

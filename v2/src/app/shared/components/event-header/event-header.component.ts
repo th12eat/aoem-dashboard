@@ -96,22 +96,37 @@ export class EventHeaderComponent {
   private readonly startMs = computed(() => Date.parse(this.data()?.eventStart ?? ''));
   private readonly endMs = computed(() => Date.parse(this.data()?.eventEnd ?? ''));
 
-  /** The multi-stage schedule, if the config supplies one (TME). */
+  /** The multi-stage schedule, if the config supplies one. */
   private readonly stages = computed(() => this.header().stages ?? []);
+
+  /** Each stage resolved to absolute start/end ms. Day offsets (preferred) are
+   * computed from the occurrence's eventStart; otherwise the legacy absolute
+   * dates are used. So the same stage list works for every occurrence. */
+  private readonly stageBounds = computed(() => {
+    const start = this.startMs();
+    const toMs = (dayOffset: number | undefined, date: string | undefined): number => {
+      if (dayOffset != null && Number.isFinite(start)) return start + dayOffset * 86400000;
+      if (date) return Date.parse(`${date}T00:00:00Z`);
+      return NaN;
+    };
+    return this.stages().map(s => ({
+      startMs: toMs(s.startDayOffset, s.startDate),
+      endMs: toMs(s.endDayOffset, s.endDate),
+    }));
+  });
 
   /** The active stage index by wall-clock: the last stage whose start ≤ now.
    * -1 before the first stage starts; stages.length once all have ended. */
   private readonly activeStageIdx = computed(() => {
-    const st = this.stages();
+    const st = this.stageBounds();
     if (!st.length) return -1;
     const t = this.now();
     let idx = -1;
     st.forEach((s, i) => {
-      if (t >= Date.parse(`${s.startDate}T00:00:00Z`)) idx = i;
+      if (Number.isFinite(s.startMs) && t >= s.startMs) idx = i;
     });
-    // all ended?
     const last = st[st.length - 1];
-    if (t >= Date.parse(`${last.endDate}T00:00:00Z`)) return st.length;
+    if (Number.isFinite(last.endMs) && t >= last.endMs) return st.length;
     return idx;
   });
 
@@ -130,15 +145,15 @@ export class EventHeaderComponent {
     return 'widget.countdown.end';
   });
   readonly startLabel = computed(() => {
-    const st = this.stages();
+    const st = this.stageBounds();
     const i = this.activeStageIdx();
-    if (st.length && i >= 0 && i < st.length) return this.fmt(st[i].startDate);
+    if (st.length && i >= 0 && i < st.length) return this.fmtMs(st[i].startMs);
     return this.fmt(this.data()?.eventStart);
   });
   readonly endLabel = computed(() => {
-    const st = this.stages();
+    const st = this.stageBounds();
     const i = this.activeStageIdx();
-    if (st.length && i >= 0 && i < st.length) return this.fmt(st[i].endDate);
+    if (st.length && i >= 0 && i < st.length) return this.fmtMs(st[i].endMs);
     return this.fmt(this.data()?.eventEnd);
   });
 
@@ -167,13 +182,13 @@ export class EventHeaderComponent {
   });
 
   readonly countdown = computed(() => {
-    const st = this.stages();
+    const st = this.stageBounds();
     const i = this.activeStageIdx();
     // Count down to the end of the active stage (stage-driven), else to the
     // event start (before) / end (live) as before.
     let target: number;
     if (st.length && i >= 0 && i < st.length) {
-      target = Date.parse(`${st[i].endDate}T00:00:00Z`);
+      target = st[i].endMs;
     } else {
       target = this.phase() === 'before' ? this.startMs() : this.endMs();
     }
@@ -208,7 +223,9 @@ export class EventHeaderComponent {
   });
 
   private fmt(iso?: string): string {
-    const ms = Date.parse(iso ?? '');
+    return this.fmtMs(Date.parse(iso ?? ''));
+  }
+  private fmtMs(ms: number): string {
     if (!Number.isFinite(ms)) return '—';
     return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   }
