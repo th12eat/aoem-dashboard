@@ -35,7 +35,9 @@ export type WidgetKind =
   | 'stageTabs'
   | 'prepRankings'
   | 'icGuide'
-  | 'purityTug';
+  | 'purityTug'
+  | 'behemothScore'
+  | 'behemothBlessings';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -227,7 +229,7 @@ export interface EventDashboardConfig {
   /** The persistent bar pinned above the tabs on every tab. Defaults to the
    * kingdom-standings bar (`kingdomBar` bound to kingdomScoreboard). TME's
    * prep-war uses `prepTug` (bound to the prep tug data). `none` hides it. */
-  persistentBar?: 'kingdomBar' | 'prepTug' | 'none';
+  persistentBar?: 'kingdomBar' | 'prepTug' | 'behemothScore' | 'none';
   dataSource: DataSourceRef;
   tabs: TabConfig[];
 }
@@ -258,4 +260,6 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'prepRankings',
   'icGuide',
   'purityTug',
+  'behemothScore',
+  'behemothBlessings',
 ] as const;

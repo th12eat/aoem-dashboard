@@ -12,6 +12,7 @@ import type {
   Kingdom,
   PrepData,
   PurityData,
+  BlessingsData,
 } from '@shared/models/event-data.model';
 import { toNumericValue } from '@shared/utils/numeric';
 
@@ -181,6 +182,7 @@ export function normalizeEventData(input: unknown): EventData {
     ),
     prep: normalizePrep(asObject(raw['prep'])),
     purity: normalizePurity(raw['purity']),
+    blessings: normalizeBlessings(raw['blessings']),
     diplomacy: asArray(raw['diplomacy']).map((r): DiplomacyRow => {
       const server = str(r['server']);
       const relation = str(r['relation']);
@@ -331,6 +333,17 @@ function normalizePurity(raw: unknown): PurityData | undefined {
   const opp = num(p['opp']);
   if (!(ours > 0 || opp > 0)) return undefined;
   return { ours, opp, ourLabel: str(p['ourLabel']) || 'Us', oppLabel: str(p['oppLabel']) || 'Opponent' };
+}
+
+/** Bloodline Blessings owned node ids per side (Behemoth). Undefined when
+ * neither side owns anything, so the widget only shows for events with it. */
+function normalizeBlessings(raw: unknown): BlessingsData | undefined {
+  const b = asObject(raw);
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const us = list(b['us']);
+  const them = list(b['them']);
+  if (!us.length && !them.length) return undefined;
+  return { us, them };
 }
 
 function normalizeTiers(raw: Raw, kd: KingdomLookup, ourServer: string): TierMatrix {

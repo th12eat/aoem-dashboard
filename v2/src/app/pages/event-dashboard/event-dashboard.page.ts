@@ -15,6 +15,7 @@ import type { MapNodeState, MapRoute, StrongholdState } from '@shared/models/map
 import { EventHeaderComponent } from '@shared/components/event-header/event-header.component';
 import { KingdomBarComponent } from '@shared/components/kingdom-bar/kingdom-bar.component';
 import { PrepTugComponent } from '@shared/components/prep-tug/prep-tug.component';
+import { BehemothScoreComponent } from '@shared/components/behemoth-score/behemoth-score.component';
 import { TabBarComponent } from '@shared/components/tab-bar/tab-bar.component';
 import { WidgetHostComponent } from '@shared/components/widget-host/widget-host.component';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
@@ -38,7 +39,7 @@ type LoadState =
  */
 @Component({
   selector: 'app-event-dashboard',
-  imports: [RouterLink, TranslateModule, EventHeaderComponent, KingdomBarComponent, PrepTugComponent, TabBarComponent, WidgetHostComponent],
+  imports: [RouterLink, TranslateModule, EventHeaderComponent, KingdomBarComponent, PrepTugComponent, BehemothScoreComponent, TabBarComponent, WidgetHostComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let cfg = config();
@@ -65,6 +66,10 @@ type LoadState =
           @if (persistentBar() === 'prepTug' && d.prep) {
             <div class="shell kb-wrap">
               <app-prep-tug [config]="persistentBarConfig()" [data]="d.prep" />
+            </div>
+          } @else if (persistentBar() === 'behemothScore' && d.prep) {
+            <div class="shell kb-wrap">
+              <app-behemoth-score [config]="persistentBarConfig()" [data]="d.prep" />
             </div>
           } @else if (persistentBar() === 'kingdomBar') {
             <div class="shell kb-wrap">
@@ -289,13 +294,14 @@ export class EventDashboardPage {
   }
 
   /** Which persistent bar to pin above the tabs (config-chosen; defaults to the
-   * kingdom-standings bar). TME's prep-war opts into `prepTug`. */
-  readonly persistentBar = computed<'kingdomBar' | 'prepTug' | 'none'>(() => this.config()?.persistentBar ?? 'kingdomBar');
+   * kingdom-standings bar). TME's prep-war opts into `prepTug`; Behemoth into
+   * `behemothScore` (its single-bar score race). */
+  readonly persistentBar = computed<'kingdomBar' | 'prepTug' | 'behemothScore' | 'none'>(() => this.config()?.persistentBar ?? 'kingdomBar');
 
   /** Minimal card-less WidgetConfig for whichever persistent bar renders; its
    * last-updated label comes from the loaded data. */
   readonly persistentBarConfig = computed<WidgetConfig>(() => ({
-    kind: this.persistentBar() === 'prepTug' ? 'prepTug' : 'kingdomBar',
+    kind: this.persistentBar() === 'prepTug' ? 'prepTug' : this.persistentBar() === 'behemothScore' ? 'behemothScore' : 'kingdomBar',
     card: false,
     options: { updatedLabel: this.readyData()?.pointsUpdatedLabel },
   }));

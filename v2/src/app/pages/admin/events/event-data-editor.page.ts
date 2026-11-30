@@ -21,9 +21,10 @@ import { MapEditorPage } from '../map-editor/map-editor.page';
 import { IcInvasionMapComponent, type IcAlliance, type IcTool } from '@shared/components/ic-invasion-map/ic-invasion-map.component';
 import { emptyInvasionPlan, invasionAllianceColor, type InvasionPlan, type InvasionSide } from '@shared/models/invasion-plan.model';
 import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
+import { BLESSING_ROWS } from '@shared/models/behemoth-blessings';
 
 interface SectionDef {
-  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan';
+  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings';
   label: string;
   missingKey?: DataSection;
 }
@@ -202,6 +203,34 @@ interface SetupServer {
                   }
                 </div>
               }
+            }
+            @case ('blessings') {
+              <h3>Bloodline Blessings</h3>
+              <p class="de-hint">
+                Toggle the Blessing nodes each server has unlocked. Nodes unlock in order (Tier II needs its Tier I); the PvE
+                dashboard lights owned nodes in each side's colour, the next-available node gold, and the rest grey.
+              </p>
+              <div class="de-bless">
+                @for (side of ['us', 'them']; track side) {
+                  <div class="de-bless-col">
+                    <h4 [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us (Era #008)' : 'Opponent' }}</h4>
+                    <div class="de-bless-btns">
+                      @for (n of BLESS_NODE_LIST; track n.id) {
+                        <button
+                          type="button"
+                          class="de-bless-btn"
+                          [class.on]="hasBlessing($any(side), n.id)"
+                          [class.us]="side === 'us'"
+                          [class.them]="side === 'them'"
+                          (click)="toggleBlessing($any(side), n.id)"
+                        >
+                          {{ n.label }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
             }
             @case ('kingdomPoints') {
               @if (isPrep()) {
@@ -461,6 +490,40 @@ export class EventDataEditorPage {
       : [...plan.towers, { tag, tower: towerId }];
     this.patch('invasionPlan', plan);
   }
+
+  // ── Bloodline Blessings (Behemoth) ──────────────────────────────────────────
+  /** All assignable blessing nodes (tier I + II) with a readable label, in
+   * unlock order, for the editor toggles. */
+  readonly BLESS_NODE_LIST = (() => {
+    const out: { id: string; label: string }[] = [];
+    for (const r of BLESSING_ROWS) {
+      if (r.t1 && 'node' in r.t1) out.push({ id: r.t1.node, label: `${r.name} I` });
+      if (r.t2 && 'node' in r.t2) out.push({ id: r.t2.node, label: `${r.name} II` });
+    }
+    return out;
+  })();
+  private blessingsDoc(): { us: string[]; them: string[] } {
+    const b = this.obj(this.doc()['blessings']);
+    return {
+      us: Array.isArray(b['us']) ? (b['us'] as string[]) : [],
+      them: Array.isArray(b['them']) ? (b['them'] as string[]) : [],
+    };
+  }
+  hasBlessing(side: 'us' | 'them', node: string): boolean {
+    return this.blessingsDoc()[side].includes(node);
+  }
+  /** Toggle a node for a side. Removing a node also removes anything that
+   * depends on it being unlocked first isn't enforced here — the dashboard's
+   * open/locked derivation handles display; the admin owns the exact list. */
+  toggleBlessing(side: 'us' | 'them', node: string): void {
+    const b = this.blessingsDoc();
+    const set = new Set(b[side]);
+    if (set.has(node)) set.delete(node);
+    else set.add(node);
+    // keep nodes in canonical unlock order for stable storage/display
+    const ordered = this.BLESS_NODE_LIST.map(n => n.id).filter(id => set.has(id));
+    this.patch('blessings', { ...b, [side]: ordered });
+  }
   /** Flip/clear the explicit side override (null = auto from prep). Changing the
    * side mirrors the whole battlefield, so every existing placement would land
    * in the wrong tile — confirm, then wipe the plan (keeping the new side). */
@@ -563,6 +626,8 @@ export class EventDataEditorPage {
     if (this.slug() === 'desolate') base.push({ id: 'placerGold', label: 'Placer economy', missingKey: 'placerGold' });
     // TME has no zone map but DOES have the Imperial City invasion-plan overlay.
     if (this.slug() === 'tme') base.push({ id: 'invasionPlan', label: 'Invasion plan' });
+    // Behemoth: per-side Bloodline Blessings owned-node state.
+    if (this.slug() === 'behemoth') base.push({ id: 'blessings', label: 'Blessings' });
     return base;
   });
 
@@ -1409,6 +1474,8 @@ const DOC_KEY_LABELS: Record<string, string> = {
   placerGold: 'Placer economy',
   mapState: 'Map',
   invasionPlan: 'Invasion plan',
+  purity: 'Bloodline Purity',
+  blessings: 'Blessings',
   result: 'Result',
   placement: 'Placement',
   star: 'Special-KvK flag',
