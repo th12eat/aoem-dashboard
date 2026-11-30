@@ -104,8 +104,11 @@ function kingdomLookup(kingdoms: Kingdom[]): KingdomLookup {
   };
 }
 
-function normalizeRoster(raw: Raw, kd: KingdomLookup): ServerRoster {
-  const server = str(raw['server']);
+function normalizeRoster(raw: Raw, kd: KingdomLookup, fallbackServer = ''): ServerRoster {
+  // A roster may omit its server (older/partly-entered docs). Fall back to the
+  // caller-supplied server (e.g. ourServer for the `ours` roster) so the
+  // kingdom lookup still resolves its colour instead of the grey UNKNOWN.
+  const server = str(raw['server']) || fallbackServer;
   const k = kd(server);
   return {
     server,
@@ -218,7 +221,7 @@ export function normalizeEventData(input: unknown): EventData {
       };
     }),
     research: {
-      ours: normalizeRoster(asObject(research['ours']), kd),
+      ours: normalizeRoster(asObject(research['ours']), kd, ourServer),
       opponents: asArray(research['opponents']).map(o => normalizeRoster(o, kd)),
     },
     serverTiers: normalizeTiers(asObject(raw['serverTiers']), kd, ourServer),

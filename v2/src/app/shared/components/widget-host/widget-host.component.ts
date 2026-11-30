@@ -150,13 +150,19 @@ export class WidgetHostComponent {
     data: this.boundData(),
   }));
 
+  /** Widget kinds that render a meaningful DEFAULT/zero state even with no data,
+   * so they should never show the "data not available" notice: the map (draws
+   * geometry), the purity tug (0B–0B race) and the blessings table (base rows
+   * on + the first unlock blinking). */
+  private static readonly ALWAYS_RENDER = new Set(['map', 'purityTug', 'behemothBlessings']);
+
   /** Show a "data not available" notice when a DATA-BOUND widget has an empty
    * slice (empty array / object / null). Widgets that render from `options`
    * (no bind — richText, cardGrid, specTable, scheduleWindows) are never
-   * flagged. The map widget is exempt (it draws geometry even when empty). */
+   * flagged, nor are the ALWAYS_RENDER kinds (they have sensible defaults). */
   readonly dataMissing = computed(() => {
     const cfg = this.config();
-    if (!cfg.bind || cfg.kind === 'map') return false;
+    if (!cfg.bind || WidgetHostComponent.ALWAYS_RENDER.has(cfg.kind)) return false;
     return isEmptyData(this.boundData());
   });
 

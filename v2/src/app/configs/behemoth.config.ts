@@ -131,6 +131,9 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
         },
         {
           kind: 'scheduleWindows',
+          // Bound to meta so the active window resolves from THIS occurrence's
+          // eventStart (via the day offsets below), not a hardcoded calendar.
+          bind: 'meta',
           titleKey: 'behemoth.overview.scionSchedule',
           anchor: 'scion-schedule',
           options: {
@@ -143,10 +146,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
               { label: '19:00 – 19:30 UTC · enemy', startMin: 1140, endMin: 1170 },
             ],
             footnote: 'Trial of Scion — tap the "Behemoth Scion" Elite, then Attack/Teleport. Farm Scions for runestones & eliminations.',
+            // Days 2–4 (offsets 1–3 from eventStart); fixed dates are a fallback.
+            startDayOffset: 1,
+            endDayOffset: 3,
             startDate: '2026-10-27',
             endDate: '2026-10-29',
             lockGlyph: '🦄',
-            lockedBefore: 'Trial of Scion opens with Beast Taming (Day 2).',
+            lockedBefore:
+              'Trial of Scion hasn’t started yet — it opens on Day 2 (Beast Taming). Daily windows (UTC+0): 01:00 & 13:00 on #008 (ours), 07:00 & 19:00 on the enemy server — each 30 minutes, Days 2–4.',
             lockedAfter: 'The Trial of Scion stage is over (ran Days 2–4).',
           },
         },
@@ -178,6 +185,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           kind: 'purityTug',
           bind: 'purity',
           titleKey: 'behemoth.taming.purity',
+          // Labels for the zero-state (before any donations are entered).
+          options: { ourLabel: 'Era #008', oppLabel: 'Opponent' },
         },
         {
           // Data-driven blessings table: each Tier I/II cell lights owned
