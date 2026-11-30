@@ -325,7 +325,7 @@ interface SetupServer {
               } @else {
                 <h3>Kingdom points &amp; scoreboard</h3>
                 <p class="de-hint">Last updated {{ kpUpdated() || '—' }} (set automatically on Save). Rank is derived from points.</p>
-                <app-editable-grid [columns]="SCOREBOARD_COLS" [rows]="scoreboardRows()" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setScoreboard($event)" />
+                <app-editable-grid [columns]="SCOREBOARD_COLS()" [rows]="scoreboardRows()" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setScoreboard($event)" />
               }
             }
             @case ('alliancePoints') {
@@ -685,12 +685,16 @@ export class EventDataEditorPage {
     cols.push({ key: 'alliances', label: 'Alliances (comma-separated tags)' });
     return cols;
   });
-  readonly SCOREBOARD_COLS: GridColumn[] = [
-    { key: 'rank', label: 'Rank', locked: true, width: '60px' },
-    { key: 'color', label: '', swatch: true, width: '46px' },
-    { key: 'server', label: 'Server', locked: true },
-    { key: 'points', label: 'Points' },
-  ];
+  // 1v1 (Behemoth): colour is fixed blue=us / red=them and rank is meaningless
+  // (2 rows). 4-kingdom: keep the rank + corner-colour columns.
+  readonly SCOREBOARD_COLS = computed<GridColumn[]>(() => {
+    const cols: GridColumn[] = [];
+    if (!this.isDuel()) cols.push({ key: 'rank', label: 'Rank', locked: true, width: '60px' });
+    cols.push({ key: 'color', label: '', swatch: true, width: '46px' });
+    cols.push({ key: 'server', label: 'Server', locked: true });
+    cols.push({ key: 'points', label: 'Points' });
+    return cols;
+  });
   readonly ALLIANCE_PTS_COLS: GridColumn[] = [
     { key: 'color', label: '', swatch: true, width: '46px' },
     { key: 'tag', label: 'Tag', locked: true },
@@ -1173,7 +1177,8 @@ export class EventDataEditorPage {
     const pointsByServer = new Map(existing.map(r => [serverNumber(String(r['server'] ?? '')), String(r['points'] ?? '')]));
     const rows = this.setup().map(s => ({
       server: fmtServer(s.num, 'full'),
-      color: cornerColor(s.corner).color,
+      // 1v1 → us-blue / opp-red (serverColor); 4-kingdom → corner colour.
+      color: this.serverColor(s),
       points: pointsByServer.get(s.num) ?? '',
       rank: '',
     }));
