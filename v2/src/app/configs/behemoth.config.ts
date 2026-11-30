@@ -59,6 +59,10 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
         { startMin: 780, endMin: 810 },
         { startMin: 1140, endMin: 1170 },
       ],
+      // Trial runs Days 2–4 (offsets 1–3 from eventStart). Day offsets resolve
+      // per-occurrence; the fixed dates remain a fallback for older rows.
+      startDayOffset: 1,
+      endDayOffset: 3,
       startDate: '2026-10-27',
       endDate: '2026-10-29',
       lockedBeforeKey: 'behemoth.header.scionBefore',

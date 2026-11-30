@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { EventService } from '@core/services/event.service';
+import { EventImageService } from '@core/services/event-image.service';
 import { MapStateStore } from '@core/services/map-state.store';
 import { EventRegistryService } from '@core/services/event-registry.service';
 import { ClockService } from '@core/services/clock.service';
@@ -11,7 +12,7 @@ import { deriveMapView } from '@core/services/derive-map-view';
 import { isSectionMissing, type DataSection } from '@core/services/event-data-status';
 import { deriveEndDate, kingdomCount } from '@shared/utils/kvk-schedule';
 import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } from '@shared/utils/corners';
-import { rankByDesc, relationNote } from '@shared/utils/derive-ranks';
+import { rankByDesc } from '@shared/utils/derive-ranks';
 import { buildTemplate, applyCsv } from '@shared/utils/event-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
 import type { AllianceHoldings } from '@shared/models/map.model';
@@ -269,9 +270,21 @@ interface SetupServer {
                     <label><span>Time window</span>
                       <input type="text" placeholder="e.g. 19:00–20:30 UTC" [value]="atkDef($any(ph), 'time')" (input)="setAtkDef($any(ph), 'time', $any($event.target).value)" />
                     </label>
-                    <label><span>Spawn screenshot URL <em>(live only)</em></span>
-                      <input type="url" placeholder="https://…" [value]="atkDef($any(ph), 'screenshot')" (input)="setAtkDef($any(ph), 'screenshot', $any($event.target).value)" />
-                    </label>
+                    <div class="de-shot">
+                      <span class="de-shot-lbl">Spawn screenshot <em>(live only — removed when the event completes)</em></span>
+                      @if (atkDef($any(ph), 'screenshot'); as url) {
+                        <img class="de-shot-thumb" [src]="url" alt="Spawn screenshot preview" />
+                        <div class="de-shot-btns">
+                          <label class="de-shot-btn">Replace<input type="file" accept="image/*" hidden (change)="uploadSpawn($any(ph), $event)" /></label>
+                          <button type="button" class="de-shot-btn del" (click)="removeSpawn($any(ph))">Remove</button>
+                        </div>
+                      } @else {
+                        <label class="de-shot-btn">
+                          @if (spawnBusy() === ph) { Uploading… } @else { ⬆ Upload image }
+                          <input type="file" accept="image/*" hidden (change)="uploadSpawn($any(ph), $event)" />
+                        </label>
+                      }
+                    </div>
                   </div>
                 }
               </div>
@@ -322,24 +335,16 @@ interface SetupServer {
               }
               <app-editable-grid [columns]="ALLIANCE_PTS_COLS" [rows]="alliancePtsRows()" [fixedRows]="alliancePtsRowCount()" [hideMove]="true" (rowsChange)="setAlliancePts($event)" />
             }
-            @case ('diplomacy') {
-              <h3>Diplomacy / Rules of Engagement</h3>
-              <p class="de-hint">One row per opponent server (derived from Event Setup). Only the relation is editable.</p>
-              <app-editable-grid [columns]="DIPLOMACY_COLS" [rows]="diplomacyRows()" [fixedRows]="oppCount()" [hideMove]="true" (rowsChange)="setDiplomacy($event)" />
-            }
             @case ('scouting') {
-              <div class="de-scout-head">
-                <h3>Scouting</h3>
-                <button type="button" class="de-import" (click)="showImport.set(!showImport())">⇕ Import data</button>
-              </div>
-              @if (showImport()) {
-                <div class="de-import-box">
-                  <p class="de-hint">Paste a block per grid below using its own paste box, or expand a section. (Per-grid import.)</p>
-                </div>
-              }
+              <h3>Scouting</h3>
+              <p class="de-hint">Enter each server's Stellar Dynasty rank, top-4 alliances and top-15 players. For bulk entry, use the <strong>⬇ CSV template / ⬆ Import CSV</strong> buttons up top (they cover scouting, points and tiers/depth) — handy for pasting a CSV built from screenshots.</p>
               @for (srv of scoutServers(); track srv.key) {
                 <div class="de-scout">
                   <h4><span class="de-swatch" [style.background]="srv.color"></span> {{ srv.name }}</h4>
+                  <label class="de-sd">
+                    <span>Stellar Dynasty rank</span>
+                    <input type="number" min="1" inputmode="numeric" placeholder="e.g. 41" [value]="srv.sdRank" (input)="setSdRank(srv.key, $any($event.target).value)" />
+                  </label>
                   <h5>Alliances (top 4)</h5>
                   <app-editable-grid [columns]="SCOUT_ALLIANCE_COLS" [rows]="srv.alliances" [fixedRows]="4" [hideMove]="true" (rowsChange)="setScoutGrid(srv.key, 'alliances', $event)" />
                   <h5>Players (top 15)</h5>
@@ -374,6 +379,7 @@ interface SetupServer {
 export class EventDataEditorPage {
   private readonly route = inject(ActivatedRoute);
   private readonly events = inject(EventService);
+  private readonly images = inject(EventImageService);
   private readonly mapStore = inject(MapStateStore);
   private readonly registry = inject(EventRegistryService);
   private readonly clock = inject(ClockService);
@@ -395,7 +401,6 @@ export class EventDataEditorPage {
   readonly saving = signal(false);
   readonly saveMsg = signal<string | null>(null);
   readonly saveErr = signal(false);
-  readonly showImport = signal(false);
 
   /** A pending localStorage draft (genuinely different from the DB doc) awaiting
    * Restore/Discard. */
@@ -431,7 +436,6 @@ export class EventDataEditorPage {
   readonly mapHoldings = signal<Map<string, AllianceHoldings>>(new Map());
 
   readonly kCount = computed(() => kingdomCount(this.slug()));
-  readonly oppCount = computed(() => this.kCount() - 1);
 
   /** The event's static config (for map/prep detection). */
   private readonly cfg = computed(() => this.registry.getConfig(this.slug()));
@@ -601,6 +605,39 @@ export class EventDataEditorPage {
     const next = { ...this.atkDefPhase(phase), [field]: value };
     this.patch('atkDef', { ...this.atkDefDoc(), [phase]: next });
   }
+  /** Which phase's spawn image is mid-upload (null = idle). */
+  readonly spawnBusy = signal<'attack' | 'defense' | null>(null);
+  /** Upload a spawn screenshot file → Supabase Storage → store its public URL
+   * on the phase. Keyed by occurrence id + phase, so re-upload replaces it. */
+  async uploadSpawn(phase: 'attack' | 'defense', ev: Event): Promise<void> {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const id = this.occId();
+    if (!id) {
+      this.saveErr.set(true);
+      this.saveMsg.set('Save the occurrence before uploading images.');
+      input.value = '';
+      return;
+    }
+    this.spawnBusy.set(phase);
+    const url = await this.images.upload(id, phase, file);
+    this.spawnBusy.set(null);
+    input.value = '';
+    if (url) {
+      // cache-bust so a replaced image (same path) refreshes in the editor + dash
+      this.setAtkDef(phase, 'screenshot', `${url}?t=${file.size}`);
+    } else {
+      this.saveErr.set(true);
+      this.saveMsg.set('Image upload failed — check you ran 16-event-images.sql and are signed in.');
+    }
+  }
+  /** Delete a phase's spawn image (storage object + the stored URL). */
+  async removeSpawn(phase: 'attack' | 'defense'): Promise<void> {
+    const id = this.occId();
+    if (id) await this.images.removeSlot(id, phase);
+    this.setAtkDef(phase, 'screenshot', '');
+  }
   /** Flip/clear the explicit side override (null = auto from prep). Changing the
    * side mirrors the whole battlefield, so every existing placement would land
    * in the wrong tile — confirm, then wipe the plan (keeping the new side). */
@@ -659,14 +696,8 @@ export class EventDataEditorPage {
     { key: 'tag', label: 'Tag', locked: true },
     { key: 'points', label: 'Points' },
   ];
-  readonly DIPLOMACY_COLS: GridColumn[] = [
-    { key: 'color', label: '', swatch: true, width: '46px' },
-    { key: 'server', label: 'Server', locked: true },
-    { key: 'alliances', label: 'Alliances', locked: true },
-    { key: 'relation', label: 'Relation', type: 'select', options: ['ally', 'hostile', 'neutral'] },
-  ];
+  // No Rank column — the 4 rows ARE the ranking (row order = rank).
   readonly SCOUT_ALLIANCE_COLS: GridColumn[] = [
-    { key: 'rank', label: 'Rank', locked: true, width: '60px' },
     { key: 'tag', label: 'Tag' },
     { key: 'name', label: 'Name' },
     { key: 'power', label: 'Power' },
@@ -695,8 +726,6 @@ export class EventDataEditorPage {
     // Prep events show stage points; land-war events show the kingdom scoreboard.
     base.push({ id: 'kingdomPoints', label: prep ? 'Stage points' : 'Kingdom points', missingKey: 'kingdomScoreboard' });
     base.push({ id: 'alliancePoints', label: 'Alliance points', missingKey: 'alliancePoints' });
-    // Diplomacy is land-war only (no diplomacy surface on a prep dashboard).
-    if (!prep) base.push({ id: 'diplomacy', label: 'Diplomacy', missingKey: 'diplomacy' });
     base.push({ id: 'scouting', label: 'Scouting', missingKey: 'scouting' });
     base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
     base.push({ id: 'serverDepth', label: 'Server depth', missingKey: 'serverDepth' });
@@ -1207,44 +1236,18 @@ export class EventDataEditorPage {
     }
   }
 
-  // ── Diplomacy ────────────────────────────────────────────────────────────────
-  diplomacyRows(): GridRow[] {
-    const opps = this.opponents();
-    const existing = (this.doc()['diplomacy'] as Doc[] | undefined) ?? [];
-    const relByServer = new Map(existing.map(r => [serverNumber(String(r['server'] ?? '')), String(r['relation'] ?? '')]));
-    return opps.map(s => ({
-      color: cornerColor(s.corner).color,
-      server: fmtServer(s.num, 'full'),
-      alliances: s.alliances.join(', '),
-      relation: relByServer.get(s.num) ?? '',
-    }));
-  }
-  setDiplomacy(rows: GridRow[]): void {
-    const opps = this.opponents();
-    this.patch(
-      'diplomacy',
-      rows.map((r, i) => ({
-        id: i + 1,
-        server: fmtServer(opps[i]?.num ?? 0, 'spaced'),
-        alliance: (opps[i]?.alliances ?? []).join(', ') || 'TBD',
-        relation: r['relation'],
-        notes: relationNote(r['relation'] ?? ''),
-      })),
-    );
-  }
-
   // ── Scouting ─────────────────────────────────────────────────────────────────
   scoutPlayerCols(tags: string[]): GridColumn[] {
     const opts = [...tags, 'Other', '-'];
+    // No Rank column — the 15 rows ARE the ranking (row order = rank).
     return [
-      { key: 'rank', label: 'Rank', locked: true, width: '60px' },
       { key: 'name', label: 'Name' },
       { key: 'alliance', label: 'Alliance', type: 'select', options: opts },
       { key: 'power', label: 'Power' },
       { key: 'merits', label: 'Merits' },
     ];
   }
-  scoutServers(): { key: string; name: string; color: string; tags: string[]; alliances: GridRow[]; players: GridRow[] }[] {
+  scoutServers(): { key: string; name: string; color: string; tags: string[]; sdRank: string; alliances: GridRow[]; players: GridRow[] }[] {
     const research = this.obj(this.doc()['research']);
     const rosterFor = (num: number): Doc => {
       if (num === this.ourNum) return this.obj(research['ours']);
@@ -1293,10 +1296,29 @@ export class EventDataEditorPage {
         name: fmtServer(s.num, 'full'),
         color: this.serverColor(s),
         tags: s.alliances,
+        sdRank: roster['sdRank'] != null ? String(roster['sdRank']) : '',
         alliances: allianceRows.slice(0, 4),
         players: playerRows.slice(0, 15),
       };
     });
+  }
+  /** Persist a server's Stellar Dynasty rank onto its research roster. Empty
+   * clears it (null). Keyed 'ours' or 'n<num>' like the scouting grids. */
+  setSdRank(key: string, value: string): void {
+    const research = { ...this.obj(this.doc()['research']) };
+    const n = value.trim() === '' ? null : Number(value.replace(/[^0-9]/g, ''));
+    const sdRank = n != null && Number.isFinite(n) ? n : null;
+    if (key === 'ours') {
+      research['ours'] = { ...this.obj(research['ours']), sdRank };
+    } else {
+      const num = Number(key.slice(1));
+      const opponents = [...((research['opponents'] as Doc[] | undefined) ?? [])];
+      const idx = opponents.findIndex(o => serverNumber(String(o['server'] ?? '')) === num);
+      if (idx >= 0) opponents[idx] = { ...this.obj(opponents[idx]), sdRank };
+      else opponents.push({ server: fmtServer(num, 'spaced'), sdRank, alliances: [], players: [] });
+      research['opponents'] = opponents;
+    }
+    this.patch('research', research);
   }
   setScoutGrid(key: string, which: 'alliances' | 'players', rows: GridRow[]): void {
     const research = { ...this.obj(this.doc()['research']) };
@@ -1548,7 +1570,6 @@ const DOC_KEY_LABELS: Record<string, string> = {
   kingdomPoints: 'Kingdom points',
   prep: 'Stage points',
   alliancePoints: 'Alliance points',
-  diplomacy: 'Diplomacy',
   research: 'Scouting',
   serverTiers: 'Server tiers',
   serverDepth: 'Server depth',

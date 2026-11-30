@@ -211,7 +211,16 @@ export class EventHeaderComponent {
     const d = new Date(this.now());
     const today = d.toISOString().slice(0, 10);
     const nowMin = d.getUTCHours() * 60 + d.getUTCMinutes();
-    const inRange = today >= badge.startDate && today <= badge.endDate;
+    // Prefer day offsets from this occurrence's eventStart (so a fresh
+    // occurrence tracks its own window); fall back to the fixed dates.
+    const start = this.startMs();
+    const offDate = (off: number | undefined, fixed: string): string => {
+      if (off != null && Number.isFinite(start)) return new Date(start + off * 86400000).toISOString().slice(0, 10);
+      return fixed;
+    };
+    const startDate = offDate(badge.startDayOffset, badge.startDate);
+    const endDate = offDate(badge.endDayOffset, badge.endDate);
+    const inRange = today >= startDate && today <= endDate;
 
     let live = false;
     let nextStart: number | null = null;
@@ -219,7 +228,7 @@ export class EventHeaderComponent {
       if (inRange && nowMin >= w.startMin && nowMin < w.endMin) live = true;
       if (nowMin < w.startMin && nextStart === null) nextStart = w.startMin;
     }
-    const lockedKey = today < badge.startDate ? badge.lockedBeforeKey : today > badge.endDate ? badge.lockedAfterKey : null;
+    const lockedKey = today < startDate ? badge.lockedBeforeKey : today > endDate ? badge.lockedAfterKey : null;
     const nextLabel = nextStart !== null ? this.minToHHMM(nextStart) : badge.windows[0] ? this.minToHHMM(badge.windows[0].startMin) : '';
     return { badge, live, locked: !inRange, lockedKey, nextLabel };
   });

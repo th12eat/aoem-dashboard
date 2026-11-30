@@ -130,9 +130,15 @@ export interface HeaderBadge {
   glyph: string;
   /** Daily windows (UTC minutes) that define "live". */
   windows: { startMin: number; endMin: number }[];
-  /** Active date range (YYYY-MM-DD); outside this, the badge is locked. */
+  /** Active date range (YYYY-MM-DD); outside this, the badge is locked. Used
+   * only when the day-offset fields below are absent (legacy/fixed events). */
   startDate: string;
   endDate: string;
+  /** Preferred: active window as day offsets from the occurrence's eventStart
+   * (0 = eventStart day). Resolves per-occurrence so a fresh occurrence's badge
+   * tracks its own dates instead of a hardcoded calendar range. */
+  startDayOffset?: number;
+  endDayOffset?: number;
   /** i18n keys for the locked-before / locked-after tooltips. */
   lockedBeforeKey: string;
   lockedAfterKey: string;

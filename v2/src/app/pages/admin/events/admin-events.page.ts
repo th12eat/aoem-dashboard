@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { EventRegistryService } from '@core/services/event-registry.service';
 import { EventService, type EventOccurrence, type OccurrenceStatus } from '@core/services/event.service';
+import { EventImageService } from '@core/services/event-image.service';
 import { ACCESS } from '@core/access/access.service';
 import { ServerRosterService, type RosterAllianceEntry } from '@core/services/server-roster.service';
 import { displayName } from '@core/services/history.model';
@@ -283,6 +284,7 @@ import { fmtServer, ourServerNumber } from '@shared/utils/corners';
 export class AdminEventsPage {
   private readonly registry = inject(EventRegistryService);
   private readonly events = inject(EventService);
+  private readonly images = inject(EventImageService);
   private readonly access = inject(ACCESS);
   private readonly rosters = inject(ServerRosterService);
 
@@ -352,6 +354,9 @@ export class AdminEventsPage {
     // On completion, compute + persist each server's final placement from the
     // kingdom scoreboard points (the history page + dashboard read it).
     if (status === 'complete') {
+      // Delete this occurrence's live-only Storage images (spawn screenshots) —
+      // the doc loses the URL below; the files shouldn't linger in the bucket.
+      await this.images.removeOccurrence(o.id);
       const doc = await this.events.loadDoc(o.id);
       if (doc) {
         // Compute placements, then drop live-only fields (e.g. spawn
