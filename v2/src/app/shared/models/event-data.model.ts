@@ -186,6 +186,14 @@ export interface PurityData {
   oppLabel: string;
 }
 
+/** Bloodline Blessings owned per side (Behemoth) — the list of unlocked node
+ * ids (e.g. 'dmg1','atk1'). The blessings widget lights each cell owned/open/
+ * locked from these, exactly like v1.0's BLESS_OWNED. */
+export interface BlessingsData {
+  us: string[];
+  them: string[];
+}
+
 export interface PrepData {
   stages: PrepStage[];
   /** Our running total across all stages (billions). */
@@ -211,6 +219,8 @@ export interface EventData {
   prep?: PrepData;
   /** Bloodline Purity race (Behemoth). Undefined when the event has none. */
   purity?: PurityData;
+  /** Bloodline Blessings owned per side (Behemoth). Undefined when absent. */
+  blessings?: BlessingsData;
   diplomacy: DiplomacyRow[];
   research: ResearchData;
   serverTiers: TierMatrix;

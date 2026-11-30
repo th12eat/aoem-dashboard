@@ -402,3 +402,43 @@
   box-shadow: 0 0 0 1px var(--chip) inset;
   color: var(--text-primary);
 }
+
+/* ── Behemoth Bloodline Blessings editor ────────────────────────────────────── */
+.de-bless {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .de-bless {
+    grid-template-columns: 1fr;
+  }
+}
+.de-bless-col h4 {
+  margin: 0 0 8px;
+}
+.de-bless-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.de-bless-btn {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  font: inherit;
+  font-size: var(--fs-label);
+  cursor: pointer;
+}
+.de-bless-btn.on.us {
+  color: #0a0c14;
+  background: #5b8def;
+  border-color: #5b8def;
+}
+.de-bless-btn.on.them {
+  color: #0a0c14;
+  background: #f87171;
+  border-color: #f87171;
+}

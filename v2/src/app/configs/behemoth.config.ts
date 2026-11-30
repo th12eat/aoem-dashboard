@@ -57,8 +57,9 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       jumpToAnchor: 'scion-schedule',
     },
   },
-  // Persistent bar: the Behemoth Points score race (us vs opponent tug).
-  persistentBar: 'prepTug',
+  // Persistent bar: the Behemoth Points score race (single us-vs-opponent bar;
+  // NOT prepTug — Behemoth has one scoring race, so no redundant stage+Total).
+  persistentBar: 'behemothScore',
   dataSource: { kind: 'supabase', typeSlug: 'behemoth' },
   tabs: [
     // ───────────────────────────── OVERVIEW ─────────────────────────────
@@ -170,31 +171,14 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
           titleKey: 'behemoth.taming.purity',
         },
         {
-          kind: 'specTable',
+          // Data-driven blessings table: each Tier I/II cell lights owned
+          // (blue us / red them), open (gold pulse = next unlock), or locked
+          // (grey) per side from doc.blessings — a 1:1 port of v1.0's grid.
+          kind: 'behemothBlessings',
+          bind: 'blessings',
           titleKey: 'behemoth.taming.blessings',
-          options: {
-            intro: 'Buffs unlocked (all unit types). Nodes unlock in a fixed order — you can’t jump to II early. Cost: 50,000 runestones per node for the first 3, then 60,000 (rising later). II values are cumulative.',
-            columns: [
-              { header: 'Blessing' },
-              { header: 'Buff' },
-              { header: 'Tier I', align: 'right', color: '#c47d9a' },
-              { header: 'Tier II', align: 'right', color: '#c47d9a' },
-            ],
-            rows: [
-              ['Undying Force', 'Revive at 0 HP', '3 stk', '—'],
-              ['Wild Healing', 'Hospital cap & heal speed', '+700K / 50%', '—'],
-              ['Wild Damage Increase', 'Damage dealt', '+2.5%', '+5%'],
-              ['Wild Attack', 'Attack', '+5%', '+10%'],
-              ['Wild Defense', 'Defense', '+5%', '+10%'],
-              ['Wild Health', 'Health', '+2.5%', '+5%'],
-              ['Rally Attack', 'Rally attack', '+5%', '—'],
-              ['Rally Defense', 'Rally defense', '+5%', '—'],
-              ['Wild Rally', 'Dmg reduction vs rallied', '+5%', '—'],
-              ['Iron Hoof', 'Behemoth durability dmg', '+625', '+1,250'],
-              ['Mobile Fortress', 'Behemoth health', '+250K', '+500K'],
-              ["Behemoth's Blessing", 'Voluntary: 4,000 pts + 20 contrib / runestone', '∞', '—'],
-            ],
-          },
+          // Behemoth is 1v1, so the labels are our server vs the opponent.
+          options: { ourLabel: 'Era #008', oppLabel: 'Opponent' },
         },
         {
           kind: 'cardGrid',

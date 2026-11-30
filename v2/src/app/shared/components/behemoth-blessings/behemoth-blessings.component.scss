@@ -1,0 +1,92 @@
+:host {
+  display: block;
+}
+
+.bl-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-label);
+}
+.bl-tbl th,
+.bl-tbl td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+}
+.bl-tbl th {
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+.bl-grp.us {
+  color: #5b8def;
+}
+.bl-grp.them {
+  color: #f87171;
+}
+.bl-t {
+  width: 56px;
+}
+.bl-name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.bl-bf {
+  color: var(--text-secondary);
+  font-size: var(--fs-sub);
+}
+
+/* value cells — lit per side from owned/open/locked */
+.bl-v {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-muted);
+  opacity: 0.4;
+}
+.bl-v.none {
+  opacity: 0.4;
+}
+.bl-v.base {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.bl-v.owned {
+  opacity: 1;
+}
+/* owned colour depends on which side's column — set via nth cell order:
+   cols 3,4 are US; cols 5,6 are THEM. Use :nth-child to tint owned cells. */
+tr .bl-v:nth-child(3).owned,
+tr .bl-v:nth-child(4).owned {
+  color: #5b8def;
+  background: rgba(61, 124, 196, 0.16);
+}
+tr .bl-v:nth-child(5).owned,
+tr .bl-v:nth-child(6).owned {
+  color: #c43d3d;
+  background: rgba(196, 61, 61, 0.16);
+}
+.bl-v.open {
+  color: var(--accent-gold, #d4a843);
+  background: rgba(212, 168, 67, 0.16);
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px var(--accent-gold-dim, #a17e2f);
+  animation: blessPulse 1.6s ease-in-out infinite;
+}
+@keyframes blessPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-v.open {
+    animation: none;
+  }
+}
