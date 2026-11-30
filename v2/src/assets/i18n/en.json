@@ -363,7 +363,8 @@
       "bigPictureCallout": "Three ways to score: cultivate ours, defend ours, attack theirs. Spend Behemoth Crystals before the event ends — during Stellar Dynasty, trade them for Conquest Points instead.",
       "timeline": "Event Timeline",
       "objectives": "Daily Objectives (per player)",
-      "scionSchedule": "Daily Schedule — Trial of Scion"
+      "scionSchedule": "Daily Schedule — Trial of Scion",
+      "current": "Current Behemoth"
     },
     "research": {
       "alliances": "Top Alliances",

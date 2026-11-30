@@ -37,7 +37,8 @@ export type WidgetKind =
   | 'icGuide'
   | 'purityTug'
   | 'behemothScore'
-  | 'behemothBlessings';
+  | 'behemothBlessings'
+  | 'behemothCurrent';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -142,8 +143,12 @@ export interface HeaderBadge {
 export interface HeaderHelp {
   /** i18n key for the modal title. */
   titleKey: string;
-  /** Verbatim intro paragraph(s). */
+  /** Verbatim intro paragraph (single, plain). Used when `paragraphs` is absent. */
   body: string;
+  /** Optional multi-paragraph body with inline <strong>/<em> markup, rendered as
+   * separate spaced <p> blocks (v1.0 parity). Takes precedence over `body`. Each
+   * string is trusted config HTML (not user input). */
+  paragraphs?: string[];
   /** Optional image (relative to app base). */
   image?: string;
 }
@@ -266,4 +271,5 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'purityTug',
   'behemothScore',
   'behemothBlessings',
+  'behemothCurrent',
 ] as const;

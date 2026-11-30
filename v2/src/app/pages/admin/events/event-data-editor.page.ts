@@ -205,11 +205,25 @@ interface SetupServer {
               }
             }
             @case ('blessings') {
-              <h3>Bloodline Blessings</h3>
+              <h3>Current Behemoth &amp; Blessings</h3>
               <p class="de-hint">
-                Toggle the Blessing nodes each server has unlocked. Nodes unlock in order (Tier II needs its Tier I); the PvE
-                dashboard lights owned nodes in each side's colour, the next-available node gold, and the rest grey.
+                Set each server's Behemoth growth <strong>stage</strong>, then toggle the Blessing nodes it has unlocked.
+                Siege &amp; Health on the dashboard are derived from the blessings (Iron Hoof / Mobile Fortress); Undying is
+                always 3×. Nodes unlock in order (Tier II needs its Tier I).
               </p>
+              <div class="de-bless-stage">
+                @for (side of ['us', 'them']; track side) {
+                  <label>
+                    <span [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us' : 'Opponent' }} — Behemoth stage</span>
+                    <select [value]="behStage($any(side))" (change)="setBehStage($any(side), $any($event.target).value)">
+                      <option value="">—</option>
+                      @for (s of BEH_STAGES; track s) {
+                        <option [value]="s">{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+              </div>
               <div class="de-bless">
                 @for (side of ['us', 'them']; track side) {
                   <div class="de-bless-col">
@@ -523,6 +537,19 @@ export class EventDataEditorPage {
     // keep nodes in canonical unlock order for stable storage/display
     const ordered = this.BLESS_NODE_LIST.map(n => n.id).filter(id => set.has(id));
     this.patch('blessings', { ...b, [side]: ordered });
+  }
+
+  /** Behemoth growth stages for the Current Behemoth stat panel. */
+  readonly BEH_STAGES = ['Juvenile', 'Adolescent', 'Adult'];
+  private behStageDoc(): { us: string; them: string } {
+    const s = this.obj(this.doc()['behemothStage']);
+    return { us: String(s['us'] ?? ''), them: String(s['them'] ?? '') };
+  }
+  behStage(side: 'us' | 'them'): string {
+    return this.behStageDoc()[side];
+  }
+  setBehStage(side: 'us' | 'them', value: string): void {
+    this.patch('behemothStage', { ...this.behStageDoc(), [side]: value });
   }
   /** Flip/clear the explicit side override (null = auto from prep). Changing the
    * side mirrors the whole battlefield, so every existing placement would land
@@ -1476,6 +1503,7 @@ const DOC_KEY_LABELS: Record<string, string> = {
   invasionPlan: 'Invasion plan',
   purity: 'Bloodline Purity',
   blessings: 'Blessings',
+  behemothStage: 'Current Behemoth',
   result: 'Result',
   placement: 'Placement',
   star: 'Special-KvK flag',

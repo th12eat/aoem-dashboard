@@ -54,6 +54,33 @@ export const BLESS_STEPS: string[][] = [
 /** All assignable node ids (tier-I + tier-II, excludes the base step-0 rows). */
 export const BLESS_NODES: string[] = BLESS_STEPS.flat();
 
+/** Behemoth base combat stats (Juvenile). HP = per-revive max; siege =
+ * durability damage per second; Undying stacks are always 3. */
+export const BEHE_BASE = { hp: 3_500_000, siege: 8_750, stacks: 3 };
+
+/** Owned-node → stat bonuses (cumulative). Mobile Fortress raises HP, Iron Hoof
+ * raises siege; verbatim from v1.0's BLESS_STAT_BONUS. */
+export const BLESS_STAT_BONUS: Record<string, { hp?: number; siege?: number }> = {
+  fort1: { hp: 250_000 },
+  fort2: { hp: 500_000 },
+  hoof1: { siege: 625 },
+  hoof2: { siege: 1_250 },
+};
+
+/** Derive a side's Behemoth HP + siege from its owned blessing nodes. */
+export function beheStats(owned: readonly string[]): { hp: number; siege: number; stacks: number } {
+  let hp = BEHE_BASE.hp;
+  let siege = BEHE_BASE.siege;
+  for (const n of owned) {
+    const b = BLESS_STAT_BONUS[n];
+    if (b) {
+      hp += b.hp ?? 0;
+      siege += b.siege ?? 0;
+    }
+  }
+  return { hp, siege, stacks: BEHE_BASE.stacks };
+}
+
 /** The set of nodes that are OPEN (next available) given an owned list: every
  * node in a step whose prior steps are all fully owned and which isn't owned. */
 export function blessOpenNodes(owned: readonly string[]): Set<string> {

@@ -31,7 +31,13 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
     ],
     help: {
       titleKey: 'behemoth.header.whatIs',
-      body: 'Two servers each raise a Behemoth. During Beast Taming you farm Awaken Runestones (Trial of Scion + Cultivation) and donate them to grow yours from Juvenile → Adult — donations also give 10 personal points each. Then in Attack-Defense, cross-server rallies attack the enemy Behemoth while defending your own. Highest total score wins. Milestones (stacks, the kill) dwarf chip damage — be online for the invasion windows.',
+      image: 'assets/behemoth/behemoth_cultivation_overview.jpg',
+      // v1.0-style: spaced paragraphs with bolded keywords (trusted config HTML).
+      body: 'Two servers each raise a Behemoth, cultivating it during Beast Taming, then attacking the enemy’s while defending their own. Highest total score wins.',
+      paragraphs: [
+        'Two servers each raise a <strong>Behemoth</strong>. During <strong>Beast Taming</strong> you farm <em>Awaken Runestones</em> (Trial of Scion + Cultivation) and donate them to grow yours from Juvenile → Adult — donations also give <strong>10 personal points each</strong>.',
+        'Then in <strong>Attack-Defense</strong>, cross-server rallies attack the enemy Behemoth while defending your own. <strong>Highest total score wins.</strong> Milestones (stacks, the kill) dwarf chip damage — be online for the invasion windows.',
+      ],
     },
     // Staged countdown (day offsets from eventStart): Matchmaking → Beast Taming
     // → Attack-Defense → recovery. 6-day event + 2-day recovery.
@@ -70,13 +76,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       id: 'overview',
       labelKey: 'behemoth.tabs.overview',
       widgets: [
-        {
-          kind: 'callouts',
-          titleKey: 'behemoth.overview.bigPicture',
-          options: {
-            items: [{ bodyKey: 'behemoth.overview.bigPictureBody' }, { bodyKey: 'behemoth.overview.bigPictureCallout' }],
-          },
-        },
+        // (Removed the 'Big Picture' callouts — its text duplicates the header's
+        // ❓ help popup, which now carries the same prose + the overview image.)
         {
           kind: 'timeline',
           bind: 'meta',
@@ -96,6 +97,12 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
               { dayLabel: 'Days 5–6', label: 'Attack-Defense', zone: 'atk', dayOffset: 4 },
             ],
           },
+        },
+        {
+          // Current Behemoth — stage (editor) + HP/siege derived from blessings,
+          // static 3× Undying, us/them toggle (1:1 with v1.0).
+          kind: 'behemothCurrent',
+          titleKey: 'behemoth.overview.current',
         },
         {
           kind: 'specTable',
@@ -155,17 +162,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       id: 'taming',
       labelKey: 'behemoth.tabs.taming',
       widgets: [
-        {
-          kind: 'callouts',
-          titleKey: 'behemoth.taming.goal',
-          options: {
-            items: [
-              { bodyKey: 'behemoth.taming.goal1' },
-              { bodyKey: 'behemoth.taming.goal2' },
-              { bodyKey: 'behemoth.taming.schedulePtr' },
-            ],
-          },
-        },
+        // (Removed the 'Goal' callouts — redundant; the purity race + blessings
+        // table below carry the Beast Taming story.)
         {
           // Bloodline Purity race (us vs opponent runestones donated) — the
           // live per-occurrence tug, mirroring v1.0's Beast Taming purity bar.

@@ -13,6 +13,7 @@ import type {
   PrepData,
   PurityData,
   BlessingsData,
+  BehemothStage,
 } from '@shared/models/event-data.model';
 import { toNumericValue } from '@shared/utils/numeric';
 
@@ -183,6 +184,7 @@ export function normalizeEventData(input: unknown): EventData {
     prep: normalizePrep(asObject(raw['prep'])),
     purity: normalizePurity(raw['purity']),
     blessings: normalizeBlessings(raw['blessings']),
+    behemothStage: normalizeBehemothStage(raw['behemothStage']),
     diplomacy: asArray(raw['diplomacy']).map((r): DiplomacyRow => {
       const server = str(r['server']);
       const relation = str(r['relation']);
@@ -343,6 +345,15 @@ function normalizeBlessings(raw: unknown): BlessingsData | undefined {
   const us = list(b['us']);
   const them = list(b['them']);
   if (!us.length && !them.length) return undefined;
+  return { us, them };
+}
+
+/** Current Behemoth growth stage per side. Undefined when neither is set. */
+function normalizeBehemothStage(raw: unknown): BehemothStage | undefined {
+  const b = asObject(raw);
+  const us = str(b['us']);
+  const them = str(b['them']);
+  if (!us && !them) return undefined;
   return { us, them };
 }
 

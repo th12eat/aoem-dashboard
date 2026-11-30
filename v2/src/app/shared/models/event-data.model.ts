@@ -194,6 +194,13 @@ export interface BlessingsData {
   them: string[];
 }
 
+/** Current Behemoth growth stage per side (Juvenile → Adolescent → Adult),
+ * entered by an admin. HP/siege are derived from blessings, not stored. */
+export interface BehemothStage {
+  us: string;
+  them: string;
+}
+
 export interface PrepData {
   stages: PrepStage[];
   /** Our running total across all stages (billions). */
@@ -221,6 +228,8 @@ export interface EventData {
   purity?: PurityData;
   /** Bloodline Blessings owned per side (Behemoth). Undefined when absent. */
   blessings?: BlessingsData;
+  /** Current Behemoth growth stage per side (Behemoth). Undefined when absent. */
+  behemothStage?: BehemothStage;
   diplomacy: DiplomacyRow[];
   research: ResearchData;
   serverTiers: TierMatrix;
