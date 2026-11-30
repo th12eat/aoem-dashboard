@@ -6,14 +6,15 @@ import type { PurityData } from '@shared/models/event-data.model';
  * Bloodline Purity race (Behemoth) — the 1:1 port of v1.0's purity tug: a
  * head-to-head of runestones donated, rendered as a proportional bar with the
  * us/opp counts flanking a centre label. Blue = us, red = opponent, matching
- * the Behemoth score tug. Binds to `purity` (PurityData); renders nothing when
- * absent (WidgetHost already hides an empty bound slice).
+ * the Behemoth score tug. Binds to `purity` (PurityData); when none is entered
+ * yet it still shows the race at 0 → 0 (labels from config options), like the
+ * Behemoth score bar — never blank.
  */
 @Component({
   selector: 'app-purity-tug',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (data(); as p) {
+    @if (view(); as p) {
       <div class="pt">
         <div class="pt-row">
           <span class="pt-us">{{ fmt(p.ours) }} <span class="pt-name">{{ p.ourLabel }}</span></span>
@@ -89,10 +90,18 @@ export class PurityTugComponent {
   readonly config = input.required<WidgetConfig>();
   readonly data = input<PurityData | null>(null);
 
+  /** Render data: the bound PurityData, or a 0→0 fallback with labels from the
+   * config options (so the race shows at zero before any donations). */
+  readonly view = computed<PurityData>(() => {
+    const p = this.data();
+    if (p) return p;
+    const o = this.config().options as { ourLabel?: string; oppLabel?: string } | undefined;
+    return { ours: 0, opp: 0, ourLabel: o?.ourLabel ?? 'Us', oppLabel: o?.oppLabel ?? 'Opponent' };
+  });
+
   /** Our share of the combined total (50 when both are zero). */
   readonly usPct = computed(() => {
-    const p = this.data();
-    if (!p) return 50;
+    const p = this.view();
     const total = p.ours + p.opp;
     return total > 0 ? Math.round((p.ours / total) * 1000) / 10 : 50;
   });

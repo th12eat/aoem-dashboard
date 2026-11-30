@@ -374,7 +374,7 @@ interface SetupServer {
                     <input type="number" min="1" inputmode="numeric" placeholder="e.g. 41" [value]="srv.sdRank" (input)="setSdRank(srv.key, $any($event.target).value)" />
                   </label>
                   <h5>Alliances (top 4)</h5>
-                  <app-editable-grid [columns]="SCOUT_ALLIANCE_COLS" [rows]="srv.alliances" [fixedRows]="4" [hideMove]="true" (rowsChange)="setScoutGrid(srv.key, 'alliances', $event)" />
+                  <app-editable-grid [columns]="SCOUT_ALLIANCE_COLS()" [rows]="srv.alliances" [fixedRows]="4" [hideMove]="true" (rowsChange)="setScoutGrid(srv.key, 'alliances', $event)" />
                   <h5>Players (top 15)</h5>
                   <app-editable-grid [columns]="scoutPlayerCols(srv.tags)" [rows]="srv.players" [fixedRows]="15" [hideMove]="true" (rowsChange)="setScoutGrid(srv.key, 'players', $event)" />
                 </div>
@@ -787,14 +787,18 @@ export class EventDataEditorPage {
     { key: 'tag', label: 'Tag', locked: true },
     { key: 'points', label: 'Points' },
   ];
-  // No Rank column — the 4 rows ARE the ranking (row order = rank).
-  readonly SCOUT_ALLIANCE_COLS: GridColumn[] = [
-    { key: 'tag', label: 'Tag' },
-    { key: 'name', label: 'Name' },
-    { key: 'power', label: 'Power' },
-    { key: 'merits', label: 'Merits' },
-    { key: 'crossBorder', label: 'Cross-Border' },
-  ];
+  // No Rank column — the 4 rows ARE the ranking (row order = rank). Cross-Border
+  // is a TME-only invasion metric; Behemoth (and others) don't have it.
+  readonly SCOUT_ALLIANCE_COLS = computed<GridColumn[]>(() => {
+    const cols: GridColumn[] = [
+      { key: 'tag', label: 'Tag' },
+      { key: 'name', label: 'Name' },
+      { key: 'power', label: 'Power' },
+      { key: 'merits', label: 'Merits' },
+    ];
+    if (this.slug() === 'tme') cols.push({ key: 'crossBorder', label: 'Cross-Border' });
+    return cols;
+  });
   // Gates (by transition), Pillars and Gen/h are DERIVED from the live map
   // (read-only). Pillars give NO placer gold. Only flags + peaks are entered.
   readonly PLACER_COLS: GridColumn[] = [
@@ -1439,7 +1443,7 @@ export class EventDataEditorPage {
   // ── Server tiers (fixed labels) ──────────────────────────────────────────────
   private tierLabels(): string[] {
     const labels = this.obj(this.doc()['serverTiers'])['labels'] as string[] | undefined;
-    return labels?.length ? labels : ['100M+', '200M+', '300M+', '400M+', '500M+'];
+    return labels?.length ? labels : ['100M+', '200M+', '300M+', '400M+', '500M+', '600M+'];
   }
   tierCols(): GridColumn[] {
     return [
@@ -1618,18 +1622,45 @@ function round3(n: number): number {
 }
 
 // ── draft diffing ────────────────────────────────────────────────────────────
-/** Structural deep-equality for plain doc values (objects/arrays/primitives).
- * Used to tell a real draft apart from a byte-identical rebuild of the doc, so
- * tab-clicking never produces a phantom "unsaved draft". Key ORDER is ignored. */
+/** Recursively drop "empty" values so a doc compares equal whether a field is
+ * ABSENT or present-but-empty. Empty = undefined/null/''/[] /{}. This is what
+ * makes toggling a control on→off (which leaves e.g. `blessings:{us:[],them:[]}`
+ * where the saved doc had no `blessings` key) register as NO change — killing
+ * the phantom "unsaved draft" banner. Returns undefined for an empty value. */
+function canonical(v: unknown): unknown {
+  if (v === null || v === undefined || v === '') return undefined;
+  if (Array.isArray(v)) {
+    const arr = v.map(canonical).filter(x => x !== undefined);
+    return arr.length ? arr : undefined;
+  }
+  if (typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      const c = canonical(val);
+      if (c !== undefined) out[k] = c;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+  return v;
+}
+
+/** Structural deep-equality for plain doc values (objects/arrays/primitives),
+ * comparing CANONICAL forms (empty ≡ absent). Used to tell a real draft apart
+ * from a byte-identical rebuild OR a toggled-then-untoggled control, so neither
+ * produces a phantom "unsaved draft". Key ORDER is ignored. */
 function docsEqual(a: unknown, b: unknown): boolean {
+  return deepEqual(canonical(a), canonical(b));
+}
+function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a === null || b === null || a === undefined || b === undefined) return a === b;
+  if (typeof a !== 'object' || typeof b !== 'object') return false;
   const aArr = Array.isArray(a);
   const bArr = Array.isArray(b);
   if (aArr !== bArr) return false;
   if (aArr && bArr) {
     if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!docsEqual(a[i], b[i])) return false;
+    for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false;
     return true;
   }
   const ao = a as Record<string, unknown>;
@@ -1639,13 +1670,14 @@ function docsEqual(a: unknown, b: unknown): boolean {
   if (aKeys.length !== bKeys.length) return false;
   for (const k of aKeys) {
     if (!Object.prototype.hasOwnProperty.call(bo, k)) return false;
-    if (!docsEqual(ao[k], bo[k])) return false;
+    if (!deepEqual(ao[k], bo[k])) return false;
   }
   return true;
 }
 
 /** The top-level doc keys whose values differ between `base` and `draft`
- * (added, removed, or changed). The basis for the banner's change summary. */
+ * (added, removed, or changed), comparing canonical forms. The basis for the
+ * banner's change summary. */
 function changedDocKeys(base: Record<string, unknown>, draft: Record<string, unknown>): string[] {
   const keys = new Set([...Object.keys(base ?? {}), ...Object.keys(draft ?? {})]);
   const out: string[] = [];

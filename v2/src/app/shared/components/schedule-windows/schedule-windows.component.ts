@@ -20,9 +20,15 @@ interface ScheduleOptions {
   /** Verbatim footnote. */
   footnote?: string;
   /** Active date range (YYYY-MM-DD). Outside it, the widget shows a locked
-   * state with the matching message instead of the windows. */
+   * state with the matching message instead of the windows. Used only when the
+   * day-offset fields below are absent. */
   startDate?: string;
   endDate?: string;
+  /** Preferred: active window as day offsets from the bound meta.eventStart
+   * (0 = eventStart day). Resolves per-occurrence so a fresh occurrence's
+   * schedule tracks its own dates. Requires the widget be bound to `meta`. */
+  startDayOffset?: number;
+  endDayOffset?: number;
   /** Verbatim locked-before / locked-after messages. */
   lockedBefore?: string;
   lockedAfter?: string;
@@ -187,14 +193,33 @@ export class ScheduleWindowsComponent {
   readonly intro = computed(() => this.opts().intro);
   readonly footnote = computed(() => this.opts().footnote);
 
-  /** Locked before startDate / after endDate (1.0 lock overlay). */
+  /** eventStart (ms) from the bound meta, when the widget is bound to `meta`. */
+  private readonly startMs = computed(() => {
+    const d = this.data() as { eventStart?: string } | undefined;
+    return Date.parse(d?.eventStart ?? '');
+  });
+
+  /** Active range resolved to YYYY-MM-DD: day offsets (preferred) against the
+   * occurrence's eventStart, else the legacy fixed dates. */
+  private readonly activeRange = computed<{ start?: string; end?: string }>(() => {
+    const o = this.opts();
+    const base = this.startMs();
+    const off = (dayOffset: number | undefined, fixed: string | undefined): string | undefined => {
+      if (dayOffset != null && Number.isFinite(base)) return new Date(base + dayOffset * 86400000).toISOString().slice(0, 10);
+      return fixed;
+    };
+    return { start: off(o.startDayOffset, o.startDate), end: off(o.endDayOffset, o.endDate) };
+  });
+
+  /** Locked before start / after end (1.0 lock overlay). */
   readonly lockState = computed<{ glyph: string; message: string } | null>(() => {
     const o = this.opts();
-    if (!o.startDate && !o.endDate) return null;
+    const { start, end } = this.activeRange();
+    if (!start && !end) return null;
     const today = new Date(this.now()).toISOString().slice(0, 10);
     const glyph = o.lockGlyph ?? '⚡';
-    if (o.startDate && today < o.startDate) return { glyph, message: o.lockedBefore ?? '' };
-    if (o.endDate && today > o.endDate) return { glyph, message: o.lockedAfter ?? '' };
+    if (start && today < start) return { glyph, message: o.lockedBefore ?? '' };
+    if (end && today > end) return { glyph, message: o.lockedAfter ?? '' };
     return null;
   });
 
