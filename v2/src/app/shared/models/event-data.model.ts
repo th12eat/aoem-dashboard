@@ -177,6 +177,15 @@ export interface PrepRankingAlliance {
 
 /** The prep-war tug data (TME): per-stage + rolled-up totals. Empty stages ⇒
  * the persistent prep bar shows "not started". */
+/** Bloodline Purity race (Behemoth): a head-to-head count of runestones
+ * donated, rendered as a tug. Separate from the Behemoth Points score. */
+export interface PurityData {
+  ours: number;
+  opp: number;
+  ourLabel: string;
+  oppLabel: string;
+}
+
 export interface PrepData {
   stages: PrepStage[];
   /** Our running total across all stages (billions). */
@@ -200,6 +209,8 @@ export interface EventData {
   alliancePoints: AlliancePointsRow[];
   /** Two-phase prep-war tug (TME). Undefined for events without prep stages. */
   prep?: PrepData;
+  /** Bloodline Purity race (Behemoth). Undefined when the event has none. */
+  purity?: PurityData;
   diplomacy: DiplomacyRow[];
   research: ResearchData;
   serverTiers: TierMatrix;

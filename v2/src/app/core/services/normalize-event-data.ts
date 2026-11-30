@@ -11,6 +11,7 @@ import type {
   EventMeta,
   Kingdom,
   PrepData,
+  PurityData,
 } from '@shared/models/event-data.model';
 import { toNumericValue } from '@shared/utils/numeric';
 
@@ -179,6 +180,7 @@ export function normalizeEventData(input: unknown): EventData {
       }),
     ),
     prep: normalizePrep(asObject(raw['prep'])),
+    purity: normalizePurity(raw['purity']),
     diplomacy: asArray(raw['diplomacy']).map((r): DiplomacyRow => {
       const server = str(r['server']);
       const relation = str(r['relation']);
@@ -319,6 +321,16 @@ function normalizePrep(raw: Raw): PrepData | undefined {
     ourLabel: str(raw['ourLabel']) || 'Us',
     rankings: rankings.length ? rankings : undefined,
   };
+}
+
+/** Bloodline Purity race (Behemoth). Undefined when absent or empty so the
+ * widget only renders for events that actually have it. */
+function normalizePurity(raw: unknown): PurityData | undefined {
+  const p = asObject(raw);
+  const ours = num(p['ours']);
+  const opp = num(p['opp']);
+  if (!(ours > 0 || opp > 0)) return undefined;
+  return { ours, opp, ourLabel: str(p['ourLabel']) || 'Us', oppLabel: str(p['oppLabel']) || 'Opponent' };
 }
 
 function normalizeTiers(raw: Raw, kd: KingdomLookup, ourServer: string): TierMatrix {

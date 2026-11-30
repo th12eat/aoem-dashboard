@@ -1,0 +1,104 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
+import type { PurityData } from '@shared/models/event-data.model';
+
+/**
+ * Bloodline Purity race (Behemoth) — the 1:1 port of v1.0's purity tug: a
+ * head-to-head of runestones donated, rendered as a proportional bar with the
+ * us/opp counts flanking a centre label. Blue = us, red = opponent, matching
+ * the Behemoth score tug. Binds to `purity` (PurityData); renders nothing when
+ * absent (WidgetHost already hides an empty bound slice).
+ */
+@Component({
+  selector: 'app-purity-tug',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (data(); as p) {
+      <div class="pt">
+        <div class="pt-row">
+          <span class="pt-us">{{ fmt(p.ours) }} <span class="pt-name">{{ p.ourLabel }}</span></span>
+          <span class="pt-mid">Bloodline Purity · runestones donated</span>
+          <span class="pt-them"><span class="pt-name">{{ p.oppLabel }}</span> {{ fmt(p.opp) }}</span>
+        </div>
+        <div class="pt-bar">
+          <div class="pt-fill us" [style.width.%]="usPct()"></div>
+          <div class="pt-fill them" [style.width.%]="100 - usPct()"></div>
+        </div>
+        <div class="pt-cap">Donating Awaken Runestones tips Bloodline Purity toward your server.</div>
+      </div>
+    }
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+      .pt-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: var(--fs-label);
+        margin-bottom: 6px;
+      }
+      .pt-us {
+        color: #5b8def;
+        font-weight: 700;
+      }
+      .pt-them {
+        color: #f87171;
+        font-weight: 700;
+      }
+      .pt-name {
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: var(--fs-sub);
+      }
+      .pt-mid {
+        color: var(--text-secondary);
+        font-size: var(--fs-sub);
+        text-align: center;
+      }
+      .pt-bar {
+        display: flex;
+        height: 14px;
+        border-radius: 7px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: var(--bg-card2);
+      }
+      .pt-fill.us {
+        background: linear-gradient(90deg, #3d7cc4, #5b8def);
+      }
+      .pt-fill.them {
+        background: linear-gradient(90deg, #f87171, #c43d3d);
+      }
+      .pt-fill {
+        transition: width 0.3s ease;
+      }
+      .pt-cap {
+        margin-top: 6px;
+        font-size: var(--fs-micro);
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+    `,
+  ],
+})
+export class PurityTugComponent {
+  readonly config = input.required<WidgetConfig>();
+  readonly data = input<PurityData | null>(null);
+
+  /** Our share of the combined total (50 when both are zero). */
+  readonly usPct = computed(() => {
+    const p = this.data();
+    if (!p) return 50;
+    const total = p.ours + p.opp;
+    return total > 0 ? Math.round((p.ours / total) * 1000) / 10 : 50;
+  });
+
+  /** Thousands separators (purity is a plain count, e.g. 382,673). */
+  fmt(n: number): string {
+    return Number.isFinite(n) ? n.toLocaleString('en-US') : '—';
+  }
+}
