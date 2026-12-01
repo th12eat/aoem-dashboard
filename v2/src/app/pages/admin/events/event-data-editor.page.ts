@@ -15,7 +15,7 @@ import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } f
 import { rankByDesc } from '@shared/utils/derive-ranks';
 import { buildTemplate, applyCsv } from '@shared/utils/event-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
-import { parseGameNumber, formatCompact } from '@shared/utils/numeric';
+import { parseGameNumber } from '@shared/utils/numeric';
 import type { AllianceHoldings } from '@shared/models/map.model';
 import type { Kingdom } from '@shared/models/event-data.model';
 import { EditableGridComponent, type GridColumn, type GridRow } from './sections/editable-grid.component';
@@ -620,26 +620,46 @@ export class EventDataEditorPage {
   /** Side labels for the score form (our server · opponent). */
   readonly ourScoreLabel = computed(() => fmtServer(this.ourNum, 'full'));
   readonly oppScoreLabel = computed(() => (this.opponents()[0]?.num ? fmtServer(this.opponents()[0].num, 'full') : 'Opponent'));
-  /** The stored Behemoth-Points text per side (raw input the admin typed; the
-   * display re-derives on load from the stored billions). */
+  /** Raw-text edit buffers so the inputs show EXACTLY what the admin types
+   * (e.g. mid-decimal "3.9") instead of re-deriving/reformatting on every
+   * keystroke — which would fight the cursor and block decimals. Keyed
+   * 'us'/'them'. Cleared on doc (re)load so the stored value drives display. */
+  private readonly scoreBuf = signal<Record<string, string>>({});
+  private readonly purityBuf = signal<Record<string, string>>({});
+  /** Lossless compact form of an absolute number for first display: keeps full
+   * precision (3.98e9 → "3.98B", 300.1e6 → "300.1M"), unlike formatCompact's
+   * 1-decimal rounding. */
+  private fmtLossless(n: number): string {
+    if (!Number.isFinite(n)) return '';
+    const abs = Math.abs(n);
+    const trim = (x: number) => String(Number(x.toFixed(6))); // drop float noise + trailing zeros
+    if (abs >= 1e9) return trim(n / 1e9) + 'B';
+    if (abs >= 1e6) return trim(n / 1e6) + 'M';
+    if (abs >= 1e3) return trim(n / 1e3) + 'K';
+    return trim(n);
+  }
   bScore(side: 'us' | 'them'): string {
+    const buf = this.scoreBuf()[side];
+    if (buf !== undefined) return buf; // mid-edit: show literal keystrokes
     const prep = this.obj(this.doc()['prep']);
     const b = side === 'us' ? prep['totalOurs'] : prep['totalOpp'];
     if (b == null || b === '') return '';
-    // stored in billions → show compact (35 → "35B", 0.3 → "300M")
-    const n = Number(b);
-    return Number.isFinite(n) ? formatCompact(n * 1e9) : String(b);
+    const n = Number(b); // stored in billions
+    return Number.isFinite(n) ? this.fmtLossless(n * 1e9) : String(b);
   }
   bPurity(side: 'us' | 'them'): string {
+    const buf = this.purityBuf()[side];
+    if (buf !== undefined) return buf;
     const p = this.obj(this.doc()['purity']);
     const v = side === 'us' ? p['ours'] : p['opp'];
     if (v == null || v === '') return '';
     const n = Number(v);
-    return Number.isFinite(n) ? formatCompact(n) : String(v);
+    return Number.isFinite(n) ? n.toLocaleString('en-US') : String(v);
   }
   /** Write a side's Behemoth-Points (any format → billions) into prep (the bar
    * + dashboard read prep) AND mirror to kingdomScoreboard (raw points). */
   setBScore(side: 'us' | 'them', value: string): void {
+    this.scoreBuf.update(b => ({ ...b, [side]: value })); // remember literal text
     const raw = parseGameNumber(value); // absolute units (e.g. 35e9)
     const billions = Number.isFinite(raw) ? raw / 1e9 : 0;
     const prep = this.obj(this.doc()['prep']);
@@ -664,6 +684,7 @@ export class EventDataEditorPage {
   }
   /** Write a side's Bloodline Purity (plain count, any format). */
   setBPurity(side: 'us' | 'them', value: string): void {
+    this.purityBuf.update(b => ({ ...b, [side]: value }));
     const n = parseGameNumber(value);
     const count = Number.isFinite(n) ? n : 0;
     const p = this.obj(this.doc()['purity']);
@@ -988,6 +1009,9 @@ export class EventDataEditorPage {
     }
     // From here on, doc changes are the user's — safe to persist.
     this.draftReady = true;
+    // Loaded doc drives the score/purity inputs — drop any stale edit buffers.
+    this.scoreBuf.set({});
+    this.purityBuf.set({});
   }
 
   private readDraft(): Doc | null {
@@ -1005,6 +1029,8 @@ export class EventDataEditorPage {
     const d = this.pendingDraft();
     if (d) this.doc.set(d);
     this.pendingDraft.set(null);
+    this.scoreBuf.set({});
+    this.purityBuf.set({});
     this.saveErr.set(false);
     this.saveMsg.set('↩ Draft restored — review, then Save to persist.');
   }
