@@ -34,21 +34,22 @@ import type { PurityData } from '@shared/models/event-data.model';
       :host {
         display: block;
       }
+      /* Mirrors the Behemoth Points bar (behemoth-score) 1:1 so the two tugs
+         read identically — same row weight, bar height/radius, and gradients. */
       .pt-row {
         display: flex;
         align-items: baseline;
         justify-content: space-between;
         gap: 10px;
         font-size: var(--fs-label);
+        font-weight: 700;
         margin-bottom: 6px;
       }
       .pt-us {
         color: #5b8def;
-        font-weight: 700;
       }
       .pt-them {
         color: #f87171;
-        font-weight: 700;
       }
       .pt-name {
         color: var(--text-muted);
@@ -58,21 +59,23 @@ import type { PurityData } from '@shared/models/event-data.model';
       .pt-mid {
         color: var(--text-secondary);
         font-size: var(--fs-sub);
+        font-weight: 600;
+        letter-spacing: 0.3px;
         text-align: center;
       }
       .pt-bar {
         display: flex;
-        height: 14px;
-        border-radius: 7px;
+        height: 22px;
+        border-radius: 6px;
         overflow: hidden;
         border: 1px solid var(--border);
         background: var(--bg-card2);
       }
       .pt-fill.us {
-        background: linear-gradient(90deg, #3d7cc4, #5b8def);
+        background: linear-gradient(90deg, rgba(61, 124, 196, 0.55), rgba(91, 141, 239, 0.85));
       }
       .pt-fill.them {
-        background: linear-gradient(90deg, #f87171, #c43d3d);
+        background: linear-gradient(90deg, rgba(196, 61, 61, 0.85), rgba(196, 61, 61, 0.55));
       }
       .pt-fill {
         transition: width 0.3s ease;
