@@ -3,6 +3,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
 import type { ResearchData, ServerRoster } from '@shared/models/event-data.model';
 import { formatRoster } from '@shared/utils/numeric';
+import { fmtServer } from '@shared/utils/corners';
 
 interface ScoutingOptions {
   /** 'alliances' (Top-4 total row + alliance M:P thresholds) or 'players'. */
@@ -190,7 +191,9 @@ export class ScoutingGridComponent {
 
     return {
       server: r.server,
-      display: r.display || r.server,
+      // Normalize the header to the short "Era N" style (data stores a mix of
+      // "Era 23" / "Era #068"); fall back to the raw display for odd labels.
+      display: fmtServer(r.server, 'spaced') || r.display || r.server,
       color: r.color,
       rgb: r.rgb,
       isOurs,
