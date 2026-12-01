@@ -3,6 +3,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
 import type { TierMatrix } from '@shared/models/event-data.model';
 import { extremeCell } from '@shared/utils/extreme';
+import { fmtServer } from '@shared/utils/corners';
 import { LeanIndicatorComponent } from '../lean-indicator/lean-indicator.component';
 
 /**
@@ -110,8 +111,8 @@ export class TierTableComponent {
     });
   });
 
+  /** Hashed server label (#008 / #077) — the colour already marks us/them. */
   label(server: string): string {
-    const short = server.replace('Era ', '');
-    return server === this.matrix().ourServer ? `${short} · Us` : short;
+    return fmtServer(server, 'hashed') || server.replace('Era ', '');
   }
 }

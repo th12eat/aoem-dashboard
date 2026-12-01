@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
-import type { BlessingsData } from '@shared/models/event-data.model';
+import type { EventData } from '@shared/models/event-data.model';
 import { BLESSING_ROWS, blessOpenNodes, type BlessingRow } from '@shared/models/behemoth-blessings';
+import { fmtServer } from '@shared/utils/corners';
 
 type CellState = 'base' | 'owned' | 'open' | 'locked' | 'none';
 interface Cell {
@@ -68,13 +69,27 @@ interface Row {
 })
 export class BehemothBlessingsComponent {
   readonly config = input.required<WidgetConfig>();
-  readonly data = input<BlessingsData | null>(null);
+  /** Bound to the whole EventData (reads blessings + meta.kingdoms for labels). */
+  readonly data = input.required<unknown>();
 
-  readonly ourLabel = computed(() => (this.config().options as { ourLabel?: string })?.ourLabel ?? 'Us');
-  readonly oppLabel = computed(() => (this.config().options as { oppLabel?: string })?.oppLabel ?? 'Opponent');
+  private readonly ev = computed<EventData | null>(() => {
+    const d = this.data() as EventData | undefined;
+    return d && typeof d === 'object' && 'meta' in d ? d : null;
+  });
+
+  /** Hashed server labels (#008 / #077) derived from the kingdoms — the opponent
+   * # varies per matchup, so it can't be a static config string. */
+  readonly ourLabel = computed(() => {
+    const k = this.ev()?.meta.kingdoms.find(x => x.us);
+    return k ? fmtServer(k.server, 'hashed') : 'Us';
+  });
+  readonly oppLabel = computed(() => {
+    const k = this.ev()?.meta.kingdoms.find(x => !x.us);
+    return k ? fmtServer(k.server, 'hashed') : 'Opponent';
+  });
 
   readonly rows = computed<Row[]>(() => {
-    const d = this.data();
+    const d = this.ev()?.blessings;
     const usOwned = new Set(d?.us ?? []);
     const themOwned = new Set(d?.them ?? []);
     const usOpen = blessOpenNodes(d?.us ?? []);

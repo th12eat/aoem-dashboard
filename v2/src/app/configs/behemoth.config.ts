@@ -193,12 +193,10 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
         {
           // Data-driven blessings table: each Tier I/II cell lights owned
           // (blue us / red them), open (gold pulse = next unlock), or locked
-          // (grey) per side from doc.blessings — a 1:1 port of v1.0's grid.
+          // (grey) per side — a 1:1 port of v1.0's grid. Binds the whole doc so
+          // it can label columns #008 / the live opponent # from meta.kingdoms.
           kind: 'behemothBlessings',
-          bind: 'blessings',
           titleKey: 'behemoth.taming.blessings',
-          // Behemoth is 1v1, so the labels are our server vs the opponent.
-          options: { ourLabel: 'Era #008', oppLabel: 'Opponent' },
         },
         {
           kind: 'cardGrid',
