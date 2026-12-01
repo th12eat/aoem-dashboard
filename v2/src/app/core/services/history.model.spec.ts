@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeLegacy, placementOf, topSum, mpPct, mpClass, typeInfo, displayName, type RawHistoryEvent } from './history.model';
+import { normalizeLegacy, placementOf, topSum, mpPct, mpClass, typeInfo, displayName, normServerLabel, type RawHistoryEvent } from './history.model';
 
 describe('history.model', () => {
+  it('normalizes server labels to the short "Era N" style', () => {
+    expect(normServerLabel('Era #028')).toBe('Era 28');
+    expect(normServerLabel('Era 23')).toBe('Era 23');
+    expect(normServerLabel('Era #051 / #082 / #002')).toBe('Era 51 / Era 82 / Era 2');
+    expect(normServerLabel('')).toBe('');
+  });
+
   it('sums top-4 power + merits', () => {
     expect(topSum([['a', 10, 1], ['b', 20, 2]])).toEqual({ power: 30, merits: 3 });
     expect(topSum(undefined)).toEqual({ power: 0, merits: 0 });
@@ -104,7 +111,8 @@ describe('history.model', () => {
     expect(h.ours.power).toBe(24_000_000_000);
     expect(h.opp_.power).toBe(15_000_000_000); // (20B + 10B)/2
     expect(h.oppServers).toHaveLength(2);
-    expect(h.oppServers!.find(s => s.server === 'Era #028')!.rank).toBe(1);
+    // server labels are normalized to the short "Era N" house style
+    expect(h.oppServers!.find(s => s.server === 'Era 28')!.rank).toBe(1);
     expect(h.placement).toBe(2); // Era 8 is 2nd of 3 in kingdomFinal
   });
 });

@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
+import { parseGameNumber } from '@shared/utils/numeric';
 import { EventService, type EventOccurrence } from './event.service';
 import {
   normalizeLegacy,
@@ -125,7 +126,9 @@ function str(v: unknown): string {
   return v == null ? '' : String(v);
 }
 function num(v: unknown): number {
-  const n = typeof v === 'number' ? v : Number(String(v).replace(/[,\s]/g, ''));
+  // Suffix-aware: scouting values may be "26.97B" / "3360.3M" (live Behemoth)
+  // OR plain/grouped ("300,100,000"). parseGameNumber handles all; NaN → 0.
+  const n = parseGameNumber(v);
   return Number.isFinite(n) ? n : 0;
 }
 function toRoster(v: unknown): RosterEntry[] {

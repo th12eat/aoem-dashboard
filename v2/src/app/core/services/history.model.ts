@@ -1,4 +1,19 @@
 import { toNumericValue } from '@shared/utils/numeric';
+import { fmtServer } from '@shared/utils/corners';
+
+/** Normalize an opponent label to the short "Era N" house style. Handles a
+ * single server ("Era #068" → "Era 68") or a pre-joined list ("Era #051 /
+ * #082 / #002" → "Era 51 / Era 82 / Era 2"). Non-server text is left as-is. */
+export function normServerLabel(s: string): string {
+  if (!s) return s;
+  return s
+    .split('/')
+    .map(part => {
+      const t = part.trim();
+      return /\d/.test(t) ? fmtServer(t, 'spaced') : t;
+    })
+    .join(' / ');
+}
 
 /** A top-4 roster entry: [tag, power, merits]. */
 export type RosterEntry = [string, number, number];
@@ -155,7 +170,7 @@ export function normalizeLegacy(e: RawHistoryEvent): HistoryEvent {
       const i = ranked.findIndex(r => r.s === server);
       return i >= 0 ? i + 1 : null;
     };
-    oppServers = entries.map(([server, rows]) => ({ server, totals: topSum(rows), rank: rankOf(server) }));
+    oppServers = entries.map(([server, rows]) => ({ server: normServerLabel(server), totals: topSum(rows), rank: rankOf(server) }));
     // combined opponent = average across servers (v1.0 collapsed view)
     const n = entries.length || 1;
     opp_ = {
@@ -176,7 +191,7 @@ export function normalizeLegacy(e: RawHistoryEvent): HistoryEvent {
     typeSlug: info.slug,
     kvkTheme: info.theme,
     date: e.date,
-    opp: e.opp,
+    opp: normServerLabel(e.opp),
     result: e.result,
     placement: placementOf(e),
     star: e.star === true,
