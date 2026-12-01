@@ -288,6 +288,16 @@ export class ScheduleWindowsComponent {
     return null;
   });
 
+  /** True when the event still runs TOMORROW (UTC) — i.e. tomorrow ≤ the active
+   * end date. Lets the schedule wrap "next" to the first window overnight on
+   * every day except the last. Also true when there's no end date (open-ended). */
+  private hasTomorrow(): boolean {
+    const { end } = this.activeRange();
+    if (!end) return true;
+    const tomorrow = new Date(this.now() + 86400000).toISOString().slice(0, 10);
+    return tomorrow <= end;
+  }
+
   /** Per-side server chip + colour from the bound meta.kingdoms (us vs them). */
   private readonly sideInfo = computed(() => {
     const m = this.data() as EventMeta | undefined;
@@ -321,12 +331,21 @@ export class ScheduleWindowsComponent {
     windows.forEach((w, i) => {
       if (nowMin < w.startMin && nextIdx === -1) nextIdx = i;
     });
+    // Once all of today's windows have passed, point "next" at tomorrow's FIRST
+    // window — but only while the event still runs tomorrow (not on the last
+    // day). So on Days 2–3 after 19:00, the 01:00 slot flags next; on Day 4
+    // after 19:00, everything just reads passed.
+    let wrapped = false;
+    if (nextIdx === -1 && windows.length && this.hasTomorrow()) {
+      nextIdx = 0;
+      wrapped = true;
+    }
 
     return windows.map((w, i) => {
       let state: WindowState;
-      if (nowMin >= w.startMin && nowMin < w.endMin) state = 'live';
+      if (i === nextIdx && (wrapped || nowMin < w.startMin)) state = 'next';
+      else if (nowMin >= w.startMin && nowMin < w.endMin) state = 'live';
       else if (nowMin >= w.endMin) state = 'passed';
-      else if (i === nextIdx) state = 'next';
       else state = 'upcoming';
 
       let countdown = '';
