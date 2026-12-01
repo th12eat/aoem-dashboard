@@ -67,7 +67,7 @@ interface Card {
               <span class="sg-priority">{{ card.priority }}</span>
             }
           </div>
-          @if (card.sdRank !== null) {
+          @if (card.sdRank !== null && show() === 'alliances') {
             <div class="sg-sd-box" [style.border-bottom-color]="'rgba(' + card.rgb + ',0.4)'">
               <div class="sg-sd-rank" [style.color]="card.color">#{{ card.sdRank }}</div>
               <div class="sg-sd-lbl">Stellar Dynasty rank</div>
