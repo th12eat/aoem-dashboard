@@ -158,12 +158,31 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
       .sw-slot.is-passed {
         opacity: 0.5;
       }
+      /* Next/live pop in GOLD regardless of which side's window it is (v1.0),
+         so it reads clearly over the blue/red side tint. */
       .sw-slot.is-next {
-        border-color: var(--accent-blue-dim);
+        border-color: var(--accent-gold);
+        box-shadow: 0 0 0 1px var(--accent-gold-dim);
       }
       .sw-slot.is-live {
-        border-color: var(--kvk-accent);
-        box-shadow: 0 0 10px rgba(var(--kvk-accent-rgb), 0.4);
+        border-color: var(--accent-gold);
+        background: rgba(212, 168, 67, 0.14);
+        animation: scionPulse 1.4s ease-in-out infinite;
+      }
+      @keyframes scionPulse {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(212, 168, 67, 0.55);
+        }
+        50% {
+          box-shadow: 0 0 0 6px rgba(212, 168, 67, 0);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sw-slot.is-live {
+          animation: none;
+          box-shadow: 0 0 0 2px var(--accent-gold);
+        }
       }
       .sw-label {
         font-family: var(--font-ui);
@@ -180,17 +199,17 @@ type WindowState = 'live' | 'next' | 'passed' | 'upcoming';
         color: var(--text-muted);
       }
       .is-next .sw-state {
-        color: var(--accent-blue);
+        color: var(--accent-gold);
       }
       .is-live .sw-state {
-        color: var(--kvk-accent);
+        color: var(--accent-gold);
       }
       .sw-dot {
         display: inline-block;
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: var(--kvk-accent);
+        background: var(--accent-gold);
         margin-right: 5px;
         animation: tabNowPulse 1.4s ease-in-out infinite;
       }
@@ -282,6 +301,15 @@ export class ScheduleWindowsComponent {
     };
   });
 
+  /** When the schedule STARTS on the enemy server (admin toggle; default us),
+   * swap each window's side — the windows alternate from whichever side is
+   * first. Config authors the default (us-first) alternation; this flips it. */
+  private readonly flipSides = computed(() => (this.data() as EventMeta | undefined)?.scionStart === 'them');
+  private flipSide(side: 'us' | 'them' | undefined): 'us' | 'them' | undefined {
+    if (!side || !this.flipSides()) return side;
+    return side === 'us' ? 'them' : 'us';
+  }
+
   readonly computedWindows = computed(() => {
     const windows = this.opts().windows ?? [];
     const sides = this.sideInfo();
@@ -308,8 +336,9 @@ export class ScheduleWindowsComponent {
         const s = Math.floor((msLeft % 60000) / 1000);
         countdown = `${m}m ${s}s`;
       }
-      const sv = w.side ? sides[w.side] : null;
-      return { label: w.label, state, countdown, side: w.side ?? null, chip: sv?.chip ?? '', chipColor: sv?.color ?? '' };
+      const side = this.flipSide(w.side);
+      const sv = side ? sides[side] : null;
+      return { label: w.label, state, countdown, side: side ?? null, chip: sv?.chip ?? '', chipColor: sv?.color ?? '' };
     });
   });
 }

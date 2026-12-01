@@ -54,6 +54,10 @@ export interface EventMeta {
   kingdoms: Kingdom[];
   /** Verbatim headline fight time (e.g. Temple of Zeus), shown in the header. */
   zeusTime?: string;
+  /** Which server the Behemoth Trial of Scion windows START on ('us' | 'them').
+   * The windows then alternate each slot. Defaults to 'us' (the dev logic tends
+   * to start on the lowest server #, usually us). Admin-toggleable. */
+  scionStart?: 'us' | 'them';
   notes: string;
   eventOver: boolean;
   /** Prep-war standing (TME): whether prep has begun and the summed totals, so

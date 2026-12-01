@@ -73,6 +73,7 @@ function normalizeMeta(raw: Raw): EventMeta {
     corners: asObject(c['corners']) as Record<string, string>,
     kingdoms: normalizeKingdoms(c),
     zeusTime: str(c['zeusTime']) || undefined,
+    scionStart: c['scionStart'] === 'them' ? 'them' : 'us',
     notes: str(c['notes']),
     eventOver: c['eventOver'] === true,
     // Prep standing for the header's attack/defense badge: "started" once any

@@ -109,7 +109,19 @@ interface SetupServer {
                 <label><span>Matchmaking start date</span><input type="date" [value]="ec('eventStart')" (input)="setStart($any($event.target).value)" /></label>
                 <label><span>End date (incl. recovery · derived)</span><input type="date" [value]="ec('eventEnd')" disabled /></label>
                 <label><span>Fight time (default 19:00 UTC)</span><input [value]="ec('zeusTime')" (input)="setEc('zeusTime', $any($event.target).value)" placeholder="19:00 UTC" /></label>
+                @if (isBehemoth()) {
+                  <label>
+                    <span>Trial of Scion starts on</span>
+                    <select [value]="ec('scionStart') || 'us'" (change)="setEc('scionStart', $any($event.target).value)">
+                      <option value="us">Our server (default)</option>
+                      <option value="them">Enemy server</option>
+                    </select>
+                  </label>
+                }
               </div>
+              @if (isBehemoth()) {
+                <p class="de-hint">Scion windows alternate servers each slot; this sets which server the <strong>first</strong> window is on (the game tends to start on the lowest server #, usually us).</p>
+              }
               <h4>Kingdoms ({{ kCount() }} servers)</h4>
               @if (!isDuel()) {
                 <p class="de-hint">Enter each server's number (e.g. <code>8</code>), its map corner, and that server's alliance tags (comma-separated). Colour is fixed by corner.</p>
