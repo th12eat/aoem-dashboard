@@ -32,7 +32,9 @@ export class HistoryService {
   private readonly events = inject(EventService);
 
   async load(): Promise<HistoryEvent[]> {
-    const [legacy, occurrences] = await Promise.all([this.loadLegacy(), this.events.listAll()]);
+    // TWO round-trips total: the legacy ledger + one joined query pulling every
+    // occurrence WITH its doc embedded (was listAll() + a loadDoc() per row).
+    const [legacy, occurrences] = await Promise.all([this.loadLegacy(), this.events.listAllWithDocs()]);
 
     const byKey = new Map<string, HistoryEvent>();
     const keyOf = (slug: string, date: string) => `${slug}|${date}`;
@@ -43,14 +45,11 @@ export class HistoryService {
       byKey.set(keyOf(h.typeSlug || h.type, h.date), h);
     }
     // …DB occurrences override (complete/published only; awaiting isn't history).
-    // Build them in PARALLEL — each fromOccurrence is its own loadDoc round-trip,
-    // so a serial loop over ~22 occurrences cost seconds. Promise.all collapses
-    // that to one wave.
-    const built = await Promise.all(
-      occurrences.filter(o => o.status !== 'awaiting').map(o => this.fromOccurrence(o)),
-    );
-    for (const h of built) {
-      if (h) byKey.set(keyOf(h.typeSlug, h.date), h);
+    // Pure synchronous build now — the docs already came down in the query above.
+    for (const o of occurrences) {
+      if (o.status === 'awaiting') continue;
+      const h = this.fromOccurrence(o, o.doc ?? {});
+      byKey.set(keyOf(h.typeSlug, h.date), h);
     }
 
     return [...byKey.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -64,9 +63,8 @@ export class HistoryService {
     return Array.isArray(data?.events) ? data.events : [];
   }
 
-  /** Build a HistoryEvent from a DB occurrence's stored doc. */
-  private async fromOccurrence(occ: EventOccurrence): Promise<HistoryEvent | null> {
-    const doc = (await this.events.loadDoc(occ.id)) ?? {};
+  /** Build a HistoryEvent from a DB occurrence + its already-loaded doc. */
+  private fromOccurrence(occ: EventOccurrence, doc: Record<string, unknown>): HistoryEvent {
     const info = typeInfo(occ.typeSlug);
     const research = obj(doc['research']);
     const ours = topSum(toRoster(obj(research['ours'])['alliances']));
