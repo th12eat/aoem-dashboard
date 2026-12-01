@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { HistoryService } from '@core/services/history.service';
@@ -6,7 +6,7 @@ import { fmtB, mpClass, mpPct, type HistoryEvent } from '@core/services/history.
 import { TrendChartComponent } from '@shared/components/trend-chart/trend-chart.component';
 import type { TrendSeries } from '@shared/components/trend-chart/trend-chart.geometry';
 
-type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo';
+type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo' | 'tme' | 'desolate' | 'behemoth' | 'primordial' | 'stormlands';
 
 /**
  * KvK History 2.0 — the merged ledger (legacy history.json + DB occurrences)
@@ -64,13 +64,19 @@ type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo';
               </tr>
             </thead>
             <tbody>
-              @for (e of filtered(); track e.type + e.date) {
+              @for (e of paged(); track e.type + e.date) {
                 <tr [attr.data-kvk]="e.kvkTheme" [class.hx-clickable]="e.multi" (click)="e.multi && toggle(e)">
-                  <td class="l">
-                    @if (e.multi) { <span class="hx-caret">{{ isOpen(e) ? '▾' : '▸' }}</span> }
-                    {{ e.type }}@if (e.star) { <span class="hx-star" title="Special KvK — no troop loss">*</span> }
+                  <td class="l hx-event">
+                    <span class="hx-caret" [class.hx-caret-hidden]="!e.multi">{{ isOpen(e) ? '▾' : '▸' }}</span>
+                    <span class="hx-name" [style.color]="'var(--kvk-accent)'">{{ e.type }}</span>@if (e.star) { <span class="hx-star" title="Special KvK — no troop loss">*</span> }
                   </td>
-                  <td class="l num">{{ e.date }}</td>
+                  <td class="l num">
+                    @if (e.occurrenceSlug) {
+                      <a class="hx-datelink" [routerLink]="['/dashboards', e.occurrenceSlug, 'history', e.occurrenceDate]" (click)="$event.stopPropagation()">{{ e.date }}</a>
+                    } @else {
+                      {{ e.date }}
+                    }
+                  </td>
                   <td class="l">{{ e.opp }}</td>
                   <td class="num">{{ b(e.ours.power) }}</td>
                   <td class="num">{{ b(e.ours.merits) }}</td>
@@ -106,6 +112,32 @@ type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo';
             <p class="hx-foot">* Special KvK — no troop loss occurs (units wounded in PvP are recovered).</p>
           }
         </div>
+
+        <!-- pagination -->
+        @if (filtered().length > 0) {
+          <div class="hx-pager">
+            <span class="hx-pager-count">
+              @if (pageSize() > 0) {
+                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ filtered().length }}
+              } @else {
+                {{ filtered().length }} of {{ filtered().length }}
+              }
+            </span>
+            @if (pageSize() > 0 && pageCount() > 1) {
+              <button type="button" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
+              <span class="hx-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
+              <button type="button" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
+            }
+            <label class="hx-pager-size">
+              Show
+              <select [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value)">
+                <option [value]="10">10</option>
+                <option [value]="25">25</option>
+                <option [value]="0">All</option>
+              </select>
+            </label>
+          </div>
+        }
 
         <!-- trend charts -->
         <div class="hx-charts">
@@ -143,7 +175,14 @@ export class HistoryPage {
     { id: 'losses', label: 'Losses' },
     { id: 'duo', label: '2-kingdom' },
     { id: 'multi', label: '4-kingdom' },
+    { id: 'tme', label: 'TME' },
+    { id: 'behemoth', label: 'Behemoth' },
+    { id: 'desolate', label: 'Desolate' },
+    { id: 'primordial', label: 'Primordial' },
+    { id: 'stormlands', label: 'Stormlands' },
   ];
+  /** Event-type filter ids (used to branch filtered()). */
+  private readonly TYPE_FILTERS = new Set<Filter>(['tme', 'behemoth', 'desolate', 'primordial', 'stormlands']);
 
   /** Kingdom count = us + opponent servers (1v1 ⇒ 2; a 4-kingdom KvK ⇒ 4). */
   private kingdomCount(e: HistoryEvent): number {
@@ -185,9 +224,39 @@ export class HistoryPage {
       if (f === 'losses') return e.result === 'Loss';
       if (f === 'multi') return this.kingdomCount(e) >= 3;
       if (f === 'duo') return this.kingdomCount(e) === 2;
+      if (this.TYPE_FILTERS.has(f)) return e.typeSlug === f;
       return true;
     });
   });
+
+  // ── pagination ───────────────────────────────────────────────────────────────
+  /** Rows per page; "all" shows everything. Default keeps the DOM light. */
+  readonly pageSize = signal<number>(10);
+  readonly page = signal(0);
+  /** Reset to the first page whenever the filter or page size changes. */
+  private readonly pageGuard = effect(() => {
+    this.filter();
+    this.pageSize();
+    this.page.set(0);
+  });
+  readonly pageCount = computed(() => {
+    const size = this.pageSize();
+    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.filtered().length / size));
+  });
+  /** The current page's rows (or all when pageSize is 0 = "Show all"). */
+  readonly paged = computed(() => {
+    const rows = this.filtered();
+    const size = this.pageSize();
+    if (size <= 0) return rows;
+    const start = this.page() * size;
+    return rows.slice(start, start + size);
+  });
+  prevPage(): void {
+    this.page.set(Math.max(0, this.page() - 1));
+  }
+  nextPage(): void {
+    this.page.set(Math.min(this.pageCount() - 1, this.page() + 1));
+  }
 
   /** Chart source: events with real figures, oldest→newest. */
   private readonly charted = computed(() =>

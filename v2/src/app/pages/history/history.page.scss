@@ -53,24 +53,27 @@
   color: #ef4444;
 }
 
+/* Filter chips — wrap to new rows (outcome + kingdom-count + per-event-type),
+   each its own pill so the set stays readable at 10+ options. */
 .hx-tabs {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 12px;
 }
 .hx-tabs button {
   background: var(--bg-card);
-  border: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   color: var(--text-secondary);
-  padding: 7px 14px;
+  padding: 6px 12px;
   font-weight: 700;
   cursor: pointer;
 }
 .hx-tabs button.on {
   background: var(--kvk-accent);
   color: #0a0c14;
+  border-color: var(--kvk-accent);
 }
 
 .hx-ledger {
@@ -119,12 +122,35 @@
 .hx-clickable:hover {
   background: var(--bg-card2);
 }
+/* Event cell: fixed-width caret prefix so every event name starts at the same
+   left margin whether or not the row expands. */
+.hx-event {
+  white-space: nowrap;
+}
 .hx-caret {
+  display: inline-block;
+  width: 12px;
+  margin-right: 6px;
   color: var(--text-muted);
-  margin-right: 4px;
+  text-align: center;
+}
+.hx-caret-hidden {
+  visibility: hidden;
+}
+.hx-name {
+  font-weight: 700;
 }
 .hx-star {
   color: #fbbf24;
+}
+/* Date deep-link: same affordance as the result link, inherits text colour. */
+.hx-datelink {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted var(--text-muted);
+}
+.hx-datelink:hover {
+  color: var(--kvk-accent);
 }
 .hx-sub {
   color: var(--text-muted);
@@ -217,4 +243,45 @@
 .hx-pm button.on {
   background: var(--kvk-accent);
   color: #0a0c14;
+}
+
+/* Pagination bar below the ledger */
+.hx-pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 2px 0;
+  font-size: var(--fs-sub);
+  color: var(--text-muted);
+}
+.hx-pager button {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.hx-pager button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.hx-pager-pos {
+  font-variant-numeric: tabular-nums;
+}
+.hx-pager-size {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hx-pager-size select {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  padding: 3px 6px;
+  font: inherit;
 }
