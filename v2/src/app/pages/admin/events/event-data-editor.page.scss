@@ -212,7 +212,8 @@
   letter-spacing: 0.04em;
 }
 .de-form input,
-.de-form textarea {
+.de-form textarea,
+.de-form select {
   background: var(--bg-card2);
   border: 1px solid var(--border);
   border-radius: 6px;
