@@ -101,10 +101,16 @@
   font-size: var(--fs-micro);
   text-transform: uppercase;
 }
+/* Grouped two-row header (v1.0): a colour-coded "Us · Top-4" / "Opponent ·
+   Top-4" band over the Power/Merits/M:P sub-headers. */
 .grp-us {
+  text-align: center;
+  color: #9dc0f0;
   border-bottom: 2px solid #5b8bc4;
 }
 .grp-opp {
+  text-align: center;
+  color: #e89a9a;
   border-bottom: 2px solid #c43d3d;
 }
 .hx-clickable {

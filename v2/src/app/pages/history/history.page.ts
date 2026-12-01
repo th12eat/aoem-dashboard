@@ -53,10 +53,14 @@ type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo';
           <table>
             <thead>
               <tr>
-                <th class="l">Event</th><th class="l">Date</th><th class="l">Opponent</th>
-                <th class="grp-us">Us · Power</th><th class="grp-us">Merits</th><th class="grp-us">M:P</th>
-                <th class="grp-opp">Opp · Power</th><th class="grp-opp">Merits</th><th class="grp-opp">M:P</th>
-                <th>Result</th>
+                <th class="l" rowspan="2">Event</th><th class="l" rowspan="2">Date</th><th class="l" rowspan="2">Opponent</th>
+                <th class="grp-us" colspan="3">Us · Top-4</th>
+                <th class="grp-opp" colspan="3">Opponent · Top-4</th>
+                <th rowspan="2">Result</th>
+              </tr>
+              <tr>
+                <th>Power</th><th>Merits</th><th>M:P</th>
+                <th>Power</th><th>Merits</th><th>M:P</th>
               </tr>
             </thead>
             <tbody>
