@@ -79,6 +79,28 @@ export class EventService {
     }
   }
 
+  /** Every occurrence WITH its instance-data doc embedded, in ONE request
+   * (PostgREST join on the event_data FK). Lets the KvK History ledger build
+   * every row from a single round-trip instead of listAll() + a loadDoc() per
+   * occurrence (~24 calls → 1). The doc is null when no row exists yet. */
+  async listAllWithDocs(): Promise<(EventOccurrence & { doc: Record<string, unknown> | null })[]> {
+    try {
+      const { data, error } = await this.supabase
+        .from('events')
+        .select('*, event_data(doc)')
+        .order('start_date', { ascending: false });
+      if (error || !data) return [];
+      return (data as (OccurrenceRow & { event_data: { doc: Record<string, unknown> } | { doc: Record<string, unknown> }[] | null })[]).map(r => {
+        // The embedded relation comes back as an object (1:1) or a 1-element
+        // array depending on PostgREST's inference; handle both.
+        const ed = Array.isArray(r.event_data) ? r.event_data[0] : r.event_data;
+        return { ...toOccurrence(r), doc: ed?.doc ?? null };
+      });
+    } catch {
+      return [];
+    }
+  }
+
   /** The "current/live" occurrence for a type: latest published, else latest
    * awaiting, else latest complete. Null when the type has no DB rows yet. */
   async resolveCurrent(typeSlug: string): Promise<EventOccurrence | null> {
