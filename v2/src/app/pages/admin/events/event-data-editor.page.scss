@@ -520,31 +520,6 @@
   border-color: #f87171;
 }
 
-.de-bless-stage {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-.de-bless-stage label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.de-bless-stage span {
-  font-size: var(--fs-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-weight: 700;
-}
-.de-bless-stage select {
-  background: var(--bg-card2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text-primary);
-  padding: 6px 9px;
-  font: inherit;
-}
 
 /* Attack-Defense invasion windows — two phase columns of coord/date/time. */
 .de-atkdef {

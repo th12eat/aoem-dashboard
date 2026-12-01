@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
 import type { EventData } from '@shared/models/event-data.model';
-import { beheStats } from '@shared/models/behemoth-blessings';
+import { beheStats, beheStageForPurity } from '@shared/models/behemoth-blessings';
 
 /**
  * Current Behemoth (Behemoth) — the 1:1 port of v1.0's stat panel: a us/them
@@ -131,9 +131,9 @@ export class BehemothCurrentComponent {
 
   readonly hasData = computed(() => {
     const e = this.ev();
-    const st = e?.behemothStage;
-    const bl = e?.blessings;
-    return !!(st?.us || st?.them || bl?.us?.length || bl?.them?.length);
+    // Behemoth always HAS a current state (Juvenile at 0 purity), so show the
+    // panel for any Behemoth occurrence — purity + blessings only refine it.
+    return !!e;
   });
 
   private readonly owned = computed(() => {
@@ -143,10 +143,11 @@ export class BehemothCurrentComponent {
   private readonly stats = computed(() => beheStats(this.owned()));
 
   readonly stage = computed(() => {
-    const st = this.ev()?.behemothStage;
-    // A Behemoth starts Juvenile — default to that rather than a blank dash.
-    const v = this.side() === 'us' ? st?.us : st?.them;
-    return v || 'Juvenile';
+    // Stage is DERIVED from that side's Bloodline Purity (Juvenile → Adolescent
+    // at 210k → Adult at the cap), not entered by hand.
+    const p = this.ev()?.purity;
+    const purity = this.side() === 'us' ? (p?.ours ?? 0) : (p?.opp ?? 0);
+    return beheStageForPurity(purity);
   });
 
   fmtSiege(): string {

@@ -219,24 +219,13 @@ interface SetupServer {
               }
             }
             @case ('blessings') {
-              <h3>Current Behemoth &amp; Blessings</h3>
+              <h3>Bloodline Blessings</h3>
               <p class="de-hint">
-                Set each server's Behemoth growth <strong>stage</strong>, then toggle the Blessing nodes it has unlocked.
-                Siege &amp; Health on the dashboard are derived from the blessings (Iron Hoof / Mobile Fortress); Undying is
-                always 3×. Nodes unlock in order (Tier II needs its Tier I).
+                Toggle the Blessing nodes each server has unlocked. The growth <strong>stage</strong> (Juvenile →
+                Adolescent at 210K → Adult) is derived automatically from that side's Bloodline Purity, and Siege &amp;
+                Health are derived from the blessings (Iron Hoof / Mobile Fortress); Undying is always 3×. Nodes unlock
+                in order (Tier II needs its Tier I).
               </p>
-              <div class="de-bless-stage">
-                @for (side of ['us', 'them']; track side) {
-                  <label>
-                    <span [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us' : 'Opponent' }} — Behemoth stage</span>
-                    <select [value]="behStage($any(side))" (change)="setBehStage($any(side), $any($event.target).value)">
-                      @for (s of BEH_STAGES; track s) {
-                        <option [value]="s">{{ s }}</option>
-                      }
-                    </select>
-                  </label>
-                }
-              </div>
               <div class="de-bless">
                 @for (side of ['us', 'them']; track side) {
                   <div class="de-bless-col">
@@ -691,20 +680,6 @@ export class EventDataEditorPage {
     const ours = side === 'us' ? count : Number(p['ours'] ?? 0) || 0;
     const opp = side === 'them' ? count : Number(p['opp'] ?? 0) || 0;
     this.patch('purity', { ours, opp, ourLabel: fmtServer(this.ourNum, 'full'), oppLabel: this.oppScoreLabel() });
-  }
-
-  /** Behemoth growth stages for the Current Behemoth stat panel. A Behemoth
-   * starts as Juvenile, so that's the default when nothing is stored. */
-  readonly BEH_STAGES = ['Juvenile', 'Adolescent', 'Adult'];
-  private behStageDoc(): { us: string; them: string } {
-    const s = this.obj(this.doc()['behemothStage']);
-    return { us: String(s['us'] ?? 'Juvenile'), them: String(s['them'] ?? 'Juvenile') };
-  }
-  behStage(side: 'us' | 'them'): string {
-    return this.behStageDoc()[side];
-  }
-  setBehStage(side: 'us' | 'them', value: string): void {
-    this.patch('behemothStage', { ...this.behStageDoc(), [side]: value });
   }
 
   /** Behemoth Attack-Defense invasion windows. `attack` = we invade the enemy

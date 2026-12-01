@@ -1003,12 +1003,12 @@
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
       <div style="background:var(--bg-card);border:1px solid var(--accent-blue-dim);border-radius:9px;padding:10px 12px;text-align:center;">
         <div style="font-family:'Bebas Neue',sans-serif;font-size:13px;letter-spacing:1px;color:var(--accent-blue);">OUR SERVER &middot; #008</div>
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:30px;color:var(--text-primary);line-height:1.1;">#41</div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:30px;color:var(--text-primary);line-height:1.1;">#39</div>
         <div style="font-size:10.5px;color:var(--text-muted);">Stellar Dynasty rank</div>
       </div>
       <div style="background:var(--bg-card);border:1px solid var(--accent-red-dim);border-radius:9px;padding:10px 12px;text-align:center;">
         <div style="font-family:'Bebas Neue',sans-serif;font-size:13px;letter-spacing:1px;color:var(--accent-red);">ENEMY SERVER &middot; #077</div>
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:30px;color:var(--text-primary);line-height:1.1;">#15</div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:30px;color:var(--text-primary);line-height:1.1;">#1</div>
         <div style="font-size:10.5px;color:var(--text-muted);">Stellar Dynasty rank</div>
       </div>
     </div>
@@ -1024,8 +1024,8 @@
             <tr><td class="c-rk">1</td><td class="c-nm">ʀᴀɢᴇᴡᴀʀʀɪᴏʀꜱ <span class="tg">[ʀ★ᴡ]</span></td><td class="c-p">26.97B</td><td class="c-me">3360.3M</td><td class="c-mp hi">12%</td></tr>
             <tr><td class="c-rk">2</td><td class="c-nm">ʀᴀɢᴇᴏꜰɢᴏᴅꜱ <span class="tg">[ʀ★ɢ]</span></td><td class="c-p">13.27B</td><td class="c-me">372.4M</td><td class="c-mp lo">3%</td></tr>
             <tr><td class="c-rk">3</td><td class="c-nm">ᴍʏᴛʜɪᴄ <span class="tg">[ʀ★ᴍ]</span></td><td class="c-p">9.57B</td><td class="c-me">460.6M</td><td class="c-mp mid">5%</td></tr>
-            <tr><td class="c-rk">4</td><td class="c-nm">ʀᴀɢᴇᴜɴɪᴏɴ <span class="tg">[ʀ★ᴜ]</span></td><td class="c-p">0.83B</td><td class="c-me">&mdash;</td><td class="c-mp lo">&mdash;</td></tr>
-            <tr style="border-top:2px solid var(--border);font-weight:700;"><td class="c-rk"></td><td class="c-nm" style="color:var(--text-secondary);">Top-4 Total</td><td class="c-p">50.64B</td><td class="c-me">4193.2M</td><td class="c-mp hi">8%</td></tr>
+            <tr><td class="c-rk">4</td><td class="c-nm">ʀᴀɢᴇᴜɴɪᴏɴ <span class="tg">[ʀ★ᴜ]</span></td><td class="c-p">0.83B</td><td class="c-me">10.0M</td><td class="c-mp lo">1%</td></tr>
+            <tr style="border-top:2px solid var(--border);font-weight:700;"><td class="c-rk"></td><td class="c-nm" style="color:var(--text-secondary);">Top-4 Total</td><td class="c-p">50.64B</td><td class="c-me">4203.2M</td><td class="c-mp hi">8%</td></tr>
           </tbody>
         </table>
       </div>
@@ -5321,8 +5321,8 @@ function updatePhase(now) { renderStageLine(now); }
 //   6: hoof1 fort1   7: atk2 def2   8: hp2   9: hoof2 fort2   10: dmg2
 // (Defaults Undying Force / Wild Healing are always owned and need no entry.)
 var BLESS_OWNED = {
-  us:   ['dmg1'],           // #008 — Wild Damage Increase I
-  them: ['dmg1', 'atk1']    // #077 — Wild Damage Increase I + Wild Attack I
+  us:   ['dmg1', 'atk1'],   // #008 — through Wild Attack I (not Wild Defense I)
+  them: ['dmg1', 'atk1']    // #077 — through Wild Attack I (not Wild Defense I)
 };
 // Ordered list of steps -> the node IDs that compose each step.
 var BLESS_STEPS = [

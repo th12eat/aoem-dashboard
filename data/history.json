@@ -1463,7 +1463,7 @@
    "opp": "Era #077",
    "result": "Live",
    "basis": "top-4 alliances (scouting)",
-   "note": "In progress — matchmaking Sun Nov 30, ends Dec 6. Top-4 alliance power + total merits per server from scouting. Our 4th is ʀᴀɢᴇᴜɴɪᴏɴ [ʀ★ᴜ] (merits pending).",
+   "note": "In progress — matchmaking Sun Nov 30, ends Dec 6. Top-4 alliance power + total merits per server from scouting. Our 4th is ʀᴀɢᴇᴜɴɪᴏɴ [ʀ★ᴜ] (merits ~10M, placeholder).",
    "ours": [
     [
      "ʀ★ᴡ",
@@ -1483,7 +1483,7 @@
     [
      "ʀ★ᴜ",
      830320613,
-     0
+     10000000
     ]
    ],
    "oppA": [
