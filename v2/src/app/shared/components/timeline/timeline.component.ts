@@ -69,12 +69,26 @@ interface TimelineOptions {
         @for (n of nodes(); track n.idx) {
           <div class="sl-node">
             @if (!n.isLast) {
-              <div
-                class="sl-line"
-                [class.sl-line-active]="n.lineActive"
-                [style.background]="n.lineActive ? null : n.lineColor"
-                [style.--seg]="n.bright"
-              ></div>
+              @if (n.lineActive) {
+                <!-- Material-style "playing" indicator: the reached fraction is a
+                     wavy animated line in the zone colour; the rest is the flat
+                     dark track. Fill = progress from this stage to the next. -->
+                <div class="sl-line sl-line-wave">
+                  <svg class="sl-wave" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+                    <!-- dark track underneath -->
+                    <line x1="0" y1="4" x2="100" y2="4" [attr.stroke]="n.dark" stroke-width="2" vector-effect="non-scaling-stroke" />
+                    <!-- flat remainder from the fill point to the end -->
+                    <line [attr.x1]="n.fillPct" y1="4" x2="100" y2="4" [attr.stroke]="n.dark" stroke-width="2" vector-effect="non-scaling-stroke" />
+                    <!-- animated squiggle clipped to the filled fraction -->
+                    <clipPath [attr.id]="'wv' + n.idx"><rect x="0" y="0" [attr.width]="n.fillPct" height="8" /></clipPath>
+                    <path class="sl-wave-path" [attr.clip-path]="'url(#wv' + n.idx + ')'" [attr.stroke]="n.bright"
+                      d="M-10 4 Q -7.5 0.5 -5 4 T 0 4 T 5 4 T 10 4 T 15 4 T 20 4 T 25 4 T 30 4 T 35 4 T 40 4 T 45 4 T 50 4 T 55 4 T 60 4 T 65 4 T 70 4 T 75 4 T 80 4 T 85 4 T 90 4 T 95 4 T 100 4 T 105 4 T 110 4"
+                      fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+                  </svg>
+                </div>
+              } @else {
+                <div class="sl-line" [style.background]="n.lineColor"></div>
+              }
             }
             <div
               class="sl-dot"
@@ -128,6 +142,33 @@ interface TimelineOptions {
         left: 50%;
         width: 100%;
         height: 3px;
+      }
+      /* Material "active" segment: a taller slot holding the wave SVG. */
+      .sl-line-wave {
+        top: 2px;
+        height: 12px;
+        background: none;
+        overflow: hidden;
+      }
+      .sl-wave {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      /* scroll the over-long path left by one wavelength (10 user units) for a
+         seamless "playing" ripple. */
+      .sl-wave-path {
+        animation: slWave 1.1s linear infinite;
+      }
+      @keyframes slWave {
+        to {
+          transform: translateX(-10px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sl-wave-path {
+          animation: none;
+        }
       }
       .sl-dot {
         width: 16px;
@@ -187,6 +228,19 @@ export class TimelineComponent {
     return idx;
   });
 
+  /** 0..1 progress from the CURRENT stage's start to the NEXT stage's start —
+   * how far the active segment's squiggle is filled. 0 at the moment a stage
+   * opens, ~1 just before the next opens. NaN when either bound is unknown. */
+  private readonly segProgress = computed(() => {
+    const cur = this.currentIndex();
+    const stages = this.stages();
+    if (cur < 0 || cur >= stages.length - 1) return NaN;
+    const a = this.stageStartMs(stages[cur]);
+    const b = this.stageStartMs(stages[cur + 1]);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return NaN;
+    return Math.max(0, Math.min(1, (this.now() - a) / (b - a)));
+  });
+
   /** Per-node render model (colours, current flag, active line). */
   readonly nodes = computed(() => {
     const cur = this.currentIndex();
@@ -196,16 +250,20 @@ export class TimelineComponent {
       const z = zones.get(s.zone) ?? { bright: '#475569', dark: '#334155', label: '', id: s.zone };
       const reached = cur >= 0 && i <= cur;
       const isCurrent = i === cur;
+      const lineActive = i === cur && i < stages.length - 1;
       return {
         idx: i,
         dayLabel: s.dayLabel,
         label: s.label,
         bright: z.bright,
+        dark: z.dark,
         isLast: i === stages.length - 1,
         isCurrent,
         dotColor: reached ? z.bright : z.dark,
         lineColor: cur >= i ? z.bright : z.dark,
-        lineActive: i === cur && i < stages.length - 1,
+        lineActive,
+        // fill fraction (0..1) of the active segment's squiggle; 0 otherwise.
+        fillPct: lineActive && Number.isFinite(this.segProgress()) ? Math.round(this.segProgress() * 100) : 0,
         labelColor: reached ? z.bright : z.dark,
         textColor: isCurrent ? '#e8eaf0' : reached ? '#94a3b8' : '#64748b',
       };

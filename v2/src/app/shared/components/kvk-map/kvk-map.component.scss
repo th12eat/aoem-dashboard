@@ -167,9 +167,8 @@
 }
 
 /* animations */
-/* candy-cane: the dashed stripe overlay marches along the line while pathing
-   (mirrors the Event Timeline sl-line-active barber-pole). Static stripe when
-   not animated (shared-but-established edges). */
+/* candy-cane: the dashed stripe overlay marches along the line while pathing.
+   Static stripe when not animated (shared-but-established edges). */
 .route-candy {
   animation: routeFlow 1s linear infinite;
 }
