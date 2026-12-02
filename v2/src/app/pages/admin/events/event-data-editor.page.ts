@@ -236,11 +236,14 @@ interface SetupServer {
                           <!-- connector: every prior node routes down to centre
                                (merge = AND gate) then back out to this step's nodes. -->
                           <svg class="de-brk-join" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                            <!-- orthogonal routing: each node drops vertically to
+                                 the mid-line then runs horizontally into the centre
+                                 merge (AND gate), and back out — right-angle forks. -->
                             @for (x of lanesFor(BLESS_TREE[i - 1].length); track x) {
-                              <path [attr.d]="'M' + x + ' 0 L50 12'" />
+                              <path [attr.d]="'M' + x + ' 0 V12 H50'" />
                             }
                             @for (x of lanesFor(step.length); track x) {
-                              <path [attr.d]="'M50 12 L' + x + ' 24'" />
+                              <path [attr.d]="'M50 12 H' + x + ' V24'" />
                             }
                           </svg>
                         }
@@ -591,10 +594,11 @@ export class EventDataEditorPage {
   /** The blessing unlock tree as ordered steps (rows of 1-2 nodes), driving the
    * editor's vertical bracket. */
   readonly BLESS_TREE = blessStepTree();
-  /** Lane x-coordinates (in the 0-100 connector viewBox) for a step of N nodes:
-   * one node sits centre (50); two sit at the row's left/right pill centres. */
+  /** Lane x-coordinates (in the 0-100 connector viewBox) for a step of N nodes,
+   * matching the 2-lane grid: one node centres (50); two sit at each lane's
+   * centre (25 / 75). */
   lanesFor(count: number): number[] {
-    return count === 2 ? [28, 72] : [50];
+    return count === 2 ? [25, 75] : [50];
   }
   private blessingsDoc(): { us: string[]; them: string[] } {
     const b = this.obj(this.doc()['blessings']);
