@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { DomSanitizer, type SafeStyle } from '@angular/platform-browser';
 import { TranslateModule } from '@ngx-translate/core';
 import { ClockService } from '@core/services/clock.service';
 import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
@@ -72,19 +73,14 @@ interface TimelineOptions {
               @if (n.lineActive) {
                 <!-- Material-style "playing" indicator: the reached fraction is a
                      wavy animated line in the zone colour; the rest is the flat
-                     dark track. Fill = progress from this stage to the next. -->
+                     dark track. Fill = progress from this stage to the next. The
+                     wave is a repeating tile scrolled left by exactly one tile
+                     width, so the loop is seamless (no visible restart). -->
                 <div class="sl-line sl-line-wave">
-                  <svg class="sl-wave" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
-                    <!-- dark track underneath -->
-                    <line x1="0" y1="4" x2="100" y2="4" [attr.stroke]="n.dark" stroke-width="2" vector-effect="non-scaling-stroke" />
-                    <!-- flat remainder from the fill point to the end -->
-                    <line [attr.x1]="n.fillPct" y1="4" x2="100" y2="4" [attr.stroke]="n.dark" stroke-width="2" vector-effect="non-scaling-stroke" />
-                    <!-- animated squiggle clipped to the filled fraction -->
-                    <clipPath [attr.id]="'wv' + n.idx"><rect x="0" y="0" [attr.width]="n.fillPct" height="8" /></clipPath>
-                    <path class="sl-wave-path" [attr.clip-path]="'url(#wv' + n.idx + ')'" [attr.stroke]="n.bright"
-                      d="M-10 4 Q -7.5 0.5 -5 4 T 0 4 T 5 4 T 10 4 T 15 4 T 20 4 T 25 4 T 30 4 T 35 4 T 40 4 T 45 4 T 50 4 T 55 4 T 60 4 T 65 4 T 70 4 T 75 4 T 80 4 T 85 4 T 90 4 T 95 4 T 100 4 T 105 4 T 110 4"
-                      fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" />
-                  </svg>
+                  <span class="sl-wave-track" [style.background]="n.dark"></span>
+                  <span class="sl-wave-fill" [style.width.%]="n.fillPct">
+                    <span class="sl-wave-ink" [style.background-image]="waveUrl(n.bright)"></span>
+                  </span>
                 </div>
               } @else {
                 <div class="sl-line" [style.background]="n.lineColor"></div>
@@ -143,30 +139,49 @@ interface TimelineOptions {
         width: 100%;
         height: 3px;
       }
-      /* Material "active" segment: a taller slot holding the wave SVG. */
+      /* Material "active" segment: a taller slot holding the wave. */
       .sl-line-wave {
-        top: 2px;
-        height: 12px;
+        top: 1px;
+        height: 14px;
         background: none;
+      }
+      /* dark track centred in the slot */
+      .sl-wave-track {
+        position: absolute;
+        top: 6px;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        border-radius: 1px;
+      }
+      /* filled fraction clips the animated wave to the reached % */
+      .sl-wave-fill {
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 100%;
         overflow: hidden;
       }
-      .sl-wave {
-        display: block;
+      /* the ink is a repeating 24px wave tile scrolled left by exactly one tile
+         width — the loop is therefore seamless at any rendered segment width. */
+      .sl-wave-ink {
+        position: absolute;
+        top: 0;
+        left: 0;
         width: 100%;
         height: 100%;
-      }
-      /* scroll the over-long path left by one wavelength (10 user units) for a
-         seamless "playing" ripple. */
-      .sl-wave-path {
+        background-repeat: repeat-x;
+        background-position: 0 center;
+        background-size: 24px 14px;
         animation: slWave 1.1s linear infinite;
       }
       @keyframes slWave {
         to {
-          transform: translateX(-10px);
+          background-position-x: -24px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .sl-wave-path {
+        .sl-wave-ink {
           animation: none;
         }
       }
@@ -200,6 +215,26 @@ export class TimelineComponent {
 
   private readonly clock = inject(ClockService);
   private readonly now = this.clock.now;
+  private readonly sanitizer = inject(DomSanitizer);
+
+  /** A seamless, tile-able 24×14 sine wave in `color`, as a CSS url() value.
+   * The path spans two full wavelengths (0→24) and lands at the same phase at
+   * both ends, so tiling it with background-repeat has no seam; scrolling by
+   * one tile width (24px) loops invisibly. */
+  private readonly waveCache = new Map<string, SafeStyle>();
+  waveUrl(color: string): SafeStyle {
+    const hit = this.waveCache.get(color);
+    if (hit) return hit;
+    // two wavelengths across 24px; amplitude keeps the stroke inside 14px.
+    const d = 'M0 7 Q3 2 6 7 T12 7 T18 7 T24 7';
+    const svg =
+      `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'>` +
+      `<path d='${d}' fill='none' stroke='${color}' stroke-width='2.5' stroke-linecap='round'/></svg>`;
+    const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    const safe = this.sanitizer.bypassSecurityTrustStyle(url);
+    this.waveCache.set(color, safe);
+    return safe;
+  }
 
   readonly title = computed(() => this.config().titleKey);
   private readonly opts = computed<TimelineOptions>(() => (this.config().options as TimelineOptions) ?? {});
