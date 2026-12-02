@@ -503,14 +503,23 @@
 .de-bracket {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  max-width: 320px;
+  align-items: stretch;
+  max-width: 300px;
   margin: 0 auto;
 }
+/* Two fixed lanes (centres at 25% / 75% of the bracket width) so a pill always
+   lines up with its SVG connector regardless of the pill's text width. A
+   single-node step spans both lanes and centres. */
 .de-brk-row {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-items: center;
+}
+.de-brk-row .de-bless-btn {
+  justify-self: center;
+}
+.de-brk-row:not(.two) .de-bless-btn {
+  grid-column: 1 / -1; /* lone node sits across both lanes, centred */
 }
 .de-brk-join {
   display: block;
@@ -525,16 +534,21 @@
 }
 
 .de-bless-btn {
-  flex: 1 1 0;
-  text-align: center;
-  max-width: 150px;
+  /* size to content so the name + value never overflow the pill; centre the
+     text within. */
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg-card);
   color: var(--text-secondary);
-  padding: 5px 12px;
+  padding: 5px 14px;
   font: inherit;
   font-size: var(--fs-label);
+  line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
 }

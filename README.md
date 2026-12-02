@@ -45,31 +45,6 @@ A 7-day PvE event where top 50 finishers earn hero tokens. The DKP system coordi
 - **Breakers** = players who push past their assigned rank, displacing someone above them
 - Breakers are penalized; displaced players receive restitution
 
-## Automated Event Processing
-
-Screenshots of post-event results can be submitted via GitHub Issues to automatically update DKP data.
-
-### How to submit
-
-1. Create a new Issue in this repo
-2. Add the `event-submission` label
-3. Title must include the event type: `wonders`, `dawns`, `gee`, `kvk`, `deserts`, or `tmg`
-4. Paste screenshot(s) of the results screen in the issue body
-
-The workflow will:
-- Extract player names and scores from the screenshots using Claude vision
-- Update the relevant event JSON data
-- For TMG: detect and flag breakers
-- Comment back on the issue with a summary
-
-If processing fails (API issues, rate limits), a retry workflow runs every 6 hours to pick up failed submissions.
-
-### Setup (maintainers only)
-
-1. Add `ANTHROPIC_API_KEY` as a repo secret (Settings > Secrets > Actions)
-2. Create the `event-submission` label in the repo
-3. Create the `processing-failed` label (used for retry tracking)
-
 ## Data Structure
 
 All data lives in `/data` as JSON:
@@ -101,4 +76,4 @@ data/
 
 ## Contributing
 
-This is a coordination tool for Era8 allied alliances. If you're an R4/R5 in one of the above alliances and want to submit event data, open an issue with the `event-submission` label and attach your screenshots.
+This is a coordination tool for Era8 allied alliances.
