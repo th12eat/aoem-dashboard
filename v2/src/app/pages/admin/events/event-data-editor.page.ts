@@ -23,7 +23,7 @@ import { MapEditorPage } from '../map-editor/map-editor.page';
 import { IcInvasionMapComponent, type IcAlliance, type IcTool } from '@shared/components/ic-invasion-map/ic-invasion-map.component';
 import { emptyInvasionPlan, invasionAllianceColor, type InvasionPlan, type InvasionSide } from '@shared/models/invasion-plan.model';
 import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
-import { BLESSING_ROWS } from '@shared/models/behemoth-blessings';
+import { blessStepTree, blessSetNode } from '@shared/models/behemoth-blessings';
 
 interface SectionDef {
   id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings' | 'atkDef';
@@ -221,27 +221,43 @@ interface SetupServer {
             @case ('blessings') {
               <h3>Bloodline Blessings</h3>
               <p class="de-hint">
-                Toggle the Blessing nodes each server has unlocked. The growth <strong>stage</strong> (Juvenile →
-                Adolescent at 210K → Adult) is derived automatically from that side's Bloodline Purity, and Siege &amp;
-                Health are derived from the blessings (Iron Hoof / Mobile Fortress); Undying is always 3×. Nodes unlock
-                in order (Tier II needs its Tier I).
+                Click a node to toggle it for each server. The tree follows the in-game unlock order (top → bottom);
+                selecting a node auto-fills its prerequisites, and clearing one drops everything that depended on it.
+                The growth <strong>stage</strong> is derived from Bloodline Purity, and Siege &amp; Health from the
+                blessings (Iron Hoof / Mobile Fortress); Undying is always 3×.
               </p>
               <div class="de-bless">
                 @for (side of ['us', 'them']; track side) {
                   <div class="de-bless-col">
                     <h4 [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us (Era #008)' : 'Opponent' }}</h4>
-                    <div class="de-bless-btns">
-                      @for (n of BLESS_NODE_LIST; track n.id) {
-                        <button
-                          type="button"
-                          class="de-bless-btn"
-                          [class.on]="hasBlessing($any(side), n.id)"
-                          [class.us]="side === 'us'"
-                          [class.them]="side === 'them'"
-                          (click)="toggleBlessing($any(side), n.id)"
-                        >
-                          {{ n.label }}
-                        </button>
+                    <div class="de-bracket">
+                      @for (step of BLESS_TREE; track $index; let i = $index) {
+                        @if (i > 0) {
+                          <!-- connector: every prior node routes down to centre
+                               (merge = AND gate) then back out to this step's nodes. -->
+                          <svg class="de-brk-join" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                            @for (x of lanesFor(BLESS_TREE[i - 1].length); track x) {
+                              <path [attr.d]="'M' + x + ' 0 L50 12'" />
+                            }
+                            @for (x of lanesFor(step.length); track x) {
+                              <path [attr.d]="'M50 12 L' + x + ' 24'" />
+                            }
+                          </svg>
+                        }
+                        <div class="de-brk-row" [class.two]="step.length === 2">
+                          @for (n of step; track n.id) {
+                            <button
+                              type="button"
+                              class="de-bless-btn"
+                              [class.on]="hasBlessing($any(side), n.id)"
+                              [class.us]="side === 'us'"
+                              [class.them]="side === 'them'"
+                              (click)="toggleBlessing($any(side), n.id)"
+                            >
+                              {{ n.name }} {{ n.tier }} <span class="de-brk-val">{{ n.value }}</span>
+                            </button>
+                          }
+                        </div>
                       }
                     </div>
                   </div>
@@ -572,16 +588,14 @@ export class EventDataEditorPage {
   }
 
   // ── Bloodline Blessings (Behemoth) ──────────────────────────────────────────
-  /** All assignable blessing nodes (tier I + II) with a readable label, in
-   * unlock order, for the editor toggles. */
-  readonly BLESS_NODE_LIST = (() => {
-    const out: { id: string; label: string }[] = [];
-    for (const r of BLESSING_ROWS) {
-      if (r.t1 && 'node' in r.t1) out.push({ id: r.t1.node, label: `${r.name} I` });
-      if (r.t2 && 'node' in r.t2) out.push({ id: r.t2.node, label: `${r.name} II` });
-    }
-    return out;
-  })();
+  /** The blessing unlock tree as ordered steps (rows of 1-2 nodes), driving the
+   * editor's vertical bracket. */
+  readonly BLESS_TREE = blessStepTree();
+  /** Lane x-coordinates (in the 0-100 connector viewBox) for a step of N nodes:
+   * one node sits centre (50); two sit at the row's left/right pill centres. */
+  lanesFor(count: number): number[] {
+    return count === 2 ? [28, 72] : [50];
+  }
   private blessingsDoc(): { us: string[]; them: string[] } {
     const b = this.obj(this.doc()['blessings']);
     return {
@@ -592,17 +606,13 @@ export class EventDataEditorPage {
   hasBlessing(side: 'us' | 'them', node: string): boolean {
     return this.blessingsDoc()[side].includes(node);
   }
-  /** Toggle a node for a side. Removing a node also removes anything that
-   * depends on it being unlocked first isn't enforced here — the dashboard's
-   * open/locked derivation handles display; the admin owns the exact list. */
+  /** Toggle a node for a side WITH prereq enforcement (blessSetNode): enabling a
+   * node auto-fills its prerequisites; disabling one drops everything that
+   * depended on it. Result is stored in canonical unlock order. */
   toggleBlessing(side: 'us' | 'them', node: string): void {
     const b = this.blessingsDoc();
-    const set = new Set(b[side]);
-    if (set.has(node)) set.delete(node);
-    else set.add(node);
-    // keep nodes in canonical unlock order for stable storage/display
-    const ordered = this.BLESS_NODE_LIST.map(n => n.id).filter(id => set.has(id));
-    this.patch('blessings', { ...b, [side]: ordered });
+    const next = blessSetNode(b[side], node, !b[side].includes(node));
+    this.patch('blessings', { ...b, [side]: next });
   }
 
   // ── Behemoth Points + Bloodline Purity ──────────────────────────────────────

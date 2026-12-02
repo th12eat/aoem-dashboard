@@ -54,6 +54,53 @@ export const BLESS_STEPS: string[][] = [
 /** All assignable node ids (tier-I + tier-II, excludes the base step-0 rows). */
 export const BLESS_NODES: string[] = BLESS_STEPS.flat();
 
+/** A node in the unlock tree: its id, parent blessing name, tier, display value. */
+export interface BlessTreeNode {
+  id: string;
+  name: string;
+  tier: 'I' | 'II';
+  value: string;
+}
+
+/** The unlock tree as ordered STEPS (each a row of 1–2 nodes), resolved from
+ * BLESS_STEPS + BLESSING_ROWS. Each step unlocks only when ALL nodes of every
+ * prior step are owned (an AND gate), so rendering it as a vertical bracket —
+ * step → junction → next step — both groups related tiers and makes the
+ * prereq chain legible. Base (always-on) rows have no node and are excluded. */
+export function blessStepTree(): BlessTreeNode[][] {
+  const byNode = new Map<string, BlessTreeNode>();
+  for (const r of BLESSING_ROWS) {
+    if (r.t1 && 'node' in r.t1) byNode.set(r.t1.node, { id: r.t1.node, name: r.name, tier: 'I', value: r.t1.value });
+    if (r.t2 && 'node' in r.t2) byNode.set(r.t2.node, { id: r.t2.node, name: r.name, tier: 'II', value: r.t2.value });
+  }
+  return BLESS_STEPS.map(step => step.map(id => byNode.get(id)).filter((n): n is BlessTreeNode => !!n));
+}
+
+/** The step index that contains a node (−1 if unknown). */
+function blessStepIndex(node: string): number {
+  return BLESS_STEPS.findIndex(s => s.includes(node));
+}
+
+/** Toggle a node on/off with PREREQ ENFORCEMENT, returning the new owned list
+ * (canonical order). Enabling a node auto-fills every prior step (you can't
+ * have it without its prerequisites — so e.g. Mobile Fortress II pulls in
+ * everything before it). Disabling a node also drops every LATER step, since
+ * removing it breaks their prereq — but keeps a same-step sibling (a step can
+ * be partially owned). */
+export function blessSetNode(owned: readonly string[], node: string, on: boolean): string[] {
+  const si = blessStepIndex(node);
+  if (si < 0) return [...owned];
+  const set = new Set(owned);
+  if (on) {
+    for (let i = 0; i < si; i++) for (const n of BLESS_STEPS[i]) set.add(n);
+    set.add(node);
+  } else {
+    set.delete(node);
+    for (let i = si + 1; i < BLESS_STEPS.length; i++) for (const n of BLESS_STEPS[i]) set.delete(n);
+  }
+  return BLESS_NODES.filter(id => set.has(id)); // stable canonical order
+}
+
 /** Behemoth base combat stats (Juvenile). HP = per-revive max; siege =
  * durability damage per second; Undying stacks are always 3. */
 export const BEHE_BASE = { hp: 3_500_000, siege: 8_750, stacks: 3 };
