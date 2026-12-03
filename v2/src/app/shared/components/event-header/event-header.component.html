@@ -10,7 +10,12 @@
 
   <!-- lockable live badge (Storm Incursion) -->
   @if (badgeState(); as bs) {
-    @if (bs.locked) {
+    @if (bs.after; as af) {
+      <!-- windows over → a fresh CTA (e.g. Invasion → Attack-Defense) -->
+      <button type="button" class="tor-badge tor-badge-cta" (click)="onBadge()">
+        <span class="tb-ico">{{ af.glyph }}</span><span class="tb-lvl">{{ af.labelKey | translate }}</span>
+      </button>
+    } @else if (bs.locked) {
       <span class="tor-badge is-idle is-locked" [title]="bs.lockedKey ? (bs.lockedKey | translate) : ''">
         <span class="tb-ico">🔒</span><span class="tb-lvl">{{ bs.badge.labelKey | translate }}</span>
       </span>

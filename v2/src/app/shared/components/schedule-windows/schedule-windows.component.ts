@@ -276,7 +276,21 @@ export class ScheduleWindowsComponent {
     return { start: off(o.startDayOffset, o.startDate), end: off(o.endDayOffset, o.endDate) };
   });
 
-  /** Locked before start / after end (1.0 lock overlay). */
+  /** Minutes-from-UTC-midnight at which the LAST window of a day closes — used
+   * to lock the schedule once the final window of the end date has passed,
+   * rather than waiting for the calendar to roll to the next day. */
+  private lastWindowEnd(): number {
+    return (this.opts().windows ?? []).reduce((mx, w) => Math.max(mx, w.endMin), 0);
+  }
+
+  /** Current UTC minutes-from-midnight (fractional seconds included). */
+  private nowMin(): number {
+    const d = new Date(this.now());
+    return d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+  }
+
+  /** Locked before start / after end (1.0 lock overlay). Time-aware on the end
+   * date: the schedule locks once the last window closes, not at next midnight. */
   readonly lockState = computed<{ glyph: string; message: string } | null>(() => {
     const o = this.opts();
     const { start, end } = this.activeRange();
@@ -285,6 +299,7 @@ export class ScheduleWindowsComponent {
     const glyph = o.lockGlyph ?? '⚡';
     if (start && today < start) return { glyph, message: o.lockedBefore ?? '' };
     if (end && today > end) return { glyph, message: o.lockedAfter ?? '' };
+    if (end && today === end && this.nowMin() >= this.lastWindowEnd()) return { glyph, message: o.lockedAfter ?? '' };
     return null;
   });
 

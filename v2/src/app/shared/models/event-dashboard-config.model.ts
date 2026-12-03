@@ -146,6 +146,15 @@ export interface HeaderBadge {
   jumpToTab?: string;
   /** Widget anchor id to scroll to after switching tab. */
   jumpToAnchor?: string;
+  /** Optional "after" transformation: once the badge's windows are all over
+   * (past the last window on the end date), the badge becomes an active button
+   * with this label/glyph that jumps elsewhere — e.g. the Trial of Scion badge
+   * turning into an "Invasion" button linking to the Attack-Defense tab. When
+   * absent, the badge simply locks (idle) after its window. */
+  afterLabelKey?: string;
+  afterGlyph?: string;
+  afterJumpToTab?: string;
+  afterJumpToAnchor?: string;
 }
 
 /** A help modal shown by the ❓ header button. */

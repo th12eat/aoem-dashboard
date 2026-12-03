@@ -222,15 +222,48 @@ export class EventHeaderComponent {
     const endDate = offDate(badge.endDayOffset, badge.endDate);
     const inRange = today >= startDate && today <= endDate;
 
+    // Time-aware boundaries: the schedule isn't "over" merely because it's the
+    // end date — it's over only once the LAST window of the last day has closed.
+    const lastWindowEnd = badge.windows.reduce((mx, w) => Math.max(mx, w.endMin), 0);
+    const before = today < startDate;
+    const over = today > endDate || (today === endDate && nowMin >= lastWindowEnd);
+    // Is there another day of windows after today (within range)? If so, once
+    // today's windows have all passed we point "next" at tomorrow's first slot;
+    // on the final day we do NOT wrap (that was the "shows 01:00 forever" bug).
+    const tomorrow = new Date(this.now() + 86400000).toISOString().slice(0, 10);
+    const hasTomorrow = tomorrow <= endDate;
+
     let live = false;
     let nextStart: number | null = null;
     for (const w of badge.windows) {
       if (inRange && nowMin >= w.startMin && nowMin < w.endMin) live = true;
-      if (nowMin < w.startMin && nextStart === null) nextStart = w.startMin;
+      if (inRange && nowMin < w.startMin && nextStart === null) nextStart = w.startMin;
     }
-    const lockedKey = today < startDate ? badge.lockedBeforeKey : today > endDate ? badge.lockedAfterKey : null;
-    const nextLabel = nextStart !== null ? this.minToHHMM(nextStart) : badge.windows[0] ? this.minToHHMM(badge.windows[0].startMin) : '';
-    return { badge, live, locked: !inRange, lockedKey, nextLabel };
+    // Wrap to tomorrow's first window only when today's are done AND a tomorrow
+    // exists; never on/after the final window of the last day.
+    if (nextStart === null && !over && hasTomorrow && badge.windows.length) nextStart = badge.windows[0].startMin;
+
+    // Once over, if the badge has an "after" CTA (e.g. Invasion → Attack-Defense),
+    // surface it as an active button instead of an idle lock.
+    if (over && badge.afterLabelKey) {
+      return {
+        badge,
+        live: false,
+        locked: false,
+        lockedKey: null,
+        nextLabel: '',
+        after: {
+          labelKey: badge.afterLabelKey,
+          glyph: badge.afterGlyph ?? badge.glyph,
+          jumpToTab: badge.afterJumpToTab,
+          jumpToAnchor: badge.afterJumpToAnchor,
+        },
+      };
+    }
+
+    const lockedKey = before ? badge.lockedBeforeKey : over ? badge.lockedAfterKey : null;
+    const nextLabel = nextStart !== null ? this.minToHHMM(nextStart) : '';
+    return { badge, live, locked: before || over, lockedKey, nextLabel, after: null };
   });
 
   private fmt(iso?: string): string {
@@ -255,7 +288,14 @@ export class EventHeaderComponent {
   }
   onBadge(): void {
     const s = this.badgeState();
-    if (s && !s.locked && (s.badge.jumpToTab || s.badge.jumpToAnchor)) {
+    if (!s || s.locked) return;
+    // The "after" CTA (e.g. Invasion) jumps to its own target; otherwise the
+    // live/next badge jumps to the badge's default target.
+    if (s.after && (s.after.jumpToTab || s.after.jumpToAnchor)) {
+      this.jump.emit({ tab: s.after.jumpToTab, anchor: s.after.jumpToAnchor });
+      return;
+    }
+    if (s.badge.jumpToTab || s.badge.jumpToAnchor) {
       this.jump.emit({ tab: s.badge.jumpToTab, anchor: s.badge.jumpToAnchor });
     }
   }
