@@ -107,9 +107,8 @@ export const BEHE_BASE = { hp: 3_500_000, siege: 8_750, stacks: 3 };
 
 /** A Behemoth's growth stage is driven by its side's Bloodline Purity total,
  * NOT entered by hand: Juvenile → Adolescent at 210,000, Adolescent → Adult at
- * the next cap. The Adult threshold (300,000) is a PLACEHOLDER until the real
- * in-game number is confirmed. */
-export const BEHE_STAGE_THRESHOLDS = { adolescent: 210_000, adult: 300_000 } as const;
+ * 580,000 (both confirmed in-game). */
+export const BEHE_STAGE_THRESHOLDS = { adolescent: 210_000, adult: 580_000 } as const;
 
 /** Resolve the growth-stage title from a Bloodline Purity total. */
 export function beheStageForPurity(purity: number): 'Juvenile' | 'Adolescent' | 'Adult' {
