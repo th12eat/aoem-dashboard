@@ -69,6 +69,11 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
       lockedAfterKey: 'behemoth.header.scionAfter',
       jumpToTab: 'overview',
       jumpToAnchor: 'scion-schedule',
+      // Once the last Trial window (Day 4, 19:00) closes, the badge becomes an
+      // "Invasion" button linking to the Attack-Defense tab (Beast Taming done).
+      afterLabelKey: 'behemoth.header.invasion',
+      afterGlyph: '⚔️',
+      afterJumpToTab: 'atkdef',
     },
   },
   // Persistent bar: the Behemoth Points score race (single us-vs-opponent bar;

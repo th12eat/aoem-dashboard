@@ -137,6 +137,18 @@
   filter: grayscale(1);
   cursor: default;
 }
+/* "After" CTA — the windows are done; this points to the next phase (e.g.
+   Invasion → Attack-Defense). Teal to match the Attack-Defense zone colour,
+   so it reads as a new, actionable state rather than the gold "live" badge. */
+.tor-badge-cta {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: #2dd4bf;
+  color: #2dd4bf;
+  animation: none;
+}
+.tor-badge-cta:hover {
+  background: rgba(45, 212, 191, 0.26);
+}
 .tor-badge.is-idle .tb-ico {
   filter: grayscale(1);
   opacity: 0.7;

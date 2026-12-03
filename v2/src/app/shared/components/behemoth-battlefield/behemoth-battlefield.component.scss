@@ -116,9 +116,11 @@
 }
 .bf-shot {
   display: block;
+  /* fill the available width and centre within the spawn panel */
   width: 100%;
-  max-width: 520px;
+  max-width: 100%;
   height: auto;
+  margin: 0 auto;
   border-radius: 8px;
   border: 1px solid var(--border);
 }
