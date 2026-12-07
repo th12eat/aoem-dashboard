@@ -86,6 +86,38 @@ export function toNumericValue(input: unknown): NumericValue {
 }
 
 /**
+ * Normalise any human-entered power/merit figure to the "value in millions"
+ * convention the Server Depth table stores (e.g. 487 means 487M). Accepts:
+ *   • already-in-millions decimals  — "300.15"      → 300.15
+ *   • magnitude shorthand           — "300.15M"/"1.2B" → 300.15 / 1200
+ *   • grouped full numbers          — "300,150,000" → 300.15
+ *   • bare full numbers             — "300150000"   → 300.15
+ * A magnitude suffix is always absolute (÷1e6). With no suffix, a value ≥ 1e5
+ * is treated as a full raw number (÷1e6) while a smaller one is taken as already
+ * being in millions — the two ranges never overlap for real depth figures (a
+ * single player is never 100,000M = 100B, and a raw figure is always ≥ 1e6).
+ * Returns NaN for blanks/placeholders. */
+export function parseToMillions(input: unknown): number {
+  if (typeof input === 'number') return Number.isFinite(input) ? (input >= 1e5 ? input / 1e6 : input) : NaN;
+  if (typeof input !== 'string') return NaN;
+  const s = input.trim().replace(/[,\s]/g, '').replace(/^[~≈]/, '');
+  if (!s) return NaN;
+  const m = s.match(/^(-?\d+(?:\.\d+)?)([kmbtKMBT])?$/);
+  if (!m) return NaN;
+  const n = parseFloat(m[1]);
+  if (!Number.isFinite(n)) return NaN;
+  if (m[2]) return (n * UNIT_MULT[m[2].toLowerCase()]) / 1e6;
+  return n >= 1e5 ? n / 1e6 : n;
+}
+
+/** Display a "value in millions" figure as "###.##M" (≤2 decimals, trailing
+ * zeros dropped): 487 → "487M", 300.15 → "300.15M", 300.1 → "300.1M". NaN → "—". */
+export function formatMillions(valueInMillions: number): string {
+  if (!Number.isFinite(valueInMillions)) return '—';
+  return `${Number(valueInMillions.toFixed(2))}M`;
+}
+
+/**
  * Compact display for a raw number: 50_200_000_000 → "50.2B".
  * Used when the source gave us a bare number and we need a display string.
  */

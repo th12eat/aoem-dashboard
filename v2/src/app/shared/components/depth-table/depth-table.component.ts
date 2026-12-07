@@ -4,6 +4,7 @@ import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
 import type { DepthMatrix } from '@shared/models/event-data.model';
 import { extremeCell } from '@shared/utils/extreme';
 import { fmtServer } from '@shared/utils/corners';
+import { formatMillions } from '@shared/utils/numeric';
 import { LeanIndicatorComponent } from '../lean-indicator/lean-indicator.component';
 
 /**
@@ -155,7 +156,7 @@ export class DepthTableComponent {
     const servers = this.servers();
     return m.ranks.map((rank, ri) => {
       const vals = servers.map(s => m.byServer[s]?.[metric]?.[ri] ?? null);
-      return { rank, raw: vals, cells: vals.map(v => extremeCell(vals, v, v == null ? '—' : `${v}M`)) };
+      return { rank, raw: vals, cells: vals.map(v => extremeCell(vals, v, v == null ? '—' : formatMillions(v))) };
     });
   });
 

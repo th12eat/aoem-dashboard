@@ -112,7 +112,7 @@
             <b>{{ 'widget.countdown.pending' | translate }}</b>
           }
           @case ('live') {
-            <span class="evt-live-dot"></span><b>{{ liveLabelKey() | translate }}</b>
+            <span class="evt-live-dot" [style.background]="liveDotColor()" [style.box-shadow]="liveDotColor() ? '0 0 6px ' + liveDotColor() : null"></span><b>{{ liveLabelKey() | translate }}</b>
           }
           @case ('over') {
             <b>{{ 'widget.countdown.complete' | translate }}</b>

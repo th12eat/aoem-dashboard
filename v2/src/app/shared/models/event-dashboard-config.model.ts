@@ -192,6 +192,17 @@ export interface CountdownStage {
    * Day offsets take precedence when both are set. */
   startDate?: string;
   endDate?: string;
+  /** When true, this stage ENDS at the actual invasion completion time
+   * (meta.invasionEnd) rather than its day offset — and the NEXT stage begins
+   * there. Lets the Behemoth Attack-Defense window close as soon as the ~90-min
+   * invasions finish (Day 5), handing straight to Recovery, instead of running
+   * the whole day offset. Falls back to the day offset when no invasion time is
+   * set on the occurrence. */
+  endsAtInvasion?: boolean;
+  /** Override for the live-status dot colour while this stage is active (CSS
+   * colour). Defaults to the red "live" dot; Recovery uses green so the
+   * post-invasion wind-down doesn't read as an active battle. */
+  liveDotColor?: string;
 }
 
 /** A dynamic ATTACKING/DEFENDING badge driven by who leads the prep tug. The
