@@ -25,7 +25,7 @@ import { fmtServer, ourServerNumber } from '@shared/utils/corners';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
-      <div class="kvk-tag">Admin · Control Center</div>
+      <div class="kvk-tag"><a class="ae-back" routerLink="/admin">← Admin</a> · Events</div>
       <h1 class="kvk-title">EVENT ADMIN</h1>
       <div class="kvk-subtitle">Settings · every occurrence, past and present · create / publish / edit</div>
     </header>
@@ -120,6 +120,10 @@ import { fmtServer, ourServerNumber } from '@shared/utils/corners';
     `
       :host {
         display: block;
+      }
+      .ae-back {
+        color: var(--text-muted);
+        text-decoration: none;
       }
       .ae {
         max-width: var(--w-content);

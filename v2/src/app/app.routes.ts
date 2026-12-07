@@ -54,17 +54,27 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/profile/profile.page').then(m => m.ProfilePage),
   },
   {
-    // /admin IS the control center: meta-settings + the single chronological
-    // list of all occurrences (create / publish / edit / delete). The old thin
-    // hub is retired; /admin/events stays as an alias for existing links.
+    // /admin is the settings-style HUB: a card grid routing to each area. The
+    // event list + lifecycle actions live at /admin/events; members + Catherine
+    // are super_admin-only sections.
     path: 'admin',
+    canActivate: [requireAuth, requireCapability('edit-live-state')],
+    loadComponent: () => import('@pages/admin/hub/admin-hub.page').then(m => m.AdminHubPage),
+  },
+  {
+    path: 'admin/events',
     canActivate: [requireAuth, requireCapability('edit-live-state')],
     loadComponent: () => import('@pages/admin/events/admin-events.page').then(m => m.AdminEventsPage),
   },
   {
-    path: 'admin/events',
-    redirectTo: 'admin',
-    pathMatch: 'full',
+    path: 'admin/members',
+    canActivate: [requireAuth, requireCapability('manage-members')],
+    loadComponent: () => import('@pages/admin/members/admin-members.page').then(m => m.AdminMembersPage),
+  },
+  {
+    path: 'admin/catherine',
+    canActivate: [requireAuth, requireCapability('manage-catherine')],
+    loadComponent: () => import('@pages/admin/catherine/admin-catherine.page').then(m => m.AdminCatherinePage),
   },
   {
     path: 'admin/:slug/data/:date',
