@@ -86,19 +86,20 @@ export function toNumericValue(input: unknown): NumericValue {
 }
 
 /**
- * Normalise any human-entered power/merit figure to the "value in millions"
- * convention the Server Depth table stores (e.g. 487 means 487M). Accepts:
- *   • already-in-millions decimals  — "300.15"      → 300.15
- *   • magnitude shorthand           — "300.15M"/"1.2B" → 300.15 / 1200
- *   • grouped full numbers          — "300,150,000" → 300.15
- *   • bare full numbers             — "300150000"   → 300.15
- * A magnitude suffix is always absolute (÷1e6). With no suffix, a value ≥ 1e5
- * is treated as a full raw number (÷1e6) while a smaller one is taken as already
- * being in millions — the two ranges never overlap for real depth figures (a
- * single player is never 100,000M = 100B, and a raw figure is always ≥ 1e6).
- * Returns NaN for blanks/placeholders. */
-export function parseToMillions(input: unknown): number {
-  if (typeof input === 'number') return Number.isFinite(input) ? (input >= 1e5 ? input / 1e6 : input) : NaN;
+ * Normalise any human-entered game figure to a chosen DISPLAY UNIT (the amount
+ * one unit represents in raw points — 1e6 for "millions", 1e9 for "billions").
+ * This is the one shared rule every points editor uses, so the accepted formats
+ * are identical across KvK editors:
+ *   • bare value already in the unit  — "300.15"        → 300.15
+ *   • magnitude shorthand (absolute)  — "300.15M"/"1.2B" → scaled into the unit
+ *   • grouped full raw number         — "300,150,000"   → scaled into the unit
+ *   • bare full raw number            — "300150000"     → scaled into the unit
+ * A magnitude suffix is always absolute (÷unit). With no suffix, a value ≥ 1e5
+ * is treated as a full raw number (÷unit) while a smaller one is taken as already
+ * in the unit — the two ranges never overlap for real figures (a value entered
+ * "in units" is tiny, a raw point count is ≥ 1e6). NaN for blanks/placeholders. */
+export function parseToUnit(input: unknown, unit: number): number {
+  if (typeof input === 'number') return Number.isFinite(input) ? (input >= 1e5 ? input / unit : input) : NaN;
   if (typeof input !== 'string') return NaN;
   const s = input.trim().replace(/[,\s]/g, '').replace(/^[~≈]/, '');
   if (!s) return NaN;
@@ -106,8 +107,19 @@ export function parseToMillions(input: unknown): number {
   if (!m) return NaN;
   const n = parseFloat(m[1]);
   if (!Number.isFinite(n)) return NaN;
-  if (m[2]) return (n * UNIT_MULT[m[2].toLowerCase()]) / 1e6;
-  return n >= 1e5 ? n / 1e6 : n;
+  if (m[2]) return (n * UNIT_MULT[m[2].toLowerCase()]) / unit;
+  return n >= 1e5 ? n / unit : n;
+}
+
+/** {@link parseToUnit} fixed to the "value in millions" unit (Server Depth). */
+export function parseToMillions(input: unknown): number {
+  return parseToUnit(input, 1e6);
+}
+
+/** {@link parseToUnit} fixed to the "value in billions" unit (prep stage points,
+ * Behemoth score — anything stored/displayed in billions). */
+export function parseToBillions(input: unknown): number {
+  return parseToUnit(input, 1e9);
 }
 
 /** Display a "value in millions" figure as "###.##M" (≤2 decimals, trailing

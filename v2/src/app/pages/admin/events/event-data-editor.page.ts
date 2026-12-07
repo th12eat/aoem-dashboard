@@ -15,7 +15,7 @@ import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } f
 import { rankByDesc } from '@shared/utils/derive-ranks';
 import { buildTemplate, applyCsv } from '@shared/utils/event-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
-import { parseGameNumber, parseToMillions, formatMillions } from '@shared/utils/numeric';
+import { parseGameNumber, parseToMillions, parseToBillions, parseToUnit, formatMillions } from '@shared/utils/numeric';
 import type { AllianceHoldings } from '@shared/models/map.model';
 import type { Kingdom } from '@shared/models/event-data.model';
 import { EditableGridComponent, type GridColumn, type GridRow } from './sections/editable-grid.component';
@@ -353,13 +353,13 @@ interface SetupServer {
                       </select>
                     </label>
                     @if (!calcIsInvasion()) {
-                      <label><span class="de-us">This stage — Us (B)</span><input type="number" step="0.001" [value]="calcOursStage()" (input)="calcOursStage.set($any($event.target).value)" /></label>
+                      <label><span class="de-us">This stage — Us (B)</span><input type="text" inputmode="decimal" placeholder="e.g. 3.98 or 3.98B" [value]="calcOursStage()" (input)="calcOursStage.set($any($event.target).value)" /></label>
                     }
-                    <label><span class="de-us">{{ calcIsInvasion() ? 'Final total — Us (B)' : 'Grand total — Us (B)' }}</span><input type="number" step="0.001" [value]="calcOursTotal()" (input)="calcOursTotal.set($any($event.target).value)" /></label>
+                    <label><span class="de-us">{{ calcIsInvasion() ? 'Final total — Us (B)' : 'Grand total — Us (B)' }}</span><input type="text" inputmode="decimal" placeholder="e.g. 63.9 or 63.9B" [value]="calcOursTotal()" (input)="calcOursTotal.set($any($event.target).value)" /></label>
                     @if (!calcIsInvasion()) {
-                      <label><span class="de-opp">This stage — Opp (B)</span><input type="number" step="0.001" [value]="calcOppStage()" (input)="calcOppStage.set($any($event.target).value)" /></label>
+                      <label><span class="de-opp">This stage — Opp (B)</span><input type="text" inputmode="decimal" placeholder="e.g. 3.98 or 3.98B" [value]="calcOppStage()" (input)="calcOppStage.set($any($event.target).value)" /></label>
                     }
-                    <label><span class="de-opp">{{ calcIsInvasion() ? 'Final total — Opp (B)' : 'Grand total — Opp (B)' }}</span><input type="number" step="0.001" [value]="calcOppTotal()" (input)="calcOppTotal.set($any($event.target).value)" /></label>
+                    <label><span class="de-opp">{{ calcIsInvasion() ? 'Final total — Opp (B)' : 'Grand total — Opp (B)' }}</span><input type="text" inputmode="decimal" placeholder="e.g. 63.9 or 63.9B" [value]="calcOppTotal()" (input)="calcOppTotal.set($any($event.target).value)" /></label>
                     <button type="button" class="de-calc-btn" (click)="reconcileStages()">↻ Reconcile</button>
                   </div>
                   @if (calcIsInvasion()) {
@@ -632,6 +632,11 @@ export class EventDataEditorPage {
   /** Per-metric raw-row buffer for the Server Depth grids (power/merits), so a
    * keystroke isn't reformatted/parsed mid-entry. Cleared on doc (re)load. */
   private readonly depthBuf = signal<Partial<Record<'power' | 'merits', GridRow[]>>>({});
+  /** Raw-row buffers for the prep-stage + alliance-points grids, same purpose:
+   * suffix/decimal input (e.g. "3.98B") must survive keystrokes without being
+   * reparsed mid-entry. Cleared on doc (re)load. */
+  private readonly stageBuf = signal<GridRow[] | null>(null);
+  private readonly alliancePtsBuf = signal<GridRow[] | null>(null);
   /** Lossless compact form of an absolute number for first display: keeps full
    * precision (3.98e9 → "3.98B", 300.1e6 → "300.1M"), unlike formatCompact's
    * 1-decimal rounding. */
@@ -1005,6 +1010,8 @@ export class EventDataEditorPage {
     this.scoreBuf.set({});
     this.purityBuf.set({});
     this.depthBuf.set({});
+    this.stageBuf.set(null);
+    this.alliancePtsBuf.set(null);
   }
 
   private readDraft(): Doc | null {
@@ -1025,6 +1032,8 @@ export class EventDataEditorPage {
     this.scoreBuf.set({});
     this.purityBuf.set({});
     this.depthBuf.set({});
+    this.stageBuf.set(null);
+    this.alliancePtsBuf.set(null);
     this.saveErr.set(false);
     this.saveMsg.set('↩ Draft restored — review, then Save to persist.');
   }
@@ -1190,6 +1199,9 @@ export class EventDataEditorPage {
     ];
   }
   stageRows(): GridRow[] {
+    // Mid-edit buffer so a suffixed/decimal keystroke isn't reparsed mid-entry.
+    const buf = this.stageBuf();
+    if (buf) return buf;
     const stages = this.prepStageList();
     const rows: GridRow[] = stages.map((s, i) => ({
       stage: `${i + 1} · ${s.label}`,
@@ -1201,8 +1213,14 @@ export class EventDataEditorPage {
     return rows;
   }
   setStages(rows: GridRow[]): void {
+    this.stageBuf.set(rows); // keep literal keystrokes until (re)load
     const labels = this.prepStageList().map(s => s.label);
-    const stages = rows.map((r, i) => ({ label: labels[i] ?? '', ours: Number(r['ours']) || 0, opp: Number(r['opp']) || 0 }));
+    // Accept full digits or K/M/B shorthand per cell; stored in billions.
+    const toB = (v: unknown) => {
+      const b = parseToBillions(v);
+      return Number.isFinite(b) ? b : 0;
+    };
+    const stages = rows.map((r, i) => ({ label: labels[i] ?? '', ours: toB(r['ours']), opp: toB(r['opp']) }));
     this.writePrep(stages);
   }
 
@@ -1246,7 +1264,13 @@ export class EventDataEditorPage {
   reconcileStages(): void {
     const stages = this.prepStageList().map(s => ({ ...s }));
     const idx = Math.max(0, Math.min(this.calcStage(), stages.length - 1));
-    const num = (v: string) => (v.trim() === '' ? null : Number(v));
+    // Accept full digits or K/M/B shorthand (standard across all points editors);
+    // values are stored in BILLIONS. Blank → null (skip that side).
+    const num = (v: string) => {
+      if (v.trim() === '') return null;
+      const b = parseToBillions(v);
+      return Number.isFinite(b) ? b : null;
+    };
     const invIdx = this.invasionIdx();
     const invasion = idx === invIdx && invIdx >= 0;
     let warned = false;
@@ -1331,6 +1355,9 @@ export class EventDataEditorPage {
     return this.isPrep() ? 8 : 4;
   }
   alliancePtsRows(): GridRow[] {
+    // Mid-edit buffer so a suffixed/decimal keystroke isn't reparsed mid-entry.
+    const buf = this.alliancePtsBuf();
+    if (buf) return buf;
     const sides = this.alliancePtsSides();
     const existing = (this.doc()['alliancePoints'] as Doc[] | undefined) ?? [];
     const ptsByTag = new Map(existing.map(r => [String(r['tag'] ?? ''), String(r['points'] ?? '')]));
@@ -1345,20 +1372,24 @@ export class EventDataEditorPage {
     });
   }
   setAlliancePts(rows: GridRow[]): void {
+    this.alliancePtsBuf.set(rows); // keep literal keystrokes until (re)load
     const sides = this.alliancePtsSides();
-    const entries = rows.map((r, i) => ({ tag: sides[i]?.tag ?? '', points: r['points'], side: sides[i]?.side }));
+    // Normalise each entry to raw points: full digits or K/M/B shorthand (the
+    // standard across every points editor). parseToUnit with unit=1 keeps a
+    // bare full number as-is while scaling a suffix to absolute points.
+    const toRaw = (v: unknown) => {
+      const n = parseToUnit(v, 1);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const entries = rows.map((r, i) => ({ tag: sides[i]?.tag ?? '', points: toRaw(r['points']), side: sides[i]?.side }));
     this.patch('alliancePoints', entries);
     // TME's dashboard "Alliance Rankings" reads prep.ourRankings / oppRankings
     // (the normalizer re-ranks them), NOT alliancePoints — so for prep events we
     // ALSO mirror these points into those arrays as {tag, prepPoints}. Without
     // this the rankings card never updates after an edit.
     if (this.isPrep()) {
-      const toNum = (v: unknown) => {
-        const n = Number(String(v ?? '').replace(/[,\s]/g, ''));
-        return Number.isFinite(n) ? n : 0;
-      };
       const forSide = (side: 'us' | 'opp') =>
-        entries.filter(e => e.side === side && e.tag).map(e => ({ tag: e.tag, prepPoints: toNum(e.points) }));
+        entries.filter(e => e.side === side && e.tag).map(e => ({ tag: e.tag, prepPoints: e.points }));
       const prep = this.obj(this.doc()['prep']);
       this.patch('prep', { ...prep, ourRankings: forSide('us'), oppRankings: forSide('opp') });
     }
