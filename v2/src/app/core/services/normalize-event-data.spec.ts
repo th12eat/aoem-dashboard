@@ -132,4 +132,20 @@ describe('normalizeEventData', () => {
     expect(() => normalizeEventData('nonsense')).not.toThrow();
     expect(normalizeEventData(42).schemaVersion).toBe(0);
   });
+
+  it('leaves invasionEnd undefined when no atkDef time is set', () => {
+    expect(data.meta.invasionEnd).toBeUndefined();
+  });
+
+  it('derives invasionEnd as the latest phase window end (range or +90m)', () => {
+    const withAtk = normalizeEventData({
+      ...RAW,
+      atkDef: {
+        attack: { coord: '512,640', date: '2026-11-06', time: '19:00–20:30 UTC' }, // ends 20:30
+        defense: { coord: '600,600', date: '2026-11-06', time: '13:00 UTC' }, // start only → +90m = 14:30
+      },
+    });
+    // latest end = attack's 20:30 UTC on 2026-11-06
+    expect(withAtk.meta.invasionEnd).toBe('2026-11-06T20:30:00.000Z');
+  });
 });

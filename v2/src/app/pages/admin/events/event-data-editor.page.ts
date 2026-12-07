@@ -15,7 +15,7 @@ import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } f
 import { rankByDesc } from '@shared/utils/derive-ranks';
 import { buildTemplate, applyCsv } from '@shared/utils/event-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
-import { parseGameNumber } from '@shared/utils/numeric';
+import { parseGameNumber, parseToMillions, formatMillions } from '@shared/utils/numeric';
 import type { AllianceHoldings } from '@shared/models/map.model';
 import type { Kingdom } from '@shared/models/event-data.model';
 import { EditableGridComponent, type GridColumn, type GridRow } from './sections/editable-grid.component';
@@ -629,6 +629,9 @@ export class EventDataEditorPage {
    * 'us'/'them'. Cleared on doc (re)load so the stored value drives display. */
   private readonly scoreBuf = signal<Record<string, string>>({});
   private readonly purityBuf = signal<Record<string, string>>({});
+  /** Per-metric raw-row buffer for the Server Depth grids (power/merits), so a
+   * keystroke isn't reformatted/parsed mid-entry. Cleared on doc (re)load. */
+  private readonly depthBuf = signal<Partial<Record<'power' | 'merits', GridRow[]>>>({});
   /** Lossless compact form of an absolute number for first display: keeps full
    * precision (3.98e9 → "3.98B", 300.1e6 → "300.1M"), unlike formatCompact's
    * 1-decimal rounding. */
@@ -1001,6 +1004,7 @@ export class EventDataEditorPage {
     // Loaded doc drives the score/purity inputs — drop any stale edit buffers.
     this.scoreBuf.set({});
     this.purityBuf.set({});
+    this.depthBuf.set({});
   }
 
   private readDraft(): Doc | null {
@@ -1020,6 +1024,7 @@ export class EventDataEditorPage {
     this.pendingDraft.set(null);
     this.scoreBuf.set({});
     this.purityBuf.set({});
+    this.depthBuf.set({});
     this.saveErr.set(false);
     this.saveMsg.set('↩ Draft restored — review, then Save to persist.');
   }
@@ -1519,16 +1524,24 @@ export class EventDataEditorPage {
     ];
   }
   depthRows(metric: 'power' | 'merits'): GridRow[] {
+    // Mid-edit: show the literal keystrokes so re-deriving from the doc can't
+    // fight the cursor (e.g. a half-typed "300." would parse to NaN). Cleared on
+    // (re)load, after which the stored value-in-millions drives display.
+    const buf = this.depthBuf()[metric];
+    if (buf) return buf;
     const byServer = this.obj(this.obj(this.doc()['serverDepth'])['byServer']);
     return this.setup().map(s => {
       const entry = this.obj(byServer[fmtServer(s.num, 'spaced')]);
       const vals = (entry[metric] as number[] | undefined) ?? [];
       const row: GridRow = { color: this.serverColor(s), server: fmtServer(s.num, 'full') };
-      this.depthRanks().forEach((_, i) => (row[`r${i}`] = vals[i] != null ? String(vals[i]) : ''));
+      // Show the stored value-in-millions as "###.##M" so the editor matches the
+      // dashboard; blank stays blank.
+      this.depthRanks().forEach((_, i) => (row[`r${i}`] = vals[i] != null ? formatMillions(vals[i]) : ''));
       return row;
     });
   }
   setDepth(metric: 'power' | 'merits', rows: GridRow[]): void {
+    this.depthBuf.update(b => ({ ...b, [metric]: rows })); // remember literal text
     const servers = this.setup();
     const ranks = this.depthRanks();
     const cur = this.obj(this.doc()['serverDepth']);
@@ -1538,7 +1551,12 @@ export class EventDataEditorPage {
       if (!num) return;
       const name = fmtServer(num, 'spaced');
       const entry = this.obj(byServer[name]);
-      entry[metric] = ranks.map((_, j) => Number(r[`r${j}`]) || 0);
+      // Normalise any entered format (###.## / ###.##M / ###,###,### / ######)
+      // to the stored value-in-millions convention; blank/junk → 0.
+      entry[metric] = ranks.map((_, j) => {
+        const m = parseToMillions(r[`r${j}`]);
+        return Number.isFinite(m) ? m : 0;
+      });
       byServer[name] = entry;
     });
     this.patch('serverDepth', { ranks, byServer });

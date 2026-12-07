@@ -45,8 +45,8 @@ export const BEHEMOTH_CONFIG: EventDashboardConfig = {
     stages: [
       { id: 'matchmaking', fromLabelKey: 'behemoth.stage.mmStart', toLabelKey: 'behemoth.stage.tamingStart', liveLabelKey: 'behemoth.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
       { id: 'taming', fromLabelKey: 'behemoth.stage.tamingStart', toLabelKey: 'behemoth.stage.atkDefStart', liveLabelKey: 'behemoth.stage.tamingLive', startDayOffset: 1, endDayOffset: 4 },
-      { id: 'atkdef', fromLabelKey: 'behemoth.stage.atkDefStart', toLabelKey: 'behemoth.stage.recoveryStart', liveLabelKey: 'behemoth.stage.atkDefLive', startDayOffset: 4, endDayOffset: 6 },
-      { id: 'recovery', fromLabelKey: 'behemoth.stage.recoveryStart', toLabelKey: 'behemoth.stage.ends', liveLabelKey: 'behemoth.stage.recoveryLive', startDayOffset: 6, endDayOffset: 8 },
+      { id: 'atkdef', fromLabelKey: 'behemoth.stage.atkDefStart', toLabelKey: 'behemoth.stage.recoveryStart', liveLabelKey: 'behemoth.stage.atkDefLive', startDayOffset: 4, endDayOffset: 6, endsAtInvasion: true },
+      { id: 'recovery', fromLabelKey: 'behemoth.stage.recoveryStart', toLabelKey: 'behemoth.stage.ends', liveLabelKey: 'behemoth.stage.recoveryLive', startDayOffset: 6, endDayOffset: 8, liveDotColor: '#22c55e' },
     ],
     // Trial of Scion — four fixed 30-min windows during Beast Taming (Days 2–4).
     badge: {

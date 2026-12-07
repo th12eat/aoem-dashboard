@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toNumericValue, formatCompact, parseGameNumber } from './numeric';
+import { toNumericValue, formatCompact, parseGameNumber, parseToMillions, formatMillions } from './numeric';
 
 describe('parseGameNumber', () => {
   it('parses every human format to an absolute number', () => {
@@ -48,6 +48,43 @@ describe('toNumericValue', () => {
     expect(Number.isNaN(toNumericValue(null).value)).toBe(true);
     expect(toNumericValue(undefined).display).toBe('—');
     expect(Number.isNaN(toNumericValue({}).value)).toBe(true);
+  });
+});
+
+describe('parseToMillions', () => {
+  it('accepts every format and normalises to a value-in-millions', () => {
+    // 300.15M expressed four ways → all 300.15
+    expect(parseToMillions('300.15')).toBeCloseTo(300.15); // already millions
+    expect(parseToMillions('300.15M')).toBeCloseTo(300.15); // shorthand
+    expect(parseToMillions('300,150,000')).toBeCloseTo(300.15); // grouped full
+    expect(parseToMillions('300150000')).toBeCloseTo(300.15); // bare full
+    // whole-number millions round-trip cleanly
+    expect(parseToMillions('487')).toBe(487);
+    expect(parseToMillions('487M')).toBe(487);
+    expect(parseToMillions('487,000,000')).toBe(487);
+    expect(parseToMillions('487000000')).toBe(487);
+    // billions shorthand → thousands of millions
+    expect(parseToMillions('1.2B')).toBeCloseTo(1200);
+    // raw number input (≥1e5 → full number; small → already millions)
+    expect(parseToMillions(487000000)).toBe(487);
+    expect(parseToMillions(487)).toBe(487);
+  });
+  it('returns NaN for blanks / junk', () => {
+    expect(Number.isNaN(parseToMillions(''))).toBe(true);
+    expect(Number.isNaN(parseToMillions('—'))).toBe(true);
+    expect(Number.isNaN(parseToMillions('TBD'))).toBe(true);
+  });
+});
+
+describe('formatMillions', () => {
+  it('renders a value-in-millions as ###.##M, trimming trailing zeros', () => {
+    expect(formatMillions(487)).toBe('487M');
+    expect(formatMillions(300.15)).toBe('300.15M');
+    expect(formatMillions(300.1)).toBe('300.1M');
+    expect(formatMillions(300)).toBe('300M');
+  });
+  it('returns a dash for non-finite input', () => {
+    expect(formatMillions(NaN)).toBe('—');
   });
 });
 

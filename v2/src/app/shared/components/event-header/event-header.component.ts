@@ -111,10 +111,25 @@ export class EventHeaderComponent {
       if (date) return Date.parse(`${date}T00:00:00Z`);
       return NaN;
     };
-    return this.stages().map(s => ({
+    const stages = this.stages();
+    const invEnd = Date.parse(this.data()?.invasionEnd ?? '');
+    const bounds = stages.map(s => ({
       startMs: toMs(s.startDayOffset, s.startDate),
       endMs: toMs(s.endDayOffset, s.endDate),
     }));
+    // A stage flagged endsAtInvasion closes at the real invasion completion
+    // time (if known) instead of running its whole day offset — and the NEXT
+    // stage (Recovery) starts there. So the ~90-min invasion hands straight to
+    // Recovery. No-op when the occurrence has no invasion time set.
+    if (Number.isFinite(invEnd)) {
+      stages.forEach((s, i) => {
+        if (s.endsAtInvasion && invEnd < bounds[i].endMs) {
+          bounds[i].endMs = invEnd;
+          if (bounds[i + 1]) bounds[i + 1].startMs = invEnd;
+        }
+      });
+    }
+    return bounds;
   });
 
   /** The active stage index by wall-clock: the last stage whose start ≤ now.
@@ -181,6 +196,14 @@ export class EventHeaderComponent {
     const i = this.activeStageIdx();
     if (st.length && i >= 0 && i < st.length) return st[i].liveLabelKey;
     return 'widget.countdown.live';
+  });
+
+  /** Live-status dot colour for the active stage (config override, e.g. Recovery
+   * green). Null → the default red dot. */
+  readonly liveDotColor = computed(() => {
+    const st = this.stages();
+    const i = this.activeStageIdx();
+    return st.length && i >= 0 && i < st.length ? (st[i].liveDotColor ?? null) : null;
   });
 
   readonly countdown = computed(() => {

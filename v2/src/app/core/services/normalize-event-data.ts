@@ -76,6 +76,7 @@ function normalizeMeta(raw: Raw): EventMeta {
     scionStart: c['scionStart'] === 'them' ? 'them' : 'us',
     notes: str(c['notes']),
     eventOver: c['eventOver'] === true,
+    invasionEnd: invasionEndIso(raw['atkDef']),
     // Prep standing for the header's attack/defense badge: "started" once any
     // PREP stage has points; totals sum the prep stages only (Invasion excluded
     // so it can't flip the badge).
@@ -83,6 +84,38 @@ function normalizeMeta(raw: Raw): EventMeta {
     prepOursTotal: hasPrep ? round3(prepOnlyOurs) : undefined,
     prepOppTotal: hasPrep ? round3(prepOnlyOpp) : undefined,
   };
+}
+
+/** Derive the invasion COMPLETION timestamp from the Attack-Defense windows:
+ * for each phase take its `date` + the END of its `time` window (the second
+ * HH:MM if the label is a range like "19:00–20:30 UTC", else the first HH:MM
+ * +90 min — a Behemoth invasion lasts at most 90 minutes), and return the
+ * LATEST across attack/defense as an ISO string. Undefined when no usable
+ * date+time is set, so the header falls back to the stage day offset. */
+function invasionEndIso(raw: unknown): string | undefined {
+  const b = asObject(raw);
+  const phaseEnd = (p: unknown): number => {
+    const o = asObject(p);
+    const date = str(o['date']); // YYYY-MM-DD (date input)
+    const time = str(o['time']); // free-text, e.g. "19:00–20:30 UTC"
+    if (!date) return NaN;
+    const hhmm = time.match(/(\d{1,2}):(\d{2})/g) ?? [];
+    if (!hhmm.length) return NaN;
+    const toMin = (s: string | undefined): number => {
+      if (!s) return NaN;
+      const [h, m] = s.split(':').map(Number);
+      return h * 60 + m;
+    };
+    const startMin = toMin(hhmm[0]);
+    if (!Number.isFinite(startMin)) return NaN;
+    // range end if given, else start + 90 min (max invasion length)
+    const endMin = hhmm[1] ? toMin(hhmm[1]) : startMin + 90;
+    const base = Date.parse(`${date}T00:00:00Z`);
+    return Number.isFinite(base) ? base + endMin * 60000 : NaN;
+  };
+  const ends = [phaseEnd(b['attack']), phaseEnd(b['defense'])].filter(Number.isFinite);
+  if (!ends.length) return undefined;
+  return new Date(Math.max(...ends)).toISOString();
 }
 
 /** Lookup from server name → its kingdom identity/colour (data-driven). */

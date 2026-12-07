@@ -58,6 +58,11 @@ export interface EventMeta {
    * The windows then alternate each slot. Defaults to 'us' (the dev logic tends
    * to start on the lowest server #, usually us). Admin-toggleable. */
   scionStart?: 'us' | 'them';
+  /** ISO timestamp when the Behemoth Attack-Defense invasions finish (the latest
+   * phase's window end). Derived from atkDef date+time by the normalizer; lets
+   * the header flip from Attack-Defense to Recovery as soon as the ~90-min
+   * invasions complete. Undefined when no invasion time is set. */
+  invasionEnd?: string;
   notes: string;
   eventOver: boolean;
   /** Prep-war standing (TME): whether prep has begun and the summed totals, so
