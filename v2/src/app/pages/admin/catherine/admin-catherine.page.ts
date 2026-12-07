@@ -1,31 +1,30 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { SupabaseService } from '@core/services/supabase.service';
+import { CatherineStore, type EventRow, type GuildConfigRow } from '@core/catherine/catherine.store';
+import { GuildConfigSchema, type EventRecord, type GuildConfig } from '@core/catherine/catherine.schema';
+import { GuildConfigEditorComponent } from './guild-config-editor.component';
+import { EventEditorComponent } from './event-editor.component';
 
-interface GuildRow {
-  guildId: string;
-  doc: Record<string, unknown>;
-}
-interface EventRow {
-  guildId: string;
-  id: string;
-  doc: Record<string, unknown>;
-}
+/** What the page is currently showing: the roster, or one of the two editors. */
+type View =
+  | { mode: 'list' }
+  | { mode: 'config'; guildId: string; config: GuildConfig }
+  | { mode: 'event'; guildId: string; event: EventRecord | null };
 
 /**
- * Catherine (super_admin) — the dashboard liaison for the Discord bot. Reads the
- * shared Supabase tables (catherine_guild_config / catherine_events) the bot
- * uses, so this is where the bot's data is seeded and edited now that Catherine
+ * Catherine (super_admin) — the dashboard liaison for the Discord bot. Reads and
+ * WRITES the shared Supabase tables (catherine_guild_config / catherine_events)
+ * the bot consumes, so this is the primary data-entry surface now that Catherine
  * runs on DATA_SOURCE=supabase. RLS gates these tables to super_admin.
  *
- * FIRST CUT: surfaces the current guild config + scheduled events (read-only),
- * with a clear empty state for a fresh install. Full config/event editor forms
- * are the next step — this establishes the page, the live read, and the
- * seeding entry point.
+ * The page is a roster of configured guilds + their scheduled events, with
+ * full structured editors for the guild config and each event (the 8-type
+ * schedule union + all KvK overrides). A fresh install starts empty; "Add a
+ * guild" seeds the first guild_config row so the scheduler has something to run.
  */
 @Component({
   selector: 'app-admin-catherine',
-  imports: [RouterLink],
+  imports: [RouterLink, GuildConfigEditorComponent, EventEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -41,59 +40,93 @@ interface EventRow {
         <p class="ac-err">{{ error() }}</p>
         <p class="ac-muted">
           If this says the table doesn't exist, run <code>catherine/supabase/01-catherine-tables.sql</code> in Supabase.
+          If it's a permission error, your account needs the <code>super_admin</code> role.
         </p>
       } @else {
-        <section class="ac-card">
-          <h3>Guild configuration</h3>
-          @if (guilds().length === 0) {
-            <p class="ac-empty">
-              🪄 No guild configured yet. Catherine does nothing until a guild has a board channel set.
-              Guild-config and event editors land here next; for now, seed a guild via the bot's local admin
-              or the seed script.
-            </p>
-          } @else {
-            @for (g of guilds(); track g.guildId) {
-              <div class="ac-guild">
-                <div class="ac-guild-h">
-                  <span class="ac-guild-id">Guild {{ g.guildId }}</span>
-                  <span class="ac-pill" [class.ok]="hasBoard(g)">
-                    {{ hasBoard(g) ? 'board set' : 'no board channel' }}
-                  </span>
-                </div>
-                <dl class="ac-kv">
-                  <dt>Board channel</dt>
-                  <dd>{{ str(g.doc['board_channel_id']) || '—' }}</dd>
-                  <dt>Member role</dt>
-                  <dd>{{ str(g.doc['server_member_role_id']) || '—' }}</dd>
-                  <dt>Alliances</dt>
-                  <dd>{{ allianceKeys(g) || '—' }}</dd>
-                </dl>
+        @switch (view().mode) {
+          @case ('config') {
+            <app-guild-config-editor
+              [guildId]="asConfig().guildId"
+              [config]="asConfig().config"
+              (saved)="onConfigSaved(asConfig().guildId, $event)"
+              (cancelled)="backToList()"
+            />
+          }
+          @case ('event') {
+            <app-event-editor
+              [guildId]="asEvent().guildId"
+              [event]="asEvent().event"
+              (saved)="onEventSaved()"
+              (cancelled)="backToList()"
+            />
+          }
+          @default {
+            <section class="ac-card">
+              <div class="ac-card-h">
+                <h3>Guild configuration</h3>
+                <button type="button" class="ac-add" (click)="newGuild()">+ Add a guild</button>
               </div>
-            }
-          }
-        </section>
-
-        <section class="ac-card">
-          <h3>Scheduled events <span class="ac-count">{{ events().length }}</span></h3>
-          @if (events().length === 0) {
-            <p class="ac-empty">No events yet.</p>
-          } @else {
-            <table class="ac-tbl">
-              <thead>
-                <tr><th>Name</th><th>Scope</th><th>Schedule</th></tr>
-              </thead>
-              <tbody>
-                @for (e of events(); track e.id) {
-                  <tr>
-                    <td>{{ str(e.doc['name']) }}</td>
-                    <td class="ac-scope">{{ str(e.doc['scope']) }}</td>
-                    <td class="ac-sched">{{ scheduleType(e) }}</td>
-                  </tr>
+              @if (guilds().length === 0) {
+                <p class="ac-empty">
+                  🪄 No guild configured yet. Catherine does nothing until a guild has a board channel set.
+                  Click <strong>Add a guild</strong> to seed the first config row.
+                </p>
+              } @else {
+                @for (g of guilds(); track g.guildId) {
+                  <div class="ac-guild">
+                    <div class="ac-guild-h">
+                      <span class="ac-guild-id">Guild {{ g.guildId }}</span>
+                      <span class="ac-pill" [class.ok]="hasBoard(g)">
+                        {{ hasBoard(g) ? 'board set' : 'no board channel' }}
+                      </span>
+                      <span class="ac-spacer"></span>
+                      <button type="button" class="ac-ghost" (click)="editGuild(g)">Edit config</button>
+                      <button type="button" class="ac-ghost" (click)="newEvent(g.guildId)">+ Event</button>
+                    </div>
+                    <dl class="ac-kv">
+                      <dt>Board channel</dt>
+                      <dd>{{ g.config.board_channel_id || '—' }}</dd>
+                      <dt>Member role</dt>
+                      <dd>{{ g.config.server_member_role_id || '—' }}</dd>
+                      <dt>Alliances</dt>
+                      <dd>{{ allianceKeys(g) || '—' }}</dd>
+                    </dl>
+                  </div>
                 }
-              </tbody>
-            </table>
+              }
+            </section>
+
+            <section class="ac-card">
+              <h3>Scheduled events <span class="ac-count">{{ events().length }}</span></h3>
+              @if (events().length === 0) {
+                <p class="ac-empty">No events yet. Use <strong>+ Event</strong> on a guild above to add one.</p>
+              } @else {
+                <table class="ac-tbl">
+                  <thead>
+                    <tr><th>Name</th><th>Guild</th><th>Scope</th><th>Schedule</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    @for (e of events(); track e.guildId + '/' + e.id) {
+                      <tr>
+                        <td>{{ e.event.name }}</td>
+                        <td class="ac-gid">{{ e.guildId }}</td>
+                        <td class="ac-scope">{{ e.event.scope }}</td>
+                        <td class="ac-sched">{{ e.event.schedule.type }}</td>
+                        <td class="ac-actions">
+                          <button type="button" class="ac-ghost" (click)="editEvent(e)">Edit</button>
+                          <button type="button" class="ac-del" (click)="removeEvent(e)" [disabled]="busyId() === e.id">✕</button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+              @if (actionMsg()) {
+                <p class="ac-msg" [class.err]="actionErr()">{{ actionMsg() }}</p>
+              }
+            </section>
           }
-        </section>
+        }
       }
     </main>
   `,
@@ -125,8 +158,14 @@ interface EventRow {
         border-radius: 12px;
         padding: 16px;
       }
+      .ac-card-h {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
       .ac-card h3 {
-        margin: 0 0 12px;
+        margin: 0;
         color: var(--kvk-accent);
       }
       .ac-count {
@@ -138,15 +177,49 @@ interface EventRow {
         color: var(--text-secondary);
         line-height: 1.5;
       }
+      .ac-add,
+      .ac-ghost,
+      .ac-del {
+        cursor: pointer;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+        color: var(--text-primary);
+        font: inherit;
+      }
+      .ac-add {
+        padding: 6px 12px;
+        border-color: var(--kvk-accent);
+        color: var(--kvk-accent);
+      }
+      .ac-ghost {
+        padding: 4px 10px;
+        font-size: var(--fs-label);
+        margin-left: 6px;
+      }
+      .ac-del {
+        padding: 4px 9px;
+        color: var(--accent-red);
+        border-color: var(--accent-red-dim);
+        margin-left: 6px;
+      }
+      .ac-del:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
       .ac-guild {
         border: 1px solid var(--border);
         border-radius: 8px;
         padding: 12px;
+        margin-bottom: 10px;
       }
       .ac-guild-h {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        gap: 10px;
+      }
+      .ac-spacer {
+        flex: 1;
       }
       .ac-guild-id {
         font-weight: 700;
@@ -197,70 +270,135 @@ interface EventRow {
         padding: 8px 10px;
         border-bottom: 1px solid var(--border);
       }
+      .ac-gid {
+        font-variant-numeric: tabular-nums;
+        color: var(--text-muted);
+      }
       .ac-scope,
       .ac-sched {
         color: var(--text-secondary);
+      }
+      .ac-actions {
+        white-space: nowrap;
+        text-align: right;
+      }
+      .ac-msg {
+        color: #22c55e;
+        margin: 10px 0 0;
+      }
+      .ac-msg.err {
+        color: var(--accent-red);
       }
     `,
   ],
 })
 export class AdminCatherinePage {
-  private readonly supabase = inject(SupabaseService);
+  private readonly store = inject(CatherineStore);
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  protected readonly guilds = signal<GuildRow[]>([]);
+  protected readonly guilds = signal<GuildConfigRow[]>([]);
+  protected readonly view = signal<View>({ mode: 'list' });
+  protected readonly busyId = signal<string | null>(null);
+  protected readonly actionMsg = signal<string | null>(null);
+  protected readonly actionErr = signal(false);
+
   private readonly eventRows = signal<EventRow[]>([]);
   protected readonly events = computed(() =>
-    [...this.eventRows()].sort((a, b) => str(a.doc['name']).localeCompare(str(b.doc['name']))),
+    [...this.eventRows()].sort((a, b) => a.event.name.localeCompare(b.event.name)),
   );
 
   constructor() {
     void this.load();
   }
 
-  protected str = str;
-  protected hasBoard(g: GuildRow): boolean {
-    return !!g.doc['board_channel_id'];
+  // ── narrowing helpers for the template (@switch can't narrow the union) ──
+  protected asConfig(): Extract<View, { mode: 'config' }> {
+    return this.view() as Extract<View, { mode: 'config' }>;
   }
-  protected allianceKeys(g: GuildRow): string {
-    const a = g.doc['alliances'];
-    return a && typeof a === 'object' ? Object.keys(a).join(', ') : '';
+  protected asEvent(): Extract<View, { mode: 'event' }> {
+    return this.view() as Extract<View, { mode: 'event' }>;
   }
-  protected scheduleType(e: EventRow): string {
-    const s = e.doc['schedule'];
-    return s && typeof s === 'object' ? String((s as { type?: unknown }).type ?? '—') : '—';
+
+  protected hasBoard(g: GuildConfigRow): boolean {
+    return !!g.config.board_channel_id;
+  }
+  protected allianceKeys(g: GuildConfigRow): string {
+    return Object.keys(g.config.alliances ?? {}).join(', ');
+  }
+
+  // ── navigation ──
+  protected backToList(): void {
+    this.view.set({ mode: 'list' });
+  }
+  protected newGuild(): void {
+    // A placeholder guild id the owner replaces with the real Discord guild id
+    // isn't possible — the id is the PK — so prompt for it up front.
+    const id = this.promptGuildId();
+    if (id) this.view.set({ mode: 'config', guildId: id, config: GuildConfigSchema.parse({}) });
+  }
+  protected editGuild(g: GuildConfigRow): void {
+    this.view.set({ mode: 'config', guildId: g.guildId, config: g.config });
+  }
+  protected newEvent(guildId: string): void {
+    this.view.set({ mode: 'event', guildId, event: null });
+  }
+  protected editEvent(e: EventRow): void {
+    this.view.set({ mode: 'event', guildId: e.guildId, event: e.event });
+  }
+
+  /** Browser prompt for the new guild's Discord id — snowflake kept as a string. */
+  private promptGuildId(): string | null {
+    if (typeof window === 'undefined') return null;
+    const id = window.prompt('Discord guild (server) id:')?.trim();
+    if (!id) return null; // cancelled / blank
+    if (!/^\d+$/.test(id)) {
+      window.alert('Guild id must be all digits.');
+      return null;
+    }
+    return id;
+  }
+
+  // ── save callbacks ──
+  protected async onConfigSaved(guildId: string, config: GuildConfig): Promise<void> {
+    // Reflect the new/updated row without a full refetch, then return to the list.
+    const rows = this.guilds().filter(r => r.guildId !== guildId);
+    this.guilds.set([...rows, { guildId, config }].sort((a, b) => a.guildId.localeCompare(b.guildId)));
+    this.backToList();
+  }
+  protected onEventSaved(): void {
+    this.backToList();
+    void this.load(); // simplest correct refresh for the (small) event list
+  }
+
+  protected async removeEvent(e: EventRow): Promise<void> {
+    if (typeof window !== 'undefined' && !window.confirm(`Delete event "${e.event.name}"?`)) return;
+    this.busyId.set(e.id);
+    this.actionMsg.set(null);
+    this.actionErr.set(false);
+    try {
+      await this.store.deleteEvent(e.guildId, e.id);
+      this.eventRows.set(this.eventRows().filter(r => !(r.guildId === e.guildId && r.id === e.id)));
+      this.actionMsg.set(`Deleted "${e.event.name}".`);
+    } catch (err) {
+      this.actionErr.set(true);
+      this.actionMsg.set(err instanceof Error ? err.message : 'Delete failed.');
+    } finally {
+      this.busyId.set(null);
+    }
   }
 
   private async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
     try {
-      const { data: cfgs, error: cfgErr } = await this.supabase.from('catherine_guild_config').select('guild_id, doc');
-      if (cfgErr) throw new Error(cfgErr.message);
-      this.guilds.set(
-        ((cfgs ?? []) as { guild_id: string; doc: Record<string, unknown> }[]).map(r => ({
-          guildId: r.guild_id,
-          doc: r.doc ?? {},
-        })),
-      );
-
-      const { data: evs, error: evErr } = await this.supabase.from('catherine_events').select('guild_id, id, doc');
-      if (evErr) throw new Error(evErr.message);
-      this.eventRows.set(
-        ((evs ?? []) as { guild_id: string; id: string; doc: Record<string, unknown> }[]).map(r => ({
-          guildId: r.guild_id,
-          id: r.id,
-          doc: r.doc ?? {},
-        })),
-      );
+      const [guilds, events] = await Promise.all([this.store.listGuildConfigs(), this.store.listEvents()]);
+      this.guilds.set([...guilds].sort((a, b) => a.guildId.localeCompare(b.guildId)));
+      this.eventRows.set(events);
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : "Failed to load Catherine's data.");
     } finally {
       this.loading.set(false);
     }
   }
-}
-
-/** Null-safe string coercion, shared by the template + the sort comparator. */
-function str(v: unknown): string {
-  return v == null ? '' : String(v);
 }

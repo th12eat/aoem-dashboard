@@ -34,7 +34,8 @@
     "@ngx-translate/http-loader": "^17.0.0",
     "@supabase/supabase-js": "^2.95.3",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^22.1.7",
