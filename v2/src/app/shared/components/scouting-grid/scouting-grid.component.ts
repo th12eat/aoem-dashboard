@@ -93,7 +93,7 @@ interface Card {
                 @for (row of card.rows; track $index) {
                   <tr [class.sg-total]="row.isTotal">
                     <td class="c-rk">{{ row.rank }}</td>
-                    <td class="c-nm">{{ row.name }} <span class="tg">{{ row.tag }}</span></td>
+                    <td class="c-nm"><span class="nm-full">{{ row.name }} </span><span class="tg">{{ row.tag }}</span></td>
                     <td class="c-p" [style.color]="card.color">{{ row.powerText }}</td>
                     @if (showCrossBorder()) {
                       <td class="c-cb">{{ row.cbText }}</td>

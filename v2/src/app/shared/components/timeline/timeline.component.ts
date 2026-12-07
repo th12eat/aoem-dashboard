@@ -77,7 +77,10 @@ interface TimelineOptions {
                      wave is a repeating tile scrolled left by exactly one tile
                      width, so the loop is seamless (no visible restart). -->
                 <div class="sl-line sl-line-wave">
-                  <span class="sl-wave-track" [style.background]="n.dark"></span>
+                  <!-- dark track covers ONLY the unfilled remainder (from the
+                       fill point to the end); the filled part shows just the
+                       squiggle, so no flat grey line runs under the wave. -->
+                  <span class="sl-wave-track" [style.left.%]="n.fillPct" [style.background]="n.dark"></span>
                   <span class="sl-wave-fill" [style.width.%]="n.fillPct">
                     <span class="sl-wave-ink" [style.background-image]="waveUrl(n.bright)"></span>
                   </span>
@@ -103,6 +106,12 @@ interface TimelineOptions {
     `
       :host {
         display: block;
+        /* never let the zone-label row or nodes push the dashboard wider than
+           its container (mobile horizontal-overflow fix) */
+        overflow: hidden;
+      }
+      .sl {
+        min-width: 0;
       }
       .sl-zones {
         position: relative;
@@ -112,6 +121,7 @@ interface TimelineOptions {
       .sl-zone {
         position: absolute;
         transform: translateX(-50%);
+        max-width: 100%;
         font-family: var(--font-ui);
         font-size: 12px;
         font-weight: 700;
@@ -125,7 +135,10 @@ interface TimelineOptions {
         gap: 0;
       }
       .sl-node {
-        flex: 1;
+        flex: 1 1 0;
+        /* let flex items shrink below their content width so N nodes always fit
+           the container instead of forcing horizontal overflow on narrow screens */
+        min-width: 0;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -145,12 +158,12 @@ interface TimelineOptions {
         height: 14px;
         background: none;
       }
-      /* dark track centred in the slot */
+      /* dark track for the UNFILLED remainder: left is set inline to fillPct%,
+         right pinned to the slot end so it never overlaps the filled squiggle. */
       .sl-wave-track {
         position: absolute;
         top: 6px;
-        left: 0;
-        width: 100%;
+        right: 0;
         height: 2px;
         border-radius: 1px;
       }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toNumericValue, formatCompact, parseGameNumber, parseToMillions, formatMillions } from './numeric';
+import { toNumericValue, formatCompact, parseGameNumber, parseToMillions, parseToBillions, formatMillions } from './numeric';
 
 describe('parseGameNumber', () => {
   it('parses every human format to an absolute number', () => {
@@ -73,6 +73,25 @@ describe('parseToMillions', () => {
     expect(Number.isNaN(parseToMillions(''))).toBe(true);
     expect(Number.isNaN(parseToMillions('—'))).toBe(true);
     expect(Number.isNaN(parseToMillions('TBD'))).toBe(true);
+  });
+});
+
+describe('parseToBillions', () => {
+  it('accepts full digits and K/M/B shorthand → value-in-billions', () => {
+    // 3.98B expressed several ways → 3.98
+    expect(parseToBillions('3.98')).toBeCloseTo(3.98); // already billions
+    expect(parseToBillions('3.98B')).toBeCloseTo(3.98); // shorthand
+    expect(parseToBillions('3,980,000,000')).toBeCloseTo(3.98); // grouped full
+    expect(parseToBillions('3980000000')).toBeCloseTo(3.98); // bare full
+    // M shorthand scales down into billions
+    expect(parseToBillions('500M')).toBeCloseTo(0.5);
+    // raw number input
+    expect(parseToBillions(3980000000)).toBeCloseTo(3.98);
+    expect(parseToBillions(3.98)).toBeCloseTo(3.98);
+  });
+  it('returns NaN for blanks / junk', () => {
+    expect(Number.isNaN(parseToBillions(''))).toBe(true);
+    expect(Number.isNaN(parseToBillions('TBD'))).toBe(true);
   });
 });
 
