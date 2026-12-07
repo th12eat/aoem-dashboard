@@ -1534,9 +1534,10 @@ export class EventDataEditorPage {
       const entry = this.obj(byServer[fmtServer(s.num, 'spaced')]);
       const vals = (entry[metric] as number[] | undefined) ?? [];
       const row: GridRow = { color: this.serverColor(s), server: fmtServer(s.num, 'full') };
-      // Show the stored value-in-millions as "###.##M" so the editor matches the
-      // dashboard; blank stays blank.
-      this.depthRanks().forEach((_, i) => (row[`r${i}`] = vals[i] != null ? formatMillions(vals[i]) : ''));
+      // Show the stored value as "###.##M" so the editor matches the dashboard;
+      // parseToMillions first so legacy raw numbers (487000000) also display as
+      // "487M" — re-saving then normalises them in the DB. Blank stays blank.
+      this.depthRanks().forEach((_, i) => (row[`r${i}`] = vals[i] != null ? formatMillions(parseToMillions(vals[i])) : ''));
       return row;
     });
   }

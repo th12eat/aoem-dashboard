@@ -466,6 +466,21 @@ body {
   white-space: normal;
   word-break: break-word;
 }
+/* On mobile, a long alliance name wrapping to 2–3 lines balloons the row
+   height; show only the shorthand tag there (enough to identify the alliance)
+   and keep the row single-line. Desktop still shows the full name + tag. */
+@media (max-width: 560px) {
+  .cmp-tbl .c-nm .nm-full {
+    display: none;
+  }
+  .cmp-tbl.cmp-tbl-wrap .c-nm {
+    white-space: nowrap;
+  }
+  .cmp-tbl .c-nm .tg {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+}
 .cmp-tbl .c-p {
   width: 68px;
   text-align: right;

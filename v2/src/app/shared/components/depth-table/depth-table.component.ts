@@ -4,7 +4,7 @@ import type { WidgetConfig } from '@shared/models/event-dashboard-config.model';
 import type { DepthMatrix } from '@shared/models/event-data.model';
 import { extremeCell } from '@shared/utils/extreme';
 import { fmtServer } from '@shared/utils/corners';
-import { formatMillions } from '@shared/utils/numeric';
+import { formatMillions, parseToMillions } from '@shared/utils/numeric';
 import { LeanIndicatorComponent } from '../lean-indicator/lean-indicator.component';
 
 /**
@@ -155,8 +155,16 @@ export class DepthTableComponent {
     const metric = this.metric();
     const servers = this.servers();
     return m.ranks.map((rank, ri) => {
+      // Values are stored "in millions" (487 = 487M), but older rows hold raw
+      // full numbers (487000000). parseToMillions normalises BOTH — a full
+      // number ≥1e5 is divided down, a small one is taken as already-millions —
+      // so legacy and new data both render as "###.##M" with no DB migration.
       const vals = servers.map(s => m.byServer[s]?.[metric]?.[ri] ?? null);
-      return { rank, raw: vals, cells: vals.map(v => extremeCell(vals, v, v == null ? '—' : formatMillions(v))) };
+      return {
+        rank,
+        raw: vals,
+        cells: vals.map(v => extremeCell(vals, v, v == null ? '—' : formatMillions(parseToMillions(v)))),
+      };
     });
   });
 
