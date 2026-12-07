@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { EventRegistryService } from '@core/services/event-registry.service';
@@ -88,7 +88,7 @@ import { fmtServer, ourServerNumber } from '@shared/utils/corners';
               <tr><th>Type</th><th>Start</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              @for (o of occurrences(); track o.id) {
+              @for (o of paged(); track o.id) {
                 <tr>
                   <td>{{ titleFor(o.typeSlug) }}</td>
                   <td>{{ o.startDate }}</td>
@@ -112,6 +112,31 @@ import { fmtServer, ourServerNumber } from '@shared/utils/corners';
               }
             </tbody>
           </table>
+
+          <!-- pagination (same pattern as KvK History) -->
+          <div class="ae-pager">
+            <span class="ae-pager-count">
+              @if (pageSize() > 0) {
+                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ occurrences().length }}
+              } @else {
+                {{ occurrences().length }} of {{ occurrences().length }}
+              }
+            </span>
+            @if (pageSize() > 0 && pageCount() > 1) {
+              <button type="button" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
+              <span class="ae-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
+              <button type="button" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
+            }
+            <label class="ae-pager-size">
+              Show
+              <select [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value)">
+                <option [value]="10">10</option>
+                <option [value]="25">25</option>
+                <option [value]="50">50</option>
+                <option [value]="0">All</option>
+              </select>
+            </label>
+          </div>
         }
       </section>
     </main>
@@ -129,6 +154,40 @@ import { fmtServer, ourServerNumber } from '@shared/utils/corners';
         max-width: var(--w-content);
         margin: 0 auto;
         padding: 16px 20px 48px;
+      }
+      .ae-pager {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        font-size: var(--fs-label);
+        color: var(--text-secondary);
+      }
+      .ae-pager button {
+        background: var(--bg-card2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text-secondary);
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+      .ae-pager button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .ae-pager-size {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .ae-pager-size select {
+        background: var(--bg-card2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text-primary);
+        padding: 3px 6px;
       }
       .ae-settings {
         display: flex;
@@ -309,6 +368,33 @@ export class AdminEventsPage {
   readonly rosterTags = computed(() => this.ourRoster().map(a => a.tag).join(' · '));
 
   readonly canDelete = computed(() => this.access.can('edit-geometry'));
+
+  // ── pagination (same pattern as KvK History) ────────────────────────────────
+  /** Rows per page; 0 = "All". Default keeps the admin list light as history grows. */
+  readonly pageSize = signal<number>(10);
+  readonly page = signal(0);
+  /** Snap back to page 0 if the page size changes (or the list shrinks under us). */
+  private readonly pageGuard = effect(() => {
+    this.pageSize();
+    this.page.set(0);
+  });
+  readonly pageCount = computed(() => {
+    const size = this.pageSize();
+    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.occurrences().length / size));
+  });
+  readonly paged = computed(() => {
+    const rows = this.occurrences();
+    const size = this.pageSize();
+    if (size <= 0) return rows;
+    const start = this.page() * size;
+    return rows.slice(start, start + size);
+  });
+  prevPage(): void {
+    this.page.set(Math.max(0, this.page() - 1));
+  }
+  nextPage(): void {
+    this.page.set(Math.min(this.pageCount() - 1, this.page() + 1));
+  }
 
   constructor() {
     void this.refresh();
