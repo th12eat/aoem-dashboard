@@ -4,6 +4,9 @@ import {
   LANGUAGE_OPTIONS,
   GENDERS,
   RANKS,
+  TIMEZONE_OPTIONS,
+  AVATAR_PRESETS,
+  avatarSrc,
   langLabel,
   allianceSelectionToStored,
   allianceStoredToSelection,
@@ -13,6 +16,7 @@ import {
   NameChangeSchema,
   MemberProfileSchema,
   AccountSchema,
+  AccountStatsSchema,
   MemberAccountLinkSchema,
 } from './member-profile.schema';
 
@@ -103,5 +107,50 @@ describe('MemberAccountLinkSchema', () => {
   });
   it('rejects a bad link role', () => {
     expect(MemberAccountLinkSchema.safeParse({ member_user_id: 'u1', account_id: 'a1', role: 'admin' }).success).toBe(false);
+  });
+});
+
+describe('AccountSchema game stats', () => {
+  it('accepts governor/power/merit/tc and bounds tc to 1-40', () => {
+    expect(AccountSchema.safeParse({ id: 'a1', power: 2.7e8, merit: 1.7e8, tc_level: 30, governor_id: '123' }).success).toBe(true);
+    expect(AccountSchema.safeParse({ id: 'a1', tc_level: 41 }).success).toBe(false);
+    expect(AccountSchema.safeParse({ id: 'a1', tc_level: 0 }).success).toBe(false);
+  });
+});
+
+describe('AccountStatsSchema', () => {
+  it('rejects negative power/merit and out-of-range TC', () => {
+    expect(AccountStatsSchema.safeParse({ power: -1 }).success).toBe(false);
+    expect(AccountStatsSchema.safeParse({ tc_level: 50 }).success).toBe(false);
+    expect(AccountStatsSchema.safeParse({ governor_id: '42', power: 100, merit: 50, tc_level: 25 }).success).toBe(true);
+  });
+});
+
+describe('avatarSrc', () => {
+  it('maps preset keys to bundled assets', () => {
+    expect(avatarSrc('preset:a3')).toBe('assets/avatars/a3.svg');
+  });
+  it('defaults null/unknown to the first preset', () => {
+    expect(avatarSrc(null)).toBe('assets/avatars/a1.svg');
+    expect(avatarSrc('preset:zz')).toBe('assets/avatars/a1.svg');
+  });
+  it('passes through a url: key', () => {
+    expect(avatarSrc('url:https://x/y.png')).toBe('https://x/y.png');
+  });
+  it('has 8 presets', () => {
+    expect(AVATAR_PRESETS).toHaveLength(8);
+  });
+});
+
+describe('TIMEZONE_OPTIONS', () => {
+  it('lists UTC first then ascends west→east by offset, with GMT labels', () => {
+    expect(TIMEZONE_OPTIONS[0].value).toBe('UTC');
+    expect(TIMEZONE_OPTIONS[0].label).toContain('GMT');
+    const nonUtc = TIMEZONE_OPTIONS.slice(1);
+    for (let i = 1; i < nonUtc.length; i++) {
+      expect(nonUtc[i].offsetHours).toBeGreaterThanOrEqual(nonUtc[i - 1].offsetHours);
+    }
+    expect(TIMEZONE_OPTIONS.find(t => t.value === 'America/Los_Angeles')?.label).toContain('GMT-8');
+    expect(TIMEZONE_OPTIONS.find(t => t.value === 'Asia/Kolkata')?.label).toContain('GMT+5:30');
   });
 });

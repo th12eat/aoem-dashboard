@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DashboardAuthService } from '@core/services/dashboard-auth.service';
 import { ACCESS } from '@core/access/access.service';
 import { MemberProfileStore } from '@core/member/member-profile.store';
@@ -7,6 +7,8 @@ import {
   GENDERS,
   LANGUAGE_OPTIONS,
   TIMEZONE_OPTIONS,
+  AVATAR_PRESETS,
+  avatarSrc,
   allianceSelectionToStored,
   allianceStoredToSelection,
   ALLIANCE_OTHER,
@@ -21,15 +23,12 @@ import {
 import { fmtServer } from '@shared/utils/corners';
 
 /**
- * Profile page — identity + roles + the feature-rich member profile (Phase 1 of
- * the overhaul). Shows/edits: in-game name (with a lifetime nickname history +
- * 1hr edit lock), server (admin-gated), alliance (as a pending request), and the
- * plain details (languages, countries, timezone, gender). Server/alliance history
- * render as simple timelines. Discord link stays an optional convenience.
- *
- * Writes route through MemberProfileStore: name/server via SECURITY DEFINER RPCs
- * (the real authority), alliance via a self-insert pending row, details via a
- * plain update. Client gating (manage-members for the server editor) is UX only.
+ * Profile page — a member's human profile (avatar, languages, country, timezone,
+ * gender) plus a TAB per owned account, each with its in-game name (+ nickname
+ * history + 1hr edit lock), server, alliance, game stats, and rank. Account/server/
+ * alliance changes route through request RPCs (pending→approval, or auto-apply when
+ * no admin exists). `/profile/:userId` renders another member's profile READ-ONLY
+ * (admin link from the Members page); `/profile` is the self editor.
  */
 @Component({
   selector: 'app-profile',
@@ -40,200 +39,294 @@ import { fmtServer } from '@shared/utils/corners';
       <header class="kvk-header" data-kvk="generic">
         <div class="kvk-tag">Account</div>
         <h1 class="kvk-title">PROFILE</h1>
-        <div class="kvk-subtitle">Your identity, roles, and member details</div>
+        <div class="kvk-subtitle">{{ readOnly() ? 'Viewing a member profile' : 'Your identity, accounts, and details' }}</div>
       </header>
 
       @if (auth.isAuthenticated()) {
-        <!-- Identity (unchanged) -->
-        <div class="auth-card">
-          <dl class="pf-dl">
-            <dt>Display name</dt><dd>{{ auth.displayName() ?? '—' }}</dd>
-            <dt>Username</dt><dd>{{ auth.userProfile()?.username ?? '—' }}</dd>
-            <dt>Activity Tracker role</dt><dd>{{ auth.userProfile()?.role ?? '—' }}</dd>
-            <dt>Dashboard role</dt><dd><strong>{{ dashboardRole() }}</strong></dd>
-          </dl>
-        </div>
-
         @if (loadErr()) {
           <div class="auth-card"><p class="auth-err">{{ loadErr() }}</p></div>
         }
 
-        <!-- In-game name -->
+        <!-- Identity + avatar (member-level) -->
         <div class="auth-card">
-          <h3 class="pf-h3">In-game name</h3>
-          <p class="auth-note">
-            Your current name in the game. Changing it updates everywhere live; your old names are
-            kept in history so past records stay accurate. You can fix a typo within an hour before it's locked in.
-          </p>
-          <label class="auth-field">
-            <span>Current name</span>
-            <input [value]="nameInput()" (input)="nameInput.set(val($event))" placeholder="e.g. TommyTorpedo" maxlength="32" />
-          </label>
-          <div class="auth-actions">
-            <button type="button" class="auth-btn primary" (click)="saveName()" [disabled]="nameBusy()">
-              {{ nameBusy() ? 'Saving…' : 'Save name' }}
-            </button>
+          <div class="pf-id">
+            <img class="pf-avatar" [src]="avatarSrc(profile()?.avatar_key)" alt="avatar" />
+            <dl class="pf-dl">
+              <dt>Display name</dt><dd>{{ displayName() ?? '—' }}</dd>
+              <dt>Dashboard role</dt><dd><strong>{{ memberRole() }}</strong></dd>
+            </dl>
           </div>
-          @if (nameMsg()) { <p [class]="nameErr() ? 'auth-err' : 'auth-ok'">{{ nameMsg() }}</p> }
-        </div>
-
-        <!-- Name history -->
-        <div class="auth-card">
-          <h3 class="pf-h3">Name history</h3>
-          @if (nameHistory().length === 0) {
-            <p class="auth-note">No name changes recorded yet.</p>
-          } @else {
-            <ul class="pf-timeline">
-              @for (n of nameHistory(); track n.id) {
-                <li>
-                  <span class="pf-tl-main">{{ n.name }}</span>
-                  <span class="pf-badge" [class.pf-badge-live]="isEditable(n)">
-                    {{ isEditable(n) ? 'editable' : 'locked' }}
-                  </span>
-                  <span class="pf-tl-date">{{ fmtDate(n.created_at) }}</span>
-                </li>
+          @if (!readOnly()) {
+            <div class="pf-avatar-grid">
+              @for (p of avatarPresets; track p) {
+                <button type="button" class="pf-avatar-opt" [class.sel]="isAvatar(p)" (click)="chooseAvatar(p)">
+                  <img [src]="presetSrc(p)" [alt]="p" />
+                </button>
               }
-            </ul>
-            <p class="auth-note">Up to 25 names are kept; older ones drop off. An admin can remove a mistaken name.</p>
+            </div>
           }
         </div>
 
-        <!-- Server -->
+        <!-- Account tabs -->
         <div class="auth-card">
-          <h3 class="pf-h3">Server</h3>
-          <p class="auth-server">{{ serverLabel() }}</p>
-          @if (canManageServer()) {
-            <div class="pf-row">
+          <div class="pf-tabs">
+            @for (a of accounts(); track a.id) {
+              <button type="button" class="pf-tab" [class.active]="a.id === selectedId()" (click)="selectAccount(a.id)">
+                <span class="pf-tab-tag">{{ tagFor(a) }}</span> {{ a.in_game_name || '(unnamed)' }}
+                <span class="pf-tab-srv">#{{ pad(a.server_number) }}</span>
+              </button>
+            }
+            @if (!readOnly()) {
+              <button type="button" class="pf-tab pf-tab-add" (click)="addAccount()" [disabled]="addBusy()">
+                {{ addBusy() ? '…' : '+ Add account' }}
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (selected(); as acct) {
+          <!-- In-game name + history -->
+          <div class="auth-card">
+            <h3 class="pf-h3">In-game name</h3>
+            @if (!readOnly()) {
+              @if (lockRemainingMin() !== null) {
+                <p class="auth-note pf-countdown">
+                  ⏳ Editable for ~{{ lockRemainingMin() }} more min — further changes now overwrite your most recent entry.
+                </p>
+              }
               <label class="auth-field">
-                <span>Server number</span>
-                <input type="number" [value]="serverNumberInput()" (input)="serverNumberInput.set(val($event))" min="1" />
+                <span>Current name</span>
+                <input [value]="nameInput()" (input)="nameInput.set(val($event))" placeholder="e.g. TommyTorpedo" maxlength="32" />
               </label>
+              <div class="auth-actions">
+                <button type="button" class="auth-btn primary" (click)="saveName()" [disabled]="nameBusy()">
+                  {{ nameBusy() ? 'Saving…' : 'Save name' }}
+                </button>
+              </div>
+              @if (nameMsg()) { <p [class]="nameErr() ? 'auth-err' : 'auth-ok'">{{ nameMsg() }}</p> }
+            } @else {
+              <p class="auth-server">{{ acct.in_game_name || '—' }}</p>
+            }
+
+            <h4 class="pf-sub">Name history</h4>
+            @if (nameHistory().length === 0) {
+              <p class="auth-note">No name changes recorded yet.</p>
+            } @else {
+              <ul class="pf-timeline">
+                @for (n of nameHistory(); track n.id) {
+                  <li>
+                    <span class="pf-tl-main">{{ n.name }}</span>
+                    <span class="pf-tl-date">{{ fmtDate(n.created_at) }}</span>
+                  </li>
+                }
+              </ul>
+              <p class="auth-note">Up to 25 names are kept; older ones drop off. An admin can remove a mistaken name.</p>
+            }
+          </div>
+
+          <!-- Server -->
+          <div class="auth-card">
+            <h3 class="pf-h3">Server</h3>
+            <p class="auth-note">Current: <strong>{{ serverLabel() }}</strong></p>
+            @if (pendingServer(); as ps) {
+              <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ ps.value }}</strong></p>
+            }
+            @if (!readOnly()) {
+              <div class="pf-row">
+                <label class="auth-field">
+                  <span>Request server number</span>
+                  <input type="number" [value]="serverNumberInput()" (input)="serverNumberInput.set(val($event))" min="1" />
+                </label>
+              </div>
+              <div class="auth-actions">
+                <button type="button" class="auth-btn primary" (click)="requestServer()" [disabled]="serverBusy()">
+                  {{ serverBusy() ? 'Submitting…' : 'Request server' }}
+                </button>
+              </div>
+              @if (serverMsg()) { <p [class]="serverErr() ? 'auth-err' : 'auth-ok'">{{ serverMsg() }}</p> }
+            }
+            <h4 class="pf-sub">Server history</h4>
+            @if (serverHistory().length === 0) {
+              <p class="auth-note">—</p>
+            } @else {
+              <ul class="pf-timeline">
+                @for (h of serverHistory(); track h.id) {
+                  <li>
+                    <span class="pf-tl-main">{{ h.value }}</span>
+                    <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
+                    <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+
+          <!-- Alliance -->
+          <div class="auth-card">
+            <h3 class="pf-h3">Alliance</h3>
+            <p class="auth-note">Current: <strong>{{ currentAllianceLabel() }}</strong></p>
+            @if (pendingAlliance(); as p) {
+              <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ allianceLabel(p.value) }}</strong></p>
+            }
+            @if (!readOnly()) {
+              <label class="auth-field">
+                <span>Request alliance change</span>
+                <select [value]="allianceSelect()" (change)="allianceSelect.set(val($event))">
+                  <option [value]="noneValue">None</option>
+                  @for (a of alliances(); track a.id) {
+                    <option [value]="a.id">{{ a.tag }} · {{ a.name }}</option>
+                  }
+                  <option [value]="otherValue">Other…</option>
+                </select>
+              </label>
+              @if (allianceSelect() === otherValue) {
+                <label class="auth-field">
+                  <span>Which alliance?</span>
+                  <input [value]="allianceOtherInput()" (input)="allianceOtherInput.set(val($event))" placeholder="Alliance name" />
+                </label>
+              }
+              <div class="auth-actions">
+                <button type="button" class="auth-btn primary" (click)="requestAlliance()" [disabled]="allianceBusy()">
+                  {{ allianceBusy() ? 'Submitting…' : 'Request change' }}
+                </button>
+              </div>
+              @if (allianceMsg()) { <p [class]="allianceErr() ? 'auth-err' : 'auth-ok'">{{ allianceMsg() }}</p> }
+            }
+            @if (allianceHistory().length > 0) {
+              <h4 class="pf-sub">Alliance history</h4>
+              <ul class="pf-timeline">
+                @for (h of allianceHistory(); track h.id) {
+                  <li>
+                    <span class="pf-tl-main">{{ allianceLabel(h.value) }}</span>
+                    <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
+                    <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+
+          <!-- Game stats + rank -->
+          <div class="auth-card">
+            <h3 class="pf-h3">Game stats</h3>
+            <p class="auth-note">Rank: <span class="pf-rank">{{ acct.rank ?? '—' }}</span> <span class="auth-note">(set by alliance admins)</span></p>
+            @if (!readOnly()) {
+              <label class="auth-field"><span>Governor ID</span><input [value]="governorId()" (input)="governorId.set(val($event))" placeholder="in-game id" /></label>
+              <div class="pf-row">
+                <label class="auth-field"><span>Power</span><input type="number" [value]="power()" (input)="power.set(val($event))" min="0" /></label>
+                <label class="auth-field"><span>Merit</span><input type="number" [value]="merit()" (input)="merit.set(val($event))" min="0" /></label>
+                <label class="auth-field"><span>TC level (1–40)</span><input type="number" [value]="tcLevel()" (input)="tcLevel.set(val($event))" min="1" max="40" /></label>
+              </div>
+              <div class="auth-actions">
+                <button type="button" class="auth-btn primary" (click)="saveStats()" [disabled]="statsBusy()">
+                  {{ statsBusy() ? 'Saving…' : 'Save stats' }}
+                </button>
+              </div>
+              @if (statsMsg()) { <p [class]="statsErr() ? 'auth-err' : 'auth-ok'">{{ statsMsg() }}</p> }
+            } @else {
+              <dl class="pf-dl">
+                <dt>Governor ID</dt><dd>{{ acct.governor_id ?? '—' }}</dd>
+                <dt>Power</dt><dd>{{ acct.power ?? '—' }}</dd>
+                <dt>Merit</dt><dd>{{ acct.merit ?? '—' }}</dd>
+                <dt>TC level</dt><dd>{{ acct.tc_level ?? '—' }}</dd>
+              </dl>
+            }
+          </div>
+
+          <!-- Account actions -->
+          @if (!readOnly()) {
+            <div class="auth-card">
+              <h3 class="pf-h3">Account actions</h3>
+              <p class="auth-note">
+                Relationship actions (add a copilot, transfer or inherit an account) are coming soon.
+              </p>
+              <div class="auth-actions pf-wrap">
+                <button type="button" class="auth-btn" disabled title="Coming soon">Add copilot</button>
+                <button type="button" class="auth-btn" disabled title="Coming soon">Transfer</button>
+                <button type="button" class="auth-btn" disabled title="Coming soon">Inherit</button>
+              </div>
+              <hr class="pf-hr" />
+              <p class="auth-note">
+                Leaving the game? <strong>Orphan</strong> this account to remove it from your profile while
+                keeping all its history intact — strongly preferred over deleting.
+              </p>
+              <div class="auth-actions pf-wrap">
+                <button type="button" class="auth-btn" (click)="orphan(acct)" [disabled]="actBusy()">Remove from my profile (orphan)</button>
+                @if (canDelete()) {
+                  <button type="button" class="auth-btn danger" (click)="deleteAccount(acct)" [disabled]="actBusy()">Delete permanently</button>
+                }
+              </div>
+              @if (actMsg()) { <p [class]="actErr() ? 'auth-err' : 'auth-ok'">{{ actMsg() }}</p> }
             </div>
+          }
+        }
+
+        <!-- Details (member-level) -->
+        @if (!readOnly()) {
+          <div class="auth-card">
+            <h3 class="pf-h3">Details</h3>
+            <label class="auth-field">
+              <span>Primary preferred language</span>
+              <select [value]="primaryLang()" (change)="primaryLang.set(val($event))">
+                <option value="">—</option>
+                @for (l of languages; track l.value) { <option [value]="l.value">{{ l.emoji }} {{ l.label }}</option> }
+                <option value="other">Other…</option>
+              </select>
+            </label>
+            @if (primaryLang() === 'other') {
+              <label class="auth-field"><span>Primary language (other)</span><input [value]="primaryLangOther()" (input)="primaryLangOther.set(val($event))" placeholder="language" /></label>
+            }
+            <label class="auth-field">
+              <span>Secondary preferred language</span>
+              <select [value]="secondaryLang()" (change)="secondaryLang.set(val($event))">
+                <option value="">—</option>
+                @for (l of languages; track l.value) { <option [value]="l.value">{{ l.emoji }} {{ l.label }}</option> }
+                <option value="other">Other…</option>
+              </select>
+            </label>
+            @if (secondaryLang() === 'other') {
+              <label class="auth-field"><span>Secondary language (other)</span><input [value]="secondaryLangOther()" (input)="secondaryLangOther.set(val($event))" placeholder="language" /></label>
+            }
+            <label class="auth-field"><span>Country of origin</span><input [value]="countryOrigin()" (input)="countryOrigin.set(val($event))" placeholder="e.g. United States" /></label>
+            <label class="auth-field"><span>Current country</span><input [value]="countryCurrent()" (input)="countryCurrent.set(val($event))" placeholder="e.g. Mexico" /></label>
+            <label class="auth-field">
+              <span>Timezone</span>
+              <select [value]="timezone()" (change)="timezone.set(val($event))">
+                <option value="">—</option>
+                @for (t of timezones; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+              </select>
+            </label>
+            <label class="auth-field">
+              <span>Gender</span>
+              <select [value]="gender()" (change)="setGender(val($event))">
+                @for (g of genders; track g) { <option [value]="g">{{ genderLabel(g) }}</option> }
+              </select>
+            </label>
             <div class="auth-actions">
-              <button type="button" class="auth-btn" (click)="saveServer()" [disabled]="serverBusy()">
-                {{ serverBusy() ? 'Saving…' : 'Update server' }}
+              <button type="button" class="auth-btn primary" (click)="saveDetails()" [disabled]="detailsBusy()">
+                {{ detailsBusy() ? 'Saving…' : 'Save details' }}
               </button>
             </div>
-            @if (serverMsg()) { <p [class]="serverErr() ? 'auth-err' : 'auth-ok'">{{ serverMsg() }}</p> }
-          } @else {
-            <p class="auth-note">Your server is set by alliance admins.</p>
-          }
-          @if (serverHistory().length > 0) {
-            <ul class="pf-timeline">
-              @for (h of serverHistory(); track h.id) {
-                <li>
-                  <span class="pf-tl-main">{{ h.value }}</span>
-                  <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
-                </li>
-              }
-            </ul>
-          }
-        </div>
-
-        <!-- Alliance -->
-        <div class="auth-card">
-          <h3 class="pf-h3">Alliance</h3>
-          <p class="auth-note">Current: <strong>{{ currentAllianceLabel() }}</strong></p>
-          @if (pending(); as p) {
-            <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ allianceLabel(p.value) }}</strong></p>
-          }
-          <label class="auth-field">
-            <span>Request alliance change</span>
-            <select [value]="allianceSelect()" (change)="allianceSelect.set(val($event))">
-              <option [value]="noneValue">None</option>
-              @for (a of alliances(); track a.id) {
-                <option [value]="a.id">{{ a.tag }} · {{ a.name }}</option>
-              }
-              <option [value]="otherValue">Other…</option>
-            </select>
-          </label>
-          @if (allianceSelect() === otherValue) {
-            <label class="auth-field">
-              <span>Which alliance?</span>
-              <input [value]="allianceOtherInput()" (input)="allianceOtherInput.set(val($event))" placeholder="Alliance name" />
-            </label>
-          }
-          <div class="auth-actions">
-            <button type="button" class="auth-btn primary" (click)="requestAlliance()" [disabled]="allianceBusy()">
-              {{ allianceBusy() ? 'Submitting…' : 'Request change' }}
-            </button>
+            @if (detailsMsg()) { <p [class]="detailsErr() ? 'auth-err' : 'auth-ok'">{{ detailsMsg() }}</p> }
           </div>
-          @if (allianceMsg()) { <p [class]="allianceErr() ? 'auth-err' : 'auth-ok'">{{ allianceMsg() }}</p> }
-          @if (allianceHistory().length > 0) {
-            <ul class="pf-timeline">
-              @for (h of allianceHistory(); track h.id) {
-                <li>
-                  <span class="pf-tl-main">{{ allianceLabel(h.value) }}</span>
-                  <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
-                  <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
-                </li>
-              }
-            </ul>
-          }
-        </div>
 
-        <!-- Details -->
-        <div class="auth-card">
-          <h3 class="pf-h3">Details</h3>
-          <label class="auth-field">
-            <span>Primary language</span>
-            <select [value]="primaryLang()" (change)="primaryLang.set(val($event))">
-              <option value="">—</option>
-              @for (l of languages; track l.value) { <option [value]="l.value">{{ l.emoji }} {{ l.label }}</option> }
-            </select>
-          </label>
-          <label class="auth-field">
-            <span>Secondary language</span>
-            <select [value]="secondaryLang()" (change)="secondaryLang.set(val($event))">
-              <option value="">—</option>
-              @for (l of languages; track l.value) { <option [value]="l.value">{{ l.emoji }} {{ l.label }}</option> }
-            </select>
-          </label>
-          <label class="auth-field">
-            <span>Country of origin</span>
-            <input [value]="countryOrigin()" (input)="countryOrigin.set(val($event))" placeholder="e.g. United States" />
-          </label>
-          <label class="auth-field">
-            <span>Current country</span>
-            <input [value]="countryCurrent()" (input)="countryCurrent.set(val($event))" placeholder="e.g. Mexico" />
-          </label>
-          <label class="auth-field">
-            <span>Timezone</span>
-            <select [value]="timezone()" (change)="timezone.set(val($event))">
-              <option value="">—</option>
-              @for (t of timezones; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
-            </select>
-          </label>
-          <label class="auth-field">
-            <span>Gender</span>
-            <select [value]="gender()" (change)="setGender(val($event))">
-              @for (g of genders; track g) { <option [value]="g">{{ genderLabel(g) }}</option> }
-            </select>
-          </label>
-          <div class="auth-actions">
-            <button type="button" class="auth-btn primary" (click)="saveDetails()" [disabled]="detailsBusy()">
-              {{ detailsBusy() ? 'Saving…' : 'Save details' }}
-            </button>
+          <!-- Discord (self only) -->
+          <div class="auth-card">
+            <h3 class="pf-h3">Discord</h3>
+            @if (discordName(); as name) {
+              <p class="auth-note">Linked as <strong>{{ name }}</strong>.</p>
+              <button type="button" class="auth-btn ghost" (click)="unlink()" [disabled]="busy()">
+                {{ busy() ? 'Working…' : 'Unlink Discord' }}
+              </button>
+            } @else {
+              <p class="auth-note">Link your Discord account for coordination features. Optional, never used to sign in.</p>
+              <button type="button" class="auth-btn" (click)="link()" [disabled]="busy()">
+                {{ busy() ? 'Redirecting…' : '🎮 Link Discord' }}
+              </button>
+            }
+            @if (msg()) { <p class="auth-err">{{ msg() }}</p> }
           </div>
-          @if (detailsMsg()) { <p [class]="detailsErr() ? 'auth-err' : 'auth-ok'">{{ detailsMsg() }}</p> }
-        </div>
-
-        <!-- Discord (unchanged) -->
-        <div class="auth-card">
-          <h3 class="pf-h3">Discord</h3>
-          @if (discordName(); as name) {
-            <p class="auth-note">Linked as <strong>{{ name }}</strong>.</p>
-            <button type="button" class="auth-btn ghost" (click)="unlink()" [disabled]="busy()">
-              {{ busy() ? 'Working…' : 'Unlink Discord' }}
-            </button>
-          } @else {
-            <p class="auth-note">Link your Discord account for coordination features. This is optional and never used to sign in.</p>
-            <button type="button" class="auth-btn" (click)="link()" [disabled]="busy()">
-              {{ busy() ? 'Redirecting…' : '🎮 Link Discord' }}
-            </button>
-          }
-          @if (msg()) { <p class="auth-err">{{ msg() }}</p> }
-        </div>
+        }
 
         <a class="auth-back" routerLink="/dashboards">← Back to dashboards</a>
       } @else {
@@ -254,6 +347,40 @@ import { fmtServer } from '@shared/utils/corners';
         flex-direction: column;
         gap: 16px;
       }
+      .pf-id {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .pf-avatar {
+        width: 64px;
+        height: 64px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        flex: none;
+      }
+      .pf-avatar-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .pf-avatar-opt {
+        padding: 2px;
+        border: 2px solid transparent;
+        border-radius: 12px;
+        background: none;
+        cursor: pointer;
+      }
+      .pf-avatar-opt.sel {
+        border-color: var(--kvk-accent);
+      }
+      .pf-avatar-opt img {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        display: block;
+      }
       .pf-dl {
         display: grid;
         grid-template-columns: auto 1fr;
@@ -273,12 +400,69 @@ import { fmtServer } from '@shared/utils/corners';
         margin: 0 0 4px;
         color: var(--kvk-accent);
       }
+      .pf-sub {
+        margin: 14px 0 4px;
+        font-size: var(--fs-micro);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+      }
+      .pf-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .pf-tab {
+        padding: 6px 12px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--bg-card2);
+        color: var(--text-primary);
+        cursor: pointer;
+        font: inherit;
+      }
+      .pf-tab.active {
+        border-color: var(--kvk-accent);
+        color: var(--kvk-accent);
+      }
+      .pf-tab-tag {
+        color: var(--text-secondary);
+        font-weight: 700;
+      }
+      .pf-tab-srv {
+        color: var(--text-muted);
+        font-size: var(--fs-micro);
+      }
+      .pf-tab-add {
+        border-style: dashed;
+        color: var(--text-muted);
+      }
       .pf-row {
         display: flex;
         gap: 12px;
+        flex-wrap: wrap;
       }
       .pf-row .auth-field {
         flex: 1;
+        min-width: 120px;
+      }
+      .pf-rank {
+        font-weight: 700;
+      }
+      .pf-wrap {
+        flex-wrap: wrap;
+      }
+      .pf-hr {
+        border: 0;
+        border-top: 1px solid var(--border);
+        margin: 14px 0;
+      }
+      .auth-btn.danger {
+        border-color: var(--accent-red-dim);
+        color: var(--accent-red);
+      }
+      .pf-countdown {
+        color: var(--kvk-accent);
       }
       .pf-timeline {
         list-style: none;
@@ -314,10 +498,6 @@ import { fmtServer } from '@shared/utils/corners';
         padding: 1px 8px;
         color: var(--text-muted);
       }
-      .pf-badge-live {
-        border-color: rgba(34, 197, 94, 0.5);
-        color: #22c55e;
-      }
       .pf-badge-pending {
         border-color: var(--kvk-accent);
         color: var(--kvk-accent);
@@ -329,62 +509,97 @@ import { fmtServer } from '@shared/utils/corners';
   ],
   styleUrls: ['../login/auth.shared.scss'],
 })
-export class ProfilePage {
+export class ProfilePage implements OnDestroy {
   protected readonly auth = inject(DashboardAuthService);
   private readonly access = inject(ACCESS);
   private readonly store = inject(MemberProfileStore);
+  private readonly route = inject(ActivatedRoute);
 
-  // static option data for the template
+  // static option data
   protected readonly languages = LANGUAGE_OPTIONS;
   protected readonly timezones = TIMEZONE_OPTIONS;
   protected readonly genders = GENDERS;
+  protected readonly avatarPresets = AVATAR_PRESETS;
   protected readonly noneValue = ALLIANCE_NONE_VALUE;
   protected readonly otherValue = ALLIANCE_OTHER;
+  protected readonly avatarSrc = avatarSrc;
 
-  protected readonly dashboardRole = computed(() => this.access.role());
-  // Server assignment is super_admin-only (the set_member_server RPC enforces it).
-  protected readonly canManageServer = computed(() => this.access.role() === 'super_admin');
+  /** The user whose profile we're viewing (route param), or null = self. */
+  private readonly viewUserId = this.route.snapshot.paramMap.get('userId');
+  protected readonly readOnly = computed(() => !!this.viewUserId && this.viewUserId !== this.auth.getUserId());
+  protected readonly canDelete = computed(() => this.access.role() === 'super_admin');
+  protected readonly memberRole = signal<string>('—');
+  protected readonly displayName = signal<string | null>(null);
 
   // loaded data
-  private readonly profile = signal<MemberProfile | null>(null);
-  /** Owned accounts; 1a binds the game cards to the primary one. Kept as an
-   * array so a multi-account selector is a later drop-in. */
-  private readonly accounts = signal<Account[]>([]);
-  private readonly account = computed<Account | null>(() => this.accounts()[0] ?? null);
+  protected readonly profile = signal<MemberProfile | null>(null);
+  protected readonly accounts = signal<Account[]>([]);
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly selected = computed<Account | null>(
+    () => this.accounts().find(a => a.id === this.selectedId()) ?? this.accounts()[0] ?? null,
+  );
   protected readonly alliances = signal<Alliance[]>([]);
   protected readonly nameHistory = signal<NameHistoryRow[]>([]);
   protected readonly serverHistory = signal<IntervalHistoryRow[]>([]);
   protected readonly allianceHistory = signal<IntervalHistoryRow[]>([]);
-  protected readonly pending = signal<IntervalHistoryRow | null>(null);
+  protected readonly pendingAlliance = signal<IntervalHistoryRow | null>(null);
+  protected readonly pendingServer = signal<IntervalHistoryRow | null>(null);
   protected readonly loadErr = signal<string | null>(null);
 
-  // in-game name card
+  // live clock for the name-lock countdown (ticks every 30s)
+  private readonly nowMs = signal(0);
+  private readonly ticker = setInterval(() => this.nowMs.set(this.clock()), 30_000);
+  protected readonly lockRemainingMin = computed<number | null>(() => {
+    const newest = this.nameHistory()[0];
+    if (!newest) return null;
+    const ms = new Date(newest.locked_until).getTime() - this.nowMs();
+    return ms > 0 ? Math.ceil(ms / 60000) : null;
+  });
+
+  // in-game name
   protected readonly nameInput = signal('');
   protected readonly nameBusy = signal(false);
   protected readonly nameMsg = signal<string | null>(null);
   protected readonly nameErr = signal(false);
 
-  // server card
+  // server
   protected readonly serverNumberInput = signal('8');
   protected readonly serverBusy = signal(false);
   protected readonly serverMsg = signal<string | null>(null);
   protected readonly serverErr = signal(false);
   protected readonly serverLabel = computed(() => {
-    const a = this.account();
+    const a = this.selected();
     return a ? fmtServer(a.server_number, 'full') : '—';
   });
 
-  // alliance card
+  // alliance
   protected readonly allianceSelect = signal<string>(ALLIANCE_NONE_VALUE);
   protected readonly allianceOtherInput = signal('');
   protected readonly allianceBusy = signal(false);
   protected readonly allianceMsg = signal<string | null>(null);
   protected readonly allianceErr = signal(false);
-  protected readonly currentAllianceLabel = computed(() => this.allianceLabel(this.account()?.alliance_id ?? null));
+  protected readonly currentAllianceLabel = computed(() => this.allianceLabel(this.selected()?.alliance_id ?? null));
 
-  // details card
+  // game stats
+  protected readonly governorId = signal('');
+  protected readonly power = signal('');
+  protected readonly merit = signal('');
+  protected readonly tcLevel = signal('');
+  protected readonly statsBusy = signal(false);
+  protected readonly statsMsg = signal<string | null>(null);
+  protected readonly statsErr = signal(false);
+
+  // account actions
+  protected readonly addBusy = signal(false);
+  protected readonly actBusy = signal(false);
+  protected readonly actMsg = signal<string | null>(null);
+  protected readonly actErr = signal(false);
+
+  // details
   protected readonly primaryLang = signal('');
   protected readonly secondaryLang = signal('');
+  protected readonly primaryLangOther = signal('');
+  protected readonly secondaryLangOther = signal('');
   protected readonly countryOrigin = signal('');
   protected readonly countryCurrent = signal('');
   protected readonly timezone = signal('');
@@ -393,14 +608,24 @@ export class ProfilePage {
   protected readonly detailsMsg = signal<string | null>(null);
   protected readonly detailsErr = signal(false);
 
-  // discord card (unchanged)
+  // discord
   protected readonly discordName = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly msg = signal<string | null>(null);
 
   constructor() {
+    this.nowMs.set(this.clock());
     void this.init();
-    void this.refreshDiscord();
+    if (!this.readOnly()) void this.refreshDiscord();
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.ticker);
+  }
+
+  /** Date.now() is unavailable in workflow scripts but fine in the browser app. */
+  private clock(): number {
+    return Date.now();
   }
 
   protected val(e: Event): string {
@@ -409,89 +634,137 @@ export class ProfilePage {
   protected setGender(v: string): void {
     this.gender.set(v as Gender);
   }
+  protected pad(n: number): string {
+    return String(n).padStart(3, '0');
+  }
+  protected tagFor(a: Account): string {
+    if (!a.alliance_id) return '[—]';
+    if (a.alliance_id === ALLIANCE_OTHER) return '[?]';
+    const al = this.alliances().find(x => x.id === a.alliance_id);
+    return `[${al?.tag ?? a.alliance_id}]`;
+  }
+  protected isAvatar(preset: string): boolean {
+    return (this.profile()?.avatar_key ?? 'preset:a1') === `preset:${preset}`;
+  }
+  protected presetSrc(preset: string): string {
+    return avatarSrc(`preset:${preset}`);
+  }
 
   private async init(): Promise<void> {
     try {
-      await this.store.ensureProfile(); // idempotent first-visit seed (member + owned account)
+      const uid = this.viewUserId ?? undefined;
+      if (!this.readOnly()) await this.store.ensureProfile();
       const [profile, accounts, alliances] = await Promise.all([
-        this.store.loadProfile(),
-        this.store.loadOwnedAccounts(),
+        this.store.loadProfile(uid),
+        this.store.loadOwnedAccounts(uid),
         this.store.listAlliances(),
       ]);
       this.alliances.set(alliances);
-      if (profile) this.applyProfile(profile);
-      this.applyAccounts(accounts);
+      this.profile.set(profile);
+      this.applyDetails(profile);
+      this.accounts.set(accounts);
+      this.selectedId.set(accounts[0]?.id ?? null);
+      this.bindSelectedAccount();
+      this.displayName.set(this.readOnly() ? (accounts[0]?.in_game_name ?? null) : (this.auth.displayName() ?? null));
+      this.memberRole.set(this.readOnly() ? '—' : this.access.role());
       await this.refreshHistories();
     } catch (e) {
-      this.loadErr.set(e instanceof Error ? e.message : 'Failed to load your profile.');
+      this.loadErr.set(e instanceof Error ? e.message : 'Failed to load the profile.');
     }
   }
 
-  /** Apply the Member (human) profile to the details-card signals. */
-  private applyProfile(p: MemberProfile): void {
-    this.profile.set(p);
-    this.primaryLang.set(p.primary_lang ?? '');
-    this.secondaryLang.set(p.secondary_lang ?? '');
-    this.countryOrigin.set(p.country_origin ?? '');
-    this.countryCurrent.set(p.country_current ?? '');
-    this.timezone.set(p.timezone ?? '');
-    this.gender.set(p.gender);
+  protected selectAccount(id: string): void {
+    this.selectedId.set(id);
+    this.bindSelectedAccount();
+    void this.refreshHistories();
   }
 
-  /** Apply the owned account(s) to the game-card signals (binds the primary). */
-  private applyAccounts(accounts: Account[]): void {
-    this.accounts.set(accounts);
-    const a = accounts[0] ?? null;
+  private bindSelectedAccount(): void {
+    const a = this.selected();
     this.nameInput.set(a?.in_game_name ?? '');
     this.serverNumberInput.set(String(a?.server_number ?? 8));
     this.allianceSelect.set(allianceStoredToSelection(a?.alliance_id));
     this.allianceOtherInput.set(a?.alliance_other ?? '');
+    this.governorId.set(a?.governor_id ?? '');
+    this.power.set(a?.power != null ? String(a.power) : '');
+    this.merit.set(a?.merit != null ? String(a.merit) : '');
+    this.tcLevel.set(a?.tc_level != null ? String(a.tc_level) : '');
   }
 
-  private async refreshAccounts(): Promise<void> {
-    this.applyAccounts(await this.store.loadOwnedAccounts());
+  private applyDetails(p: MemberProfile | null): void {
+    this.primaryLang.set(p?.primary_lang ?? (p?.primary_lang_other ? 'other' : ''));
+    this.secondaryLang.set(p?.secondary_lang ?? (p?.secondary_lang_other ? 'other' : ''));
+    this.primaryLangOther.set(p?.primary_lang_other ?? '');
+    this.secondaryLangOther.set(p?.secondary_lang_other ?? '');
+    this.countryOrigin.set(p?.country_origin ?? '');
+    this.countryCurrent.set(p?.country_current ?? '');
+    this.timezone.set(p?.timezone ?? '');
+    this.gender.set(p?.gender ?? 'n_a');
+  }
+
+  private async refreshAccounts(selectId?: string): Promise<void> {
+    const accounts = await this.store.loadOwnedAccounts();
+    this.accounts.set(accounts);
+    if (selectId) this.selectedId.set(selectId);
+    else if (!accounts.some(a => a.id === this.selectedId())) this.selectedId.set(accounts[0]?.id ?? null);
+    this.bindSelectedAccount();
   }
 
   private async refreshHistories(): Promise<void> {
-    const id = this.account()?.id;
-    if (!id) return;
-    const [names, servers, alliances, pending] = await Promise.all([
+    const id = this.selected()?.id;
+    if (!id) {
+      this.nameHistory.set([]);
+      this.serverHistory.set([]);
+      this.allianceHistory.set([]);
+      this.pendingAlliance.set(null);
+      this.pendingServer.set(null);
+      return;
+    }
+    const [names, servers, alliances, pa, ps] = await Promise.all([
       this.store.listNameHistory(id),
       this.store.listServerHistory(id),
       this.store.listAllianceHistory(id),
       this.store.pendingAlliance(id),
+      this.store.pendingServer(id),
     ]);
     this.nameHistory.set(names);
     this.serverHistory.set(servers);
     this.allianceHistory.set(alliances);
-    this.pending.set(pending);
+    this.pendingAlliance.set(pa);
+    this.pendingServer.set(ps);
   }
 
-  // ── labels / helpers (pure; used in template via bound signals or track fns) ──
+  // ── labels / helpers ──
   protected allianceLabel(value: string | null | undefined): string {
     if (value == null) return 'None';
-    if (value === ALLIANCE_OTHER) return this.account()?.alliance_other || 'Other';
+    if (value === ALLIANCE_OTHER) return this.selected()?.alliance_other || 'Other';
     const a = this.alliances().find(x => x.id === value);
     return a ? `${a.tag} · ${a.name}` : value;
   }
   protected genderLabel(g: Gender): string {
-    return g === 'n_a' ? 'Prefer not to say' : g.charAt(0).toUpperCase() + g.slice(1);
-  }
-  protected isEditable(n: NameHistoryRow): boolean {
-    return new Date(n.locked_until).getTime() > Date.now();
+    return g === 'n_a' ? '—' : g.charAt(0).toUpperCase() + g.slice(1);
   }
   protected fmtDate(iso: string): string {
     return iso ? iso.slice(0, 10) : '';
   }
   protected intervalLabel(h: IntervalHistoryRow): string {
-    const from = this.fmtDate(h.effective_from);
-    const to = h.ended_at ? this.fmtDate(h.ended_at) : 'current';
-    return `${from} → ${to}`;
+    return `${this.fmtDate(h.effective_from)} → ${h.ended_at ? this.fmtDate(h.ended_at) : 'current'}`;
+  }
+
+  // ── avatar ──
+  protected async chooseAvatar(preset: string): Promise<void> {
+    try {
+      await this.store.setAvatar(`preset:${preset}`);
+      const p = this.profile();
+      if (p) this.profile.set({ ...p, avatar_key: `preset:${preset}` });
+    } catch {
+      /* non-fatal */
+    }
   }
 
   // ── actions ──
   protected async saveName(): Promise<void> {
-    const id = this.account()?.id;
+    const id = this.selected()?.id;
     if (!id) return;
     this.nameBusy.set(true);
     this.nameMsg.set(null);
@@ -518,27 +791,32 @@ export class ProfilePage {
     }
   }
 
-  protected async saveServer(): Promise<void> {
-    const id = this.account()?.id;
+  protected async requestServer(): Promise<void> {
+    const id = this.selected()?.id;
     if (!id) return;
     this.serverBusy.set(true);
     this.serverMsg.set(null);
     this.serverErr.set(false);
     try {
-      await this.store.setServer(id, Number(this.serverNumberInput()));
-      this.serverMsg.set('Server updated.');
-      await this.refreshAccounts();
-      await this.refreshHistories();
+      const r = await this.store.requestServer(id, Number(this.serverNumberInput()));
+      if (!r.success) {
+        this.serverErr.set(true);
+        this.serverMsg.set(SERVER_ERRORS[r.error ?? ''] ?? `Request failed: ${r.error}`);
+      } else {
+        this.serverMsg.set(r.pending ? 'Request submitted — awaiting approval.' : 'Server updated.');
+        await this.refreshAccounts();
+        await this.refreshHistories();
+      }
     } catch (e) {
       this.serverErr.set(true);
-      this.serverMsg.set(e instanceof Error ? e.message : 'Update failed.');
+      this.serverMsg.set(e instanceof Error ? e.message : 'Request failed.');
     } finally {
       this.serverBusy.set(false);
     }
   }
 
   protected async requestAlliance(): Promise<void> {
-    const id = this.account()?.id;
+    const id = this.selected()?.id;
     if (!id) return;
     this.allianceBusy.set(true);
     this.allianceMsg.set(null);
@@ -551,9 +829,15 @@ export class ProfilePage {
         this.allianceMsg.set('Enter the alliance name for "Other".');
         return;
       }
-      await this.store.requestAlliance(id, stored, note);
-      this.allianceMsg.set('Request submitted — awaiting admin approval.');
-      await this.refreshHistories();
+      const r = await this.store.requestAlliance(id, stored, note);
+      if (!r.success) {
+        this.allianceErr.set(true);
+        this.allianceMsg.set(SERVER_ERRORS[r.error ?? ''] ?? `Request failed: ${r.error}`);
+      } else {
+        this.allianceMsg.set(r.pending ? 'Request submitted — awaiting admin approval.' : 'Alliance updated.');
+        await this.refreshAccounts();
+        await this.refreshHistories();
+      }
     } catch (e) {
       this.allianceErr.set(true);
       this.allianceMsg.set(e instanceof Error ? e.message : 'Request failed.');
@@ -562,14 +846,98 @@ export class ProfilePage {
     }
   }
 
+  protected async saveStats(): Promise<void> {
+    const id = this.selected()?.id;
+    if (!id) return;
+    this.statsBusy.set(true);
+    this.statsMsg.set(null);
+    this.statsErr.set(false);
+    try {
+      await this.store.updateAccountStats(id, {
+        governor_id: this.governorId().trim() || null,
+        power: numOrNull(this.power()),
+        merit: numOrNull(this.merit()),
+        tc_level: numOrNull(this.tcLevel()),
+      });
+      this.statsMsg.set('Stats saved.');
+      await this.refreshAccounts();
+    } catch (e) {
+      this.statsErr.set(true);
+      this.statsMsg.set(e instanceof Error ? e.message : 'Save failed.');
+    } finally {
+      this.statsBusy.set(false);
+    }
+  }
+
+  protected async addAccount(): Promise<void> {
+    this.addBusy.set(true);
+    try {
+      const name = typeof window !== 'undefined' ? (window.prompt('In-game name for the new account:') ?? '') : '';
+      const id = await this.store.createAccount(name);
+      await this.refreshAccounts(id);
+      await this.refreshHistories();
+    } catch (e) {
+      this.loadErr.set(e instanceof Error ? e.message : 'Could not create the account.');
+    } finally {
+      this.addBusy.set(false);
+    }
+  }
+
+  protected async orphan(acct: Account): Promise<void> {
+    if (typeof window !== 'undefined' &&
+        !window.confirm(`Remove "${acct.in_game_name ?? 'this account'}" from your profile? Its history is preserved; you can reclaim it later.`)) {
+      return;
+    }
+    this.actBusy.set(true);
+    this.actMsg.set(null);
+    this.actErr.set(false);
+    try {
+      await this.store.orphanAccount(acct.id);
+      await this.refreshAccounts();
+      await this.refreshHistories();
+      this.actMsg.set('Account removed from your profile.');
+    } catch (e) {
+      this.actErr.set(true);
+      this.actMsg.set(e instanceof Error ? e.message : 'Failed.');
+    } finally {
+      this.actBusy.set(false);
+    }
+  }
+
+  protected async deleteAccount(acct: Account): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const typed = window.prompt(
+      `PERMANENT DELETE destroys this account AND its history — this cannot be undone.\nPrefer "orphan" to preserve history.\n\nType DELETE to confirm:`,
+    );
+    if (typed !== 'DELETE') return;
+    this.actBusy.set(true);
+    this.actMsg.set(null);
+    this.actErr.set(false);
+    try {
+      await this.store.deleteAccount(acct.id);
+      await this.refreshAccounts();
+      await this.refreshHistories();
+      this.actMsg.set('Account deleted.');
+    } catch (e) {
+      this.actErr.set(true);
+      this.actMsg.set(e instanceof Error ? e.message : 'Delete failed.');
+    } finally {
+      this.actBusy.set(false);
+    }
+  }
+
   protected async saveDetails(): Promise<void> {
     this.detailsBusy.set(true);
     this.detailsMsg.set(null);
     this.detailsErr.set(false);
     try {
+      const isPrimaryOther = this.primaryLang() === 'other';
+      const isSecondaryOther = this.secondaryLang() === 'other';
       await this.store.saveDetails({
-        primary_lang: emptyToNull(this.primaryLang()) as never,
-        secondary_lang: emptyToNull(this.secondaryLang()) as never,
+        primary_lang: isPrimaryOther ? null : (emptyToNull(this.primaryLang()) as never),
+        secondary_lang: isSecondaryOther ? null : (emptyToNull(this.secondaryLang()) as never),
+        primary_lang_other: isPrimaryOther ? emptyToNull(this.primaryLangOther()) : null,
+        secondary_lang_other: isSecondaryOther ? emptyToNull(this.secondaryLangOther()) : null,
         country_origin: emptyToNull(this.countryOrigin()),
         country_current: emptyToNull(this.countryCurrent()),
         timezone: emptyToNull(this.timezone()),
@@ -577,7 +945,8 @@ export class ProfilePage {
       });
       this.detailsMsg.set('Details saved.');
       const p = await this.store.loadProfile();
-      if (p) this.applyProfile(p);
+      this.profile.set(p);
+      this.applyDetails(p);
     } catch (e) {
       this.detailsErr.set(true);
       this.detailsMsg.set(e instanceof Error ? e.message : 'Save failed.');
@@ -586,7 +955,7 @@ export class ProfilePage {
     }
   }
 
-  // ── discord (unchanged) ──
+  // ── discord ──
   private async refreshDiscord(): Promise<void> {
     const d = await this.auth.getDiscordIdentity();
     this.discordName.set(d?.name ?? null);
@@ -615,3 +984,16 @@ function emptyToNull(v: string): string | null {
   const t = v.trim();
   return t === '' ? null : t;
 }
+/** Blank → null; else the parsed integer. */
+function numOrNull(v: string): number | null {
+  const t = v.trim();
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
+/** Friendly messages for the request RPCs' structured error codes. */
+const SERVER_ERRORS: Record<string, string> = {
+  req_pending: 'You already have a pending request on this account. Resolve it first.',
+  invalid: 'That value is invalid.',
+};

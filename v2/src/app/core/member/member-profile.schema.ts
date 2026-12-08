@@ -38,36 +38,79 @@ export function langLabel(lang: string): string {
   return o ? `${o.emoji} ${o.label}` : lang;
 }
 
-// ── timezones (mirror of Catherine TIMEZONE_OPTIONS) ─────────────────────────
-export const TIMEZONE_OPTIONS: { value: string; label: string }[] = [
-  { value: 'UTC', label: 'UTC' },
-  { value: 'America/Los_Angeles', label: 'US Pacific (Los Angeles)' },
-  { value: 'America/Denver', label: 'US Mountain (Denver)' },
-  { value: 'America/Chicago', label: 'US Central (Chicago)' },
-  { value: 'America/New_York', label: 'US Eastern (New York)' },
-  { value: 'America/Mexico_City', label: 'Mexico (Mexico City)' },
-  { value: 'America/Bogota', label: 'Colombia / Peru (Bogotá)' },
-  { value: 'America/Sao_Paulo', label: 'Brazil (São Paulo)' },
-  { value: 'Europe/London', label: 'UK (London)' },
-  { value: 'Europe/Paris', label: 'Central Europe (Paris)' },
-  { value: 'Europe/Athens', label: 'Eastern Europe (Athens)' },
-  { value: 'Europe/Moscow', label: 'Russia (Moscow)' },
-  { value: 'Africa/Cairo', label: 'Egypt (Cairo)' },
-  { value: 'Asia/Istanbul', label: 'Türkiye (Istanbul)' },
-  { value: 'Asia/Dubai', label: 'Gulf (Dubai)' },
-  { value: 'Asia/Karachi', label: 'Pakistan (Karachi)' },
-  { value: 'Asia/Kolkata', label: 'India (Kolkata)' },
-  { value: 'Asia/Jakarta', label: 'Indonesia (Jakarta)' },
-  { value: 'Asia/Singapore', label: 'Singapore / Malaysia' },
-  { value: 'Asia/Shanghai', label: 'China (Shanghai)' },
-  { value: 'Asia/Seoul', label: 'Korea (Seoul)' },
-  { value: 'Asia/Tokyo', label: 'Japan (Tokyo)' },
-  { value: 'Australia/Sydney', label: 'Australia East (Sydney)' },
+// ── timezones (mirror of Catherine's list + GMT offset) ──────────────────────
+// Ordered UTC-first, then westward (−) through eastward (+), with the GMT offset
+// shown in each label. `offsetHours` is the standard (non-DST) offset — indicative
+// for display/ordering only; the stored value is the IANA id.
+export interface TimezoneOption {
+  value: string;
+  label: string;
+  offsetHours: number;
+}
+const TZ_RAW: { value: string; place: string; offsetHours: number }[] = [
+  { value: 'UTC', place: 'UTC', offsetHours: 0 },
+  { value: 'America/Los_Angeles', place: 'US Pacific (Los Angeles)', offsetHours: -8 },
+  { value: 'America/Denver', place: 'US Mountain (Denver)', offsetHours: -7 },
+  { value: 'America/Chicago', place: 'US Central (Chicago)', offsetHours: -6 },
+  { value: 'America/Mexico_City', place: 'Mexico (Mexico City)', offsetHours: -6 },
+  { value: 'America/New_York', place: 'US Eastern (New York)', offsetHours: -5 },
+  { value: 'America/Bogota', place: 'Colombia / Peru (Bogotá)', offsetHours: -5 },
+  { value: 'America/Sao_Paulo', place: 'Brazil (São Paulo)', offsetHours: -3 },
+  { value: 'Europe/London', place: 'UK (London)', offsetHours: 0 },
+  { value: 'Europe/Paris', place: 'Central Europe (Paris)', offsetHours: 1 },
+  { value: 'Africa/Cairo', place: 'Egypt (Cairo)', offsetHours: 2 },
+  { value: 'Europe/Athens', place: 'Eastern Europe (Athens)', offsetHours: 2 },
+  { value: 'Europe/Moscow', place: 'Russia (Moscow)', offsetHours: 3 },
+  { value: 'Asia/Istanbul', place: 'Türkiye (Istanbul)', offsetHours: 3 },
+  { value: 'Asia/Dubai', place: 'Gulf (Dubai)', offsetHours: 4 },
+  { value: 'Asia/Karachi', place: 'Pakistan (Karachi)', offsetHours: 5 },
+  { value: 'Asia/Kolkata', place: 'India (Kolkata)', offsetHours: 5.5 },
+  { value: 'Asia/Jakarta', place: 'Indonesia (Jakarta)', offsetHours: 7 },
+  { value: 'Asia/Singapore', place: 'Singapore / Malaysia', offsetHours: 8 },
+  { value: 'Asia/Shanghai', place: 'China (Shanghai)', offsetHours: 8 },
+  { value: 'Asia/Seoul', place: 'Korea (Seoul)', offsetHours: 9 },
+  { value: 'Asia/Tokyo', place: 'Japan (Tokyo)', offsetHours: 9 },
+  { value: 'Australia/Sydney', place: 'Australia East (Sydney)', offsetHours: 10 },
 ];
+/** `(GMT±H)` label fragment; whole hours show as e.g. GMT-8, halves as GMT+5:30. */
+function gmtLabel(h: number): string {
+  if (h === 0) return 'GMT';
+  const sign = h > 0 ? '+' : '-';
+  const abs = Math.abs(h);
+  const hh = Math.floor(abs);
+  const mm = Math.round((abs - hh) * 60);
+  return `GMT${sign}${hh}${mm ? ':' + String(mm).padStart(2, '0') : ''}`;
+}
+// UTC first, then by offset DESCENDING (0, −5, −6, −8 … then the easts last-ish):
+// the player base skews Americas, so western offsets lead. Stable within a tie.
+export const TIMEZONE_OPTIONS: TimezoneOption[] = TZ_RAW.map(t => ({
+  value: t.value,
+  offsetHours: t.offsetHours,
+  label: `${t.place} (${gmtLabel(t.offsetHours)})`,
+})).sort((a, b) => {
+  if (a.value === 'UTC') return -1;
+  if (b.value === 'UTC') return 1;
+  return a.offsetHours - b.offsetHours; // west (−) → east (+)
+});
 
 // ── gender ───────────────────────────────────────────────────────────────────
 export const GENDERS = ['male', 'female', 'other', 'n_a'] as const;
 export type Gender = (typeof GENDERS)[number];
+
+// ── profile pictures (member-level) ──────────────────────────────────────────
+// 8 bundled presets now; uploads later. Stored key: 'preset:a1'..'preset:a8'
+// (or 'url:<storage-url>' once uploads land). NULL → the first preset.
+export const AVATAR_PRESETS = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'] as const;
+export type AvatarPreset = (typeof AVATAR_PRESETS)[number];
+
+/** Resolve a stored avatar_key to an <img src>. preset:* → bundled asset;
+ * url:* → the raw URL (upload-later); null/unknown → the first preset. */
+export function avatarSrc(key: string | null | undefined): string {
+  if (key && key.startsWith('url:')) return key.slice(4);
+  const preset = key && key.startsWith('preset:') ? key.slice(7) : 'a1';
+  const safe = (AVATAR_PRESETS as readonly string[]).includes(preset) ? preset : 'a1';
+  return `assets/avatars/${safe}.svg`;
+}
 
 // ── in-game rank + account status ────────────────────────────────────────────
 export const RANKS = ['R1', 'R2', 'R3', 'R4', 'R5'] as const;
@@ -104,6 +147,8 @@ export function allianceStoredToSelection(stored: string | null | undefined): st
 export const ProfileDetailsSchema = z.object({
   primary_lang: z.enum(LANGS).nullable().optional(),
   secondary_lang: z.enum(LANGS).nullable().optional(),
+  primary_lang_other: z.string().trim().max(40).nullable().optional(),
+  secondary_lang_other: z.string().trim().max(40).nullable().optional(),
   country_origin: z.string().trim().max(60).nullable().optional(),
   country_current: z.string().trim().max(60).nullable().optional(),
   timezone: z.string().trim().max(60).nullable().optional(),
@@ -115,8 +160,11 @@ export type ProfileDetails = z.infer<typeof ProfileDetailsSchema>;
  * data lives on the Account (see AccountSchema). */
 export const MemberProfileSchema = z.object({
   user_id: z.string(),
+  avatar_key: z.string().nullable().optional(),
   primary_lang: z.enum(LANGS).nullable().optional(),
   secondary_lang: z.enum(LANGS).nullable().optional(),
+  primary_lang_other: z.string().nullable().optional(),
+  secondary_lang_other: z.string().nullable().optional(),
   country_origin: z.string().nullable().optional(),
   country_current: z.string().nullable().optional(),
   timezone: z.string().nullable().optional(),
@@ -135,8 +183,22 @@ export const AccountSchema = z.object({
   alliance_other: z.string().nullable().optional(),
   rank: z.enum(RANKS).nullable().optional(),
   status: z.enum(ACCOUNT_STATUSES).default('active'),
+  governor_id: z.string().nullable().optional(),
+  power: z.number().nullable().optional(),
+  merit: z.number().nullable().optional(),
+  tc_level: z.number().int().min(1).max(40).nullable().optional(),
 });
 export type Account = z.infer<typeof AccountSchema>;
+
+/** The self-editable account STAT fields (direct UPDATE — allowed by the column
+ * guard; name/server/alliance/rank go through RPCs instead). */
+export const AccountStatsSchema = z.object({
+  governor_id: z.string().trim().max(40).nullable().optional(),
+  power: z.number().int().nonnegative().nullable().optional(),
+  merit: z.number().int().nonnegative().nullable().optional(),
+  tc_level: z.number().int().min(1).max(40).nullable().optional(),
+});
+export type AccountStats = z.infer<typeof AccountStatsSchema>;
 
 /** A member_account link row (M:N member↔account, with owner/pilot role). */
 export const MemberAccountLinkSchema = z.object({

@@ -3,17 +3,32 @@ import { SupabaseService } from '@core/services/supabase.service';
 import { DashboardAuthService } from '@core/services/dashboard-auth.service';
 import {
   AccountSchema,
+  AccountStatsSchema,
   AllianceSchema,
   MemberProfileSchema,
   NameChangeSchema,
   ProfileDetailsSchema,
   type Account,
+  type AccountStats,
   type Alliance,
   type IntervalHistoryRow,
   type MemberProfile,
   type NameHistoryRow,
   type ProfileDetails,
 } from './member-profile.schema';
+
+/** A pending server/alliance request, enriched for the approvals page. */
+export interface PendingRequest {
+  id: number;
+  kind: 'server' | 'alliance';
+  accountId: string;
+  memberUserId: string | null;
+  memberName: string | null;
+  inGameName: string | null;
+  value: string | null;
+  note: string | null;
+  createdAt: string;
+}
 
 /** Result of a name-change RPC call. */
 export interface NameChangeResult {
@@ -53,7 +68,9 @@ export class MemberProfileStore {
     const id = userId ?? this.uid();
     const { data, error } = await this.supabase
       .from('member_profiles')
-      .select('user_id, primary_lang, secondary_lang, country_origin, country_current, timezone, gender')
+      .select(
+        'user_id, avatar_key, primary_lang, secondary_lang, primary_lang_other, secondary_lang_other, country_origin, country_current, timezone, gender',
+      )
       .eq('user_id', id)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -66,7 +83,7 @@ export class MemberProfileStore {
     const { data, error } = await this.supabase
       .from('member_account')
       .select(
-        'role, account:dashboard_accounts(id, in_game_name, server_number, alliance_id, alliance_other, rank, status)',
+        'role, account:dashboard_accounts(id, in_game_name, server_number, alliance_id, alliance_other, rank, status, governor_id, power, merit, tc_level)',
       )
       .eq('member_user_id', id)
       .eq('role', 'owner');
@@ -124,6 +141,12 @@ export class MemberProfileStore {
     return rows.find(r => r.status === 'pending' && r.ended_at == null) ?? null;
   }
 
+  /** The OPEN pending server request for an account, if any. */
+  async pendingServer(accountId: string): Promise<IntervalHistoryRow | null> {
+    const rows = await this.listServerHistory(accountId);
+    return rows.find(r => r.status === 'pending' && r.ended_at == null) ?? null;
+  }
+
   // ── writes ──
   /** First-visit seed (idempotent): member row + one owned account + opening
    * confirmed server row. Returns the primary owned account id. */
@@ -142,12 +165,20 @@ export class MemberProfileStore {
       .update({
         primary_lang: parsed.primary_lang ?? null,
         secondary_lang: parsed.secondary_lang ?? null,
+        primary_lang_other: parsed.primary_lang_other ?? null,
+        secondary_lang_other: parsed.secondary_lang_other ?? null,
         country_origin: parsed.country_origin ?? null,
         country_current: parsed.country_current ?? null,
         timezone: parsed.timezone ?? null,
         gender: parsed.gender,
       })
       .eq('user_id', this.uid());
+    if (error) throw new Error(error.message);
+  }
+
+  /** Set the member's profile-picture key (preset:aN or url:...). */
+  async setAvatar(key: string): Promise<void> {
+    const { error } = await this.supabase.from('member_profiles').update({ avatar_key: key }).eq('user_id', this.uid());
     if (error) throw new Error(error.message);
   }
 
@@ -170,18 +201,40 @@ export class MemberProfileStore {
     };
   }
 
-  /** File a PENDING alliance request on an owned account (no approval UI yet). */
-  async requestAlliance(accountId: string, value: string | null, note?: string): Promise<void> {
-    const { error } = await this.supabase.from('member_alliance_history').insert({
-      account_id: accountId,
-      value,
-      status: 'pending',
-      note: note?.trim() || null,
+  /** Request an alliance change on an owned account. Auto-applies if no admin
+   * exists yet; otherwise files a pending request. Cross-guarded against an
+   * existing open request (returns {error:'req_pending'}). */
+  async requestAlliance(
+    accountId: string,
+    value: string | null,
+    note?: string,
+  ): Promise<{ success: boolean; error?: string; pending?: boolean }> {
+    const { data, error } = await this.supabase.client.rpc('request_account_alliance', {
+      p_account_id: accountId,
+      p_value: value,
+      p_note: note?.trim() || null,
     });
     if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true, pending: !!d['pending'] };
   }
 
-  /** Admin-only server change (RPC enforces super_admin + history closing). */
+  /** Request a server change on an owned account. Auto-applies if no server_admin
+   * exists yet; otherwise files a pending request. Cross-guarded. */
+  async requestServer(
+    accountId: string,
+    serverNumber: number,
+  ): Promise<{ success: boolean; error?: string; pending?: boolean }> {
+    const { data, error } = await this.supabase.client.rpc('request_account_server', {
+      p_account_id: accountId,
+      p_number: serverNumber,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true, pending: !!d['pending'] };
+  }
+
+  /** Admin-only server override (RPC enforces super_admin + history closing). */
   async setServer(accountId: string, serverNumber: number): Promise<void> {
     const { data, error } = await this.supabase.client.rpc('set_member_server', {
       p_account_id: accountId,
@@ -190,6 +243,57 @@ export class MemberProfileStore {
     if (error) throw new Error(error.message);
     const d = (data ?? {}) as Record<string, unknown>;
     if (d['error']) throw new Error(`Server change rejected: ${String(d['error'])}`);
+  }
+
+  /** Create a new owned account for the signed-in member. Returns its id. */
+  async createAccount(inGameName: string): Promise<string> {
+    const { data, error } = await this.supabase.client.rpc('create_owned_account', {
+      p_in_game_name: inGameName.trim() || null,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['account_id'] as string;
+  }
+
+  /** Save the self-editable account stat fields (direct UPDATE; guard allows it). */
+  async updateAccountStats(accountId: string, patch: AccountStats): Promise<void> {
+    const parsed = AccountStatsSchema.parse(patch);
+    const { error } = await this.supabase
+      .from('dashboard_accounts')
+      .update({
+        governor_id: parsed.governor_id ?? null,
+        power: parsed.power ?? null,
+        merit: parsed.merit ?? null,
+        tc_level: parsed.tc_level ?? null,
+      })
+      .eq('id', accountId);
+    if (error) throw new Error(error.message);
+  }
+
+  /** Orphan an owned account off the member's profile (preserves all history). */
+  async orphanAccount(accountId: string): Promise<void> {
+    const { data, error } = await this.supabase.client.rpc('orphan_account', { p_account_id: accountId });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    if (d['error']) throw new Error(String(d['error']));
+  }
+
+  /** PERMANENTLY delete an account (super_admin-only via RLS). Destroys history. */
+  async deleteAccount(accountId: string): Promise<void> {
+    const { error } = await this.supabase.from('dashboard_accounts').delete().eq('id', accountId);
+    if (error) throw new Error(error.message);
+  }
+
+  /** Approve/deny a pending server or alliance request (admin+/server_admin+). */
+  async resolveRequest(historyId: number, kind: 'server' | 'alliance', approve: boolean): Promise<{ success: boolean; error?: string }> {
+    const { data, error } = await this.supabase.client.rpc('resolve_request', {
+      p_history_id: historyId,
+      p_kind: kind,
+      p_approve: approve,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true };
   }
 
   /**
@@ -221,4 +325,86 @@ export class MemberProfileStore {
       ? { success: false, error: String(d['error']) }
       : { success: true, effectiveRole: d['effective_role'] as string };
   }
+
+  /** All OPEN pending server + alliance requests, enriched with account + member
+   * name, for the approvals page (admin+ RLS lets them read others' history). */
+  async listPendingRequests(): Promise<PendingRequest[]> {
+    const [servers, alliances] = await Promise.all([
+      this.supabase
+        .from('member_server_history')
+        .select('id, account_id, value, note, created_at')
+        .eq('status', 'pending')
+        .is('ended_at', null),
+      this.supabase
+        .from('member_alliance_history')
+        .select('id, account_id, value, note, created_at')
+        .eq('status', 'pending')
+        .is('ended_at', null),
+    ]);
+    if (servers.error) throw new Error(servers.error.message);
+    if (alliances.error) throw new Error(alliances.error.message);
+
+    const raw = [
+      ...((servers.data ?? []) as RawReq[]).map(r => ({ ...r, kind: 'server' as const })),
+      ...((alliances.data ?? []) as RawReq[]).map(r => ({ ...r, kind: 'alliance' as const })),
+    ];
+    const accountIds = [...new Set(raw.map(r => r.account_id))];
+    const { ownerByAccount, ignByAccount } = await this.ownersFor(accountIds);
+    const nameByUser = await this.namesFor([...new Set([...ownerByAccount.values()].filter(Boolean) as string[])]);
+
+    return raw
+      .map(r => {
+        const owner = ownerByAccount.get(r.account_id) ?? null;
+        return {
+          id: r.id,
+          kind: r.kind,
+          accountId: r.account_id,
+          memberUserId: owner,
+          memberName: owner ? (nameByUser.get(owner) ?? null) : null,
+          inGameName: ignByAccount.get(r.account_id) ?? null,
+          value: r.value,
+          note: r.note,
+          createdAt: r.created_at,
+        } satisfies PendingRequest;
+      })
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  private async ownersFor(
+    accountIds: string[],
+  ): Promise<{ ownerByAccount: Map<string, string | null>; ignByAccount: Map<string, string | null> }> {
+    const ownerByAccount = new Map<string, string | null>();
+    const ignByAccount = new Map<string, string | null>();
+    if (!accountIds.length) return { ownerByAccount, ignByAccount };
+    const [links, accts] = await Promise.all([
+      this.supabase.from('member_account').select('member_user_id, account_id').eq('role', 'owner').in('account_id', accountIds),
+      this.supabase.from('dashboard_accounts').select('id, in_game_name').in('id', accountIds),
+    ]);
+    for (const l of (links.data ?? []) as { member_user_id: string; account_id: string }[]) {
+      ownerByAccount.set(l.account_id, l.member_user_id);
+    }
+    for (const a of (accts.data ?? []) as { id: string; in_game_name: string | null }[]) {
+      ignByAccount.set(a.id, a.in_game_name);
+    }
+    return { ownerByAccount, ignByAccount };
+  }
+
+  private async namesFor(userIds: string[]): Promise<Map<string, string>> {
+    const m = new Map<string, string>();
+    if (!userIds.length) return m;
+    const { data } = await this.supabase.from('user_profiles').select('id, display_name, username').in('id', userIds);
+    for (const p of (data ?? []) as { id: string; display_name: string | null; username: string | null }[]) {
+      m.set(p.id, p.display_name ?? p.username ?? p.id.slice(0, 8));
+    }
+    return m;
+  }
+}
+
+/** Shape of a raw pending-history row before enrichment. */
+interface RawReq {
+  id: number;
+  account_id: string;
+  value: string | null;
+  note: string | null;
+  created_at: string;
 }

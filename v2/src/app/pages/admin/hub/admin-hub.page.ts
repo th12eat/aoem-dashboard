@@ -40,6 +40,15 @@ import { ACCESS } from '@core/access/access.service';
         }
 
         @if (canMembers()) {
+          <a class="ah-card" routerLink="/admin/approvals">
+            <span class="ah-ico">✅</span>
+            <span class="ah-title">Approvals</span>
+            <span class="ah-desc">Pending server &amp; alliance change requests awaiting review.</span>
+            <span class="ah-badge">admin+</span>
+          </a>
+        }
+
+        @if (canMembers()) {
           <a class="ah-card" routerLink="/admin/txlog">
             <span class="ah-ico">🧾</span>
             <span class="ah-title">Activity log</span>

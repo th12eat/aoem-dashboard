@@ -60,7 +60,7 @@ interface RosterRow {
           <tbody>
             @for (m of rows(); track m.accountId) {
               <tr>
-                <td>{{ m.displayName ?? '—' }}<span class="am-user"> · {{ m.username ?? m.memberUserId.slice(0, 8) }}</span></td>
+                <td><a class="am-link" [routerLink]="['/profile', m.memberUserId]">{{ m.displayName ?? '—' }}</a><span class="am-user"> · {{ m.username ?? m.memberUserId.slice(0, 8) }}</span></td>
                 <td>{{ m.inGameName ?? '—' }}</td>
                 <td class="am-tag">{{ m.allianceTag ?? '—' }}</td>
                 <td>
@@ -127,6 +127,14 @@ interface RosterRow {
       .am-tbl td {
         padding: 8px 10px;
         border-bottom: 1px solid var(--border);
+      }
+      .am-link {
+        color: var(--text-primary);
+        text-decoration: none;
+        border-bottom: 1px dotted var(--text-muted);
+      }
+      .am-link:hover {
+        color: var(--kvk-accent);
       }
       .am-user {
         color: var(--text-muted);
