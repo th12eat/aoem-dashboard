@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DashboardAuthService } from '@core/services/dashboard-auth.service';
 import { ACCESS } from '@core/access/access.service';
 import { MemberProfileStore } from '@core/member/member-profile.store';
+import { AccountProofService } from '@core/services/account-proof.service';
 import {
   GENDERS,
   LANGUAGE_OPTIONS,
@@ -78,11 +79,41 @@ import { fmtServer } from '@shared/utils/corners';
               </button>
             }
             @if (!readOnly()) {
-              <button type="button" class="pf-tab pf-tab-add" (click)="addAccount()" [disabled]="addBusy()">
-                {{ addBusy() ? '…' : '+ Add account' }}
+              <button type="button" class="pf-tab pf-tab-add" (click)="toggleAddForm()">
+                {{ addFormOpen() ? '× Cancel' : '+ Add account' }}
               </button>
             }
           </div>
+
+          <!-- Add-account request: reviewed by a server admin (name + gov id +
+               power + merit + a verification screenshot are required). -->
+          @if (addFormOpen()) {
+            <div class="pf-panel pf-addform">
+              <h3 class="pf-h3">Request a new account</h3>
+              <p class="auth-note">
+                A server admin reviews new accounts. Provide your in-game name, governor ID, current power
+                &amp; merit, and a screenshot showing your governor ID in-game. Alliance &amp; the rest can be
+                set after it's approved.
+              </p>
+              <label class="auth-field"><span>In-game name</span><input [value]="naName()" (input)="naName.set(val($event))" maxlength="32" /></label>
+              <label class="auth-field"><span>Governor ID</span><input [value]="naGov()" (input)="naGov.set(val($event))" placeholder="in-game id" /></label>
+              <div class="pf-row">
+                <label class="auth-field"><span>Power</span><input type="number" [value]="naPower()" (input)="naPower.set(val($event))" min="0" /></label>
+                <label class="auth-field"><span>Merit</span><input type="number" [value]="naMerit()" (input)="naMerit.set(val($event))" min="0" /></label>
+              </div>
+              <label class="auth-field">
+                <span>Screenshot (governor ID in-game)</span>
+                <input type="file" accept="image/*" (change)="onProofPicked($event)" />
+              </label>
+              @if (naFileName()) { <p class="auth-note">Selected: {{ naFileName() }}</p> }
+              <div class="auth-actions">
+                <button type="button" class="auth-btn primary" (click)="submitAccountRequest()" [disabled]="addBusy()">
+                  {{ addBusy() ? 'Submitting…' : 'Submit for review' }}
+                </button>
+              </div>
+              @if (addMsg()) { <p [class]="addErr() ? 'auth-err' : 'auth-ok'">{{ addMsg() }}</p> }
+            </div>
+          }
 
           @if (selected(); as acct) {
             <div class="pf-panel">
@@ -548,6 +579,7 @@ export class ProfilePage implements OnDestroy {
   protected readonly auth = inject(DashboardAuthService);
   private readonly access = inject(ACCESS);
   private readonly store = inject(MemberProfileStore);
+  private readonly proofs = inject(AccountProofService);
   private readonly route = inject(ActivatedRoute);
 
   // static option data
@@ -629,6 +661,17 @@ export class ProfilePage implements OnDestroy {
   protected readonly actBusy = signal(false);
   protected readonly actMsg = signal<string | null>(null);
   protected readonly actErr = signal(false);
+
+  // add-account request form
+  protected readonly addFormOpen = signal(false);
+  protected readonly naName = signal('');
+  protected readonly naGov = signal('');
+  protected readonly naPower = signal('');
+  protected readonly naMerit = signal('');
+  protected readonly naFileName = signal('');
+  private naFile: File | null = null;
+  protected readonly addMsg = signal<string | null>(null);
+  protected readonly addErr = signal(false);
 
   // details
   protected readonly primaryLang = signal('');
@@ -904,18 +947,69 @@ export class ProfilePage implements OnDestroy {
     }
   }
 
-  protected async addAccount(): Promise<void> {
+  protected toggleAddForm(): void {
+    this.addFormOpen.update(v => !v);
+    this.addMsg.set(null);
+    this.addErr.set(false);
+  }
+
+  protected onProofPicked(e: Event): void {
+    this.naFile = (e.target as HTMLInputElement).files?.[0] ?? null;
+    this.naFileName.set(this.naFile?.name ?? '');
+  }
+
+  protected async submitAccountRequest(): Promise<void> {
+    this.addMsg.set(null);
+    this.addErr.set(false);
+    const power = numOrNull(this.naPower());
+    const merit = numOrNull(this.naMerit());
+    if (!this.naName().trim() || !this.naGov().trim() || power === null || merit === null || !this.naFile) {
+      this.addErr.set(true);
+      this.addMsg.set('Name, governor ID, power, merit, and a screenshot are all required.');
+      return;
+    }
     this.addBusy.set(true);
     try {
-      const name = typeof window !== 'undefined' ? (window.prompt('In-game name for the new account:') ?? '') : '';
-      const id = await this.store.createAccount(name);
-      await this.refreshAccounts(id);
-      await this.refreshHistories();
+      // Upload the screenshot first (guards: image-only, ≤5MB, 100MB bucket cap).
+      const proof = await this.proofs.upload(this.naFile);
+      const r = await this.store.requestAccountCreation({
+        inGameName: this.naName(),
+        governorId: this.naGov(),
+        power,
+        merit,
+        screenshotPath: proof.path,
+      });
+      if (!r.success) {
+        this.addErr.set(true);
+        this.addMsg.set(ACCT_REQ_ERRORS[r.error ?? ''] ?? `Request failed: ${r.error}`);
+        await this.proofs.remove(proof.path); // roll back the orphaned upload
+        return;
+      }
+      if (r.pending) {
+        this.addMsg.set('Submitted for review. A server admin will approve it.');
+        this.resetAddForm();
+      } else {
+        // auto-created (no reviewer exists) → show the new account
+        this.resetAddForm();
+        this.addFormOpen.set(false);
+        await this.refreshAccounts(r.accountId);
+        await this.refreshHistories();
+      }
     } catch (e) {
-      this.loadErr.set(e instanceof Error ? e.message : 'Could not create the account.');
+      this.addErr.set(true);
+      this.addMsg.set(e instanceof Error ? e.message : 'Could not submit the request.');
     } finally {
       this.addBusy.set(false);
     }
+  }
+
+  private resetAddForm(): void {
+    this.naName.set('');
+    this.naGov.set('');
+    this.naPower.set('');
+    this.naMerit.set('');
+    this.naFileName.set('');
+    this.naFile = null;
   }
 
   protected async orphan(acct: Account): Promise<void> {
@@ -1031,4 +1125,9 @@ function numOrNull(v: string): number | null {
 const SERVER_ERRORS: Record<string, string> = {
   req_pending: 'You already have a pending request on this account. Resolve it first.',
   invalid: 'That value is invalid.',
+};
+
+/** Friendly messages for the account-creation request RPC. */
+const ACCT_REQ_ERRORS: Record<string, string> = {
+  invalid: 'Name, governor ID, power, and merit are all required.',
 };

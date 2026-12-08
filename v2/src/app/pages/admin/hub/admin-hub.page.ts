@@ -19,6 +19,7 @@ import { ACCESS } from '@core/access/access.service';
       <div class="kvk-tag">Admin · Control Center</div>
       <h1 class="kvk-title">ADMIN</h1>
       <div class="kvk-subtitle">Pick an area to manage</div>
+      <div class="ah-whoami">Signed in as <strong>{{ role() }}</strong></div>
     </header>
 
     <main class="ah">
@@ -72,6 +73,14 @@ import { ACCESS } from '@core/access/access.service';
     `
       :host {
         display: block;
+      }
+      .ah-whoami {
+        font-size: var(--fs-label);
+        color: var(--text-muted);
+      }
+      .ah-whoami strong {
+        color: var(--kvk-accent);
+        text-transform: capitalize;
       }
       .ah {
         max-width: var(--w-content);
@@ -135,6 +144,10 @@ import { ACCESS } from '@core/access/access.service';
 })
 export class AdminHubPage {
   private readonly access = inject(ACCESS);
+  /** Current effective role — surfaced so UI-vs-DB role drift is obvious. */
+  protected role(): string {
+    return this.access.role();
+  }
   protected canMembers(): boolean {
     return this.access.can('manage-members');
   }

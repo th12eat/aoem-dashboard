@@ -19,6 +19,7 @@ interface MemberRow {
   memberUserId: string;
   displayName: string | null;
   role: Role;
+  entrustedFloor: string | null;
   accounts: AccountRow[];
 }
 
@@ -78,6 +79,18 @@ interface MemberRow {
                 @if (isOpen(m.memberUserId)) {
                   <div class="am-accts">
                     <a class="am-profile-link" [routerLink]="['/profile', m.memberUserId]">View full profile →</a>
+
+                    @if (floorOptions().length > 0) {
+                      <div class="am-floor">
+                        <span class="am-floor-lbl">Role grant{{ m.entrustedFloor ? ' · current: ' + m.entrustedFloor : '' }}</span>
+                        <select class="am-rank" [value]="m.entrustedFloor ?? ''" (change)="grantFloor(m, $any($event.target).value)" [disabled]="busyId() === 'f' + m.memberUserId">
+                          <option value="">none</option>
+                          @for (f of floorOptions(); track f) {
+                            <option [value]="f">{{ f }}</option>
+                          }
+                        </select>
+                      </div>
+                    }
                     @for (a of m.accounts; track a.accountId) {
                       <div class="am-acct">
                         <span class="am-acct-ign">{{ a.inGameName || '(unnamed)' }}</span>
@@ -224,6 +237,20 @@ interface MemberRow {
         text-decoration: none;
         align-self: flex-start;
       }
+      .am-floor {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0 8px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 4px;
+      }
+      .am-floor-lbl {
+        font-size: var(--fs-micro);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+      }
       .am-profile-link:hover {
         color: var(--kvk-accent);
       }
@@ -327,6 +354,15 @@ export class AdminMembersPage {
     () => this.access.role() === 'server_admin' || this.access.role() === 'super_admin',
   );
 
+  /** Role floors the current viewer may grant (mirrors set_entrusted_floor):
+   * super_admin → any; server_admin → up to admin; others → none (no control). */
+  protected readonly floorOptions = computed<string[]>(() => {
+    const r = this.access.role();
+    if (r === 'super_admin') return ['strategist', 'admin', 'server_admin', 'super_admin'];
+    if (r === 'server_admin') return ['strategist', 'admin'];
+    return [];
+  });
+
   private readonly members = signal<MemberRow[]>([]);
   protected readonly rows = computed(() => {
     const q = this.query().trim().toLocaleLowerCase();
@@ -395,6 +431,32 @@ export class AdminMembersPage {
     );
   }
 
+  /** Grant/clear a member's role floor (server_admin / entrustment). The RPC
+   * enforces who may set which tier; the UI only offers permitted options. */
+  protected async grantFloor(m: MemberRow, floor: string): Promise<void> {
+    const next = floor || null;
+    if (next === (m.entrustedFloor ?? null)) return;
+    this.busyId.set('f' + m.memberUserId);
+    this.msg.set(null);
+    this.msgErr.set(false);
+    try {
+      const r = await this.store.setEntrustedFloor(m.memberUserId, next);
+      if (!r.success) {
+        this.msgErr.set(true);
+        this.msg.set(FLOOR_ERRORS[r.error ?? ''] ?? `Grant failed: ${r.error}`);
+      } else {
+        this.msg.set(next ? `Granted ${next}.` : 'Role grant cleared.');
+      }
+      await this.load();
+    } catch (e) {
+      this.msgErr.set(true);
+      this.msg.set(e instanceof Error ? e.message : 'Grant failed.');
+      await this.load();
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
   protected async saveRank(a: AccountRow): Promise<void> {
     const next = this.pendingRank() || null;
     if (next === (a.rank ?? null)) {
@@ -454,7 +516,8 @@ export class AdminMembersPage {
           row = {
             memberUserId: l.member_user_id,
             displayName: nameMap.get(l.member_user_id)?.display_name ?? null,
-            role: accessMap.get(l.member_user_id) ?? 'member',
+            role: (accessMap.get(l.member_user_id)?.role as Role) ?? 'member',
+            entrustedFloor: accessMap.get(l.member_user_id)?.floor ?? null,
             accounts: [],
           };
           byMember.set(l.member_user_id, row);
@@ -477,10 +540,12 @@ export class AdminMembersPage {
     }
   }
 
-  private async loadRoles(): Promise<Map<string, Role>> {
-    const { data } = await this.supabase.from('dashboard_access').select('user_id, role');
-    const m = new Map<string, Role>();
-    for (const r of (data ?? []) as { user_id: string; role: string }[]) m.set(r.user_id, (r.role as Role) ?? 'member');
+  private async loadRoles(): Promise<Map<string, { role: string; floor: string | null }>> {
+    const { data } = await this.supabase.from('dashboard_access').select('user_id, role, entrusted_floor');
+    const m = new Map<string, { role: string; floor: string | null }>();
+    for (const r of (data ?? []) as { user_id: string; role: string; entrusted_floor: string | null }[]) {
+      m.set(r.user_id, { role: r.role ?? 'member', floor: r.entrusted_floor });
+    }
     return m;
   }
 
@@ -524,4 +589,12 @@ const RANK_ERRORS: Record<string, string> = {
   r4_full: 'This alliance already has the maximum of 8 R4s.',
   invalid: 'Invalid rank.',
   not_found: 'That account no longer exists.',
+};
+
+/** Friendly messages for the set_entrusted_floor RPC's error codes. */
+const FLOOR_ERRORS: Record<string, string> = {
+  forbidden: "You don't have permission to grant roles.",
+  forbidden_tier: "You can't grant a tier at or above your own.",
+  self_lockout: "You can't drop your own super_admin grant.",
+  invalid: 'Invalid role.',
 };
