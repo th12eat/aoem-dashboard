@@ -6,26 +6,30 @@ import { MemberProfileStore } from '@core/member/member-profile.store';
 import { RANKS } from '@core/member/member-profile.schema';
 import type { Role } from '@core/access/access.model';
 
-/** One roster row = a member's OWNED account, with its in-game rank + the member's
- * effective (derived) dashboard role. */
-interface RosterRow {
+/** One owned account under a member. */
+interface AccountRow {
   accountId: string;
-  memberUserId: string;
-  displayName: string | null;
-  username: string | null;
   inGameName: string | null;
   allianceTag: string | null;
   rank: string | null;
+}
+
+/** A member = one login, their effective role, and their owned account(s). */
+interface MemberRow {
+  memberUserId: string;
+  displayName: string | null;
   role: Role;
+  accounts: AccountRow[];
 }
 
 /**
- * Members (admin+) — the roster + rank editor. Each row is a member's owned
- * account; an admin sets its in-game RANK, and the member's dashboard role is
- * derived server-side (R3→strategist, R4/R5→admin; via the recompute trigger).
- * The promotion hierarchy + count limits (1 R5 / 8 R4 per alliance) live in the
- * assign_account_rank RPC — the dropdown disables R4/R5 for non-server_admins and
- * surfaces the RPC's structured errors. Reads are RLS-gated (admin+ reads all).
+ * Members (admin+) — the roster + rank editor, grouped ONE ROW PER MEMBER
+ * (expandable to their owned accounts). Rank is per-account and set behind an
+ * explicit per-account Edit toggle (no stray open dropdowns → no accidental
+ * edits); the member's dashboard role derives server-side from rank (via the
+ * recompute trigger). The promotion hierarchy + count limits live in the
+ * assign_account_rank RPC. Searchable across name / IGN / alliance / rank / role.
+ * The login username is intentionally NOT shown.
  */
 @Component({
   selector: 'app-admin-members',
@@ -43,39 +47,65 @@ interface RosterRow {
         <p class="am-muted">Loading members…</p>
       } @else if (error()) {
         <p class="am-err">{{ error() }}</p>
-      } @else if (rows().length === 0) {
-        <p class="am-muted">No member accounts yet.</p>
       } @else {
+        <div class="am-toolbar">
+          <input
+            class="am-search"
+            type="search"
+            [value]="query()"
+            (input)="query.set(val($event))"
+            placeholder="Search name, in-game name, alliance, rank, role…"
+          />
+          <span class="am-count">{{ rows().length }} member{{ rows().length === 1 ? '' : 's' }}</span>
+        </div>
         @if (msg()) { <p class="am-msg" [class.err]="msgErr()">{{ msg() }}</p> }
-        <table class="am-tbl">
-          <thead>
-            <tr>
-              <th>Member</th>
-              <th>In-game name</th>
-              <th>Alliance</th>
-              <th>Rank</th>
-              <th>Role</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of rows(); track m.accountId) {
-              <tr>
-                <td><a class="am-link" [routerLink]="['/profile', m.memberUserId]">{{ m.displayName ?? '—' }}</a><span class="am-user"> · {{ m.username ?? m.memberUserId.slice(0, 8) }}</span></td>
-                <td>{{ m.inGameName ?? '—' }}</td>
-                <td class="am-tag">{{ m.allianceTag ?? '—' }}</td>
-                <td>
-                  <select class="am-rank" [value]="m.rank ?? ''" (change)="changeRank(m, $any($event.target).value)" [disabled]="busyId() === m.accountId">
-                    <option value="">—</option>
-                    @for (r of ranks; track r) {
-                      <option [value]="r" [disabled]="isRankDisabled(r)">{{ r }}</option>
+
+        @if (rows().length === 0) {
+          <p class="am-muted">No members match.</p>
+        } @else {
+          <ul class="am-list">
+            @for (m of rows(); track m.memberUserId) {
+              <li class="am-member">
+                <button type="button" class="am-row" (click)="toggle(m.memberUserId)">
+                  <span class="am-chev" [class.open]="isOpen(m.memberUserId)">▸</span>
+                  <span class="am-name">{{ displayNameOf(m) }}</span>
+                  <span class="am-sum">{{ primarySummary(m) }}</span>
+                  <span class="am-spacer"></span>
+                  <span class="am-role" [attr.data-r]="m.role">{{ m.role }}</span>
+                  <span class="am-acct-count">{{ m.accounts.length }} acct{{ m.accounts.length === 1 ? '' : 's' }}</span>
+                </button>
+
+                @if (isOpen(m.memberUserId)) {
+                  <div class="am-accts">
+                    <a class="am-profile-link" [routerLink]="['/profile', m.memberUserId]">View full profile →</a>
+                    @for (a of m.accounts; track a.accountId) {
+                      <div class="am-acct">
+                        <span class="am-acct-ign">{{ a.inGameName || '(unnamed)' }}</span>
+                        <span class="am-acct-tag">{{ a.allianceTag ?? '—' }}</span>
+                        @if (editingId() === a.accountId) {
+                          <select class="am-rank" [value]="a.rank ?? ''" (change)="pendingRank.set($any($event.target).value)">
+                            <option value="">—</option>
+                            @for (r of ranks; track r) {
+                              <option [value]="r" [disabled]="isRankDisabled(r)">{{ r }}</option>
+                            }
+                          </select>
+                          <button type="button" class="am-btn" (click)="saveRank(a)" [disabled]="busyId() === a.accountId">
+                            {{ busyId() === a.accountId ? '…' : 'Save' }}
+                          </button>
+                          <button type="button" class="am-btn ghost" (click)="cancelEdit()">Cancel</button>
+                        } @else {
+                          <span class="am-acct-rank" [class.none]="!a.rank">{{ a.rank ?? 'no rank' }}</span>
+                          <button type="button" class="am-btn ghost" (click)="startEdit(a)">Edit rank</button>
+                        }
+                      </div>
                     }
-                  </select>
-                </td>
-                <td><span class="am-role" [attr.data-r]="m.role">{{ m.role }}</span></td>
-              </tr>
+                  </div>
+                }
+              </li>
             }
-          </tbody>
-        </table>
+          </ul>
+        }
+
         <p class="am-note">
           Rank drives the role: R1–R2 = member, R3 = strategist, R4/R5 = admin. Only a server admin can set
           R4/R5. Limits: one R5 and up to eight R4 per alliance. server_admin / super_admin are granted
@@ -110,38 +140,116 @@ interface RosterRow {
       .am-msg.err {
         color: var(--accent-red);
       }
-      .am-tbl {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: var(--fs-body);
+      .am-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
       }
-      .am-tbl th {
-        text-align: left;
-        font-size: var(--fs-micro);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--text-muted);
-        padding: 6px 10px;
-        border-bottom: 1px solid var(--border);
-      }
-      .am-tbl td {
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--border);
-      }
-      .am-link {
+      .am-search {
+        flex: 1;
+        background: var(--bg-input, rgba(0, 0, 0, 0.2));
+        border: 1px solid var(--border);
+        border-radius: 8px;
         color: var(--text-primary);
-        text-decoration: none;
-        border-bottom: 1px dotted var(--text-muted);
+        font: inherit;
+        padding: 8px 12px;
       }
-      .am-link:hover {
+      .am-count {
+        color: var(--text-muted);
+        font-size: var(--fs-label);
+        white-space: nowrap;
+      }
+      .am-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .am-member {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--bg-card);
+      }
+      .am-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        background: none;
+        border: 0;
+        color: var(--text-primary);
+        font: inherit;
+        cursor: pointer;
+        text-align: left;
+      }
+      .am-row:hover {
+        background: var(--bg-card2);
+      }
+      .am-chev {
+        color: var(--text-muted);
+        transition: transform 0.12s;
+      }
+      .am-chev.open {
+        transform: rotate(90deg);
+      }
+      .am-name {
+        font-weight: 700;
+      }
+      .am-sum {
+        color: var(--text-secondary);
+        font-size: var(--fs-label);
+      }
+      .am-spacer {
+        flex: 1;
+      }
+      .am-acct-count {
+        color: var(--text-muted);
+        font-size: var(--fs-micro);
+      }
+      .am-accts {
+        border-top: 1px solid var(--border);
+        padding: 8px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .am-profile-link {
+        color: var(--text-muted);
+        font-size: var(--fs-micro);
+        text-decoration: none;
+        align-self: flex-start;
+      }
+      .am-profile-link:hover {
         color: var(--kvk-accent);
       }
-      .am-user {
-        color: var(--text-muted);
+      .am-acct {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0;
+      }
+      .am-acct-ign {
+        font-weight: 600;
+        min-width: 140px;
+      }
+      .am-acct-tag {
+        color: var(--text-secondary);
+        min-width: 60px;
+      }
+      .am-acct-rank {
+        font-size: var(--fs-label);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 1px 9px;
         font-variant-numeric: tabular-nums;
       }
-      .am-tag {
-        color: var(--text-secondary);
+      .am-acct-rank.none {
+        color: var(--text-muted);
       }
       .am-rank {
         background: var(--bg-input, rgba(0, 0, 0, 0.2));
@@ -151,8 +259,22 @@ interface RosterRow {
         font: inherit;
         padding: 4px 8px;
       }
-      .am-rank:disabled {
-        opacity: 0.6;
+      .am-btn {
+        cursor: pointer;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg-card2);
+        color: var(--text-primary);
+        font: inherit;
+        padding: 4px 10px;
+      }
+      .am-btn.ghost {
+        background: transparent;
+        color: var(--text-muted);
+      }
+      .am-btn:disabled {
+        opacity: 0.5;
+        cursor: default;
       }
       .am-role {
         font-size: var(--fs-label);
@@ -193,43 +315,105 @@ export class AdminMembersPage {
   protected readonly busyId = signal<string | null>(null);
   protected readonly msg = signal<string | null>(null);
   protected readonly msgErr = signal(false);
+  protected readonly query = signal('');
+
+  /** Which member rows are expanded, and which account is in edit mode. */
+  private readonly openIds = signal<Set<string>>(new Set());
+  protected readonly editingId = signal<string | null>(null);
+  protected readonly pendingRank = signal<string>('');
 
   /** Only a server_admin+ may set R4/R5; the RPC enforces this too. */
   private readonly canSetTopRanks = computed(
     () => this.access.role() === 'server_admin' || this.access.role() === 'super_admin',
   );
 
-  private readonly roster = signal<RosterRow[]>([]);
-  protected readonly rows = computed(() =>
-    [...this.roster()].sort(
-      (a, b) => RANK_ORDER[b.role] - RANK_ORDER[a.role] || (a.displayName ?? '').localeCompare(b.displayName ?? ''),
-    ),
-  );
+  private readonly members = signal<MemberRow[]>([]);
+  protected readonly rows = computed(() => {
+    const q = this.query().trim().toLocaleLowerCase();
+    const filtered = q ? this.members().filter(m => this.matches(m, q)) : this.members();
+    return [...filtered].sort(
+      (a, b) =>
+        RANK_ORDER[b.role] - RANK_ORDER[a.role] ||
+        this.displayNameOf(a).localeCompare(this.displayNameOf(b)),
+    );
+  });
 
   constructor() {
     void this.load();
   }
 
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  // ── display helpers ──
+  /** Never show the login username: display_name → primary IGN → placeholder. */
+  protected displayNameOf(m: MemberRow): string {
+    return m.displayName?.trim() || m.accounts[0]?.inGameName?.trim() || 'Unnamed member';
+  }
+  /** Collapsed-row summary of the primary account. */
+  protected primarySummary(m: MemberRow): string {
+    const a = m.accounts[0];
+    if (!a) return 'no accounts';
+    const bits = [a.inGameName || '(unnamed)'];
+    if (a.allianceTag) bits.push(a.allianceTag);
+    if (a.rank) bits.push(a.rank);
+    return bits.join(' · ');
+  }
+
+  // ── expand / edit ──
+  protected isOpen(id: string): boolean {
+    return this.openIds().has(id);
+  }
+  protected toggle(id: string): void {
+    const next = new Set(this.openIds());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.openIds.set(next);
+    this.cancelEdit();
+  }
+  protected startEdit(a: AccountRow): void {
+    this.editingId.set(a.accountId);
+    this.pendingRank.set(a.rank ?? '');
+    this.msg.set(null);
+  }
+  protected cancelEdit(): void {
+    this.editingId.set(null);
+  }
   protected isRankDisabled(rank: string): boolean {
     return (rank === 'R4' || rank === 'R5') && !this.canSetTopRanks();
   }
 
-  protected async changeRank(row: RosterRow, rank: string): Promise<void> {
-    const next = rank || null;
-    if (next === (row.rank ?? null)) return;
-    this.busyId.set(row.accountId);
+  private matches(m: MemberRow, q: string): boolean {
+    if (this.displayNameOf(m).toLocaleLowerCase().includes(q)) return true;
+    if (m.role.toLocaleLowerCase().includes(q)) return true;
+    return m.accounts.some(
+      a =>
+        (a.inGameName ?? '').toLocaleLowerCase().includes(q) ||
+        (a.allianceTag ?? '').toLocaleLowerCase().includes(q) ||
+        (a.rank ?? '').toLocaleLowerCase().includes(q),
+    );
+  }
+
+  protected async saveRank(a: AccountRow): Promise<void> {
+    const next = this.pendingRank() || null;
+    if (next === (a.rank ?? null)) {
+      this.cancelEdit();
+      return;
+    }
+    this.busyId.set(a.accountId);
     this.msg.set(null);
     this.msgErr.set(false);
     try {
-      const r = await this.store.assignRank(row.accountId, next);
+      const r = await this.store.assignRank(a.accountId, next);
       if (!r.success) {
         this.msgErr.set(true);
         this.msg.set(RANK_ERRORS[r.error ?? ''] ?? `Rank change failed: ${r.error}`);
-        await this.load(); // reset the dropdown to the true value
       } else {
         this.msg.set('Rank updated.');
-        await this.load(); // role recompute reflected in the badge
+        this.cancelEdit();
       }
+      await this.load(); // reflect the true value + any role recompute
     } catch (e) {
       this.msgErr.set(true);
       this.msg.set(e instanceof Error ? e.message : 'Rank change failed.');
@@ -243,12 +427,9 @@ export class AdminMembersPage {
     this.loading.set(true);
     this.error.set(null);
     try {
-      // owned links → accounts (the roster is per owned account)
       const { data: links, error: linkErr } = await this.supabase
         .from('member_account')
-        .select(
-          'member_user_id, account:dashboard_accounts(id, in_game_name, alliance_id, rank)',
-        )
+        .select('member_user_id, account:dashboard_accounts(id, in_game_name, alliance_id, rank, created_at)')
         .eq('role', 'owner');
       if (linkErr) throw new Error(linkErr.message);
 
@@ -258,27 +439,37 @@ export class AdminMembersPage {
         this.loadNames((links ?? []).map(l => (l as { member_user_id: string }).member_user_id)),
       ]);
 
-      const rows: RosterRow[] = ((links ?? []) as {
+      // group accounts under their member
+      const byMember = new Map<string, MemberRow>();
+      for (const l of (links ?? []) as {
         member_user_id: string;
-        account: { id: string; in_game_name: string | null; alliance_id: string | null; rank: string | null } | { id: string; in_game_name: string | null; alliance_id: string | null; rank: string | null }[];
-      }[])
-        .map(l => {
-          const a = Array.isArray(l.account) ? l.account[0] : l.account;
-          if (!a) return null;
-          return {
-            accountId: a.id,
+        account:
+          | { id: string; in_game_name: string | null; alliance_id: string | null; rank: string | null; created_at: string }
+          | { id: string; in_game_name: string | null; alliance_id: string | null; rank: string | null; created_at: string }[];
+      }[]) {
+        const a = Array.isArray(l.account) ? l.account[0] : l.account;
+        if (!a) continue;
+        let row = byMember.get(l.member_user_id);
+        if (!row) {
+          row = {
             memberUserId: l.member_user_id,
             displayName: nameMap.get(l.member_user_id)?.display_name ?? null,
-            username: nameMap.get(l.member_user_id)?.username ?? null,
-            inGameName: a.in_game_name,
-            allianceTag: a.alliance_id ? (allianceMap.get(a.alliance_id) ?? a.alliance_id) : null,
-            rank: a.rank,
             role: accessMap.get(l.member_user_id) ?? 'member',
-          } satisfies RosterRow;
-        })
-        .filter((r): r is RosterRow => r !== null);
+            accounts: [],
+          };
+          byMember.set(l.member_user_id, row);
+        }
+        row.accounts.push({
+          accountId: a.id,
+          inGameName: a.in_game_name,
+          allianceTag: a.alliance_id ? (allianceMap.get(a.alliance_id) ?? a.alliance_id) : null,
+          rank: a.rank,
+        });
+        // keep the earliest-created account as the "primary" (index 0)
+        row.accounts.sort((x, y) => accountCreatedAt(links, x.accountId) - accountCreatedAt(links, y.accountId));
+      }
 
-      this.roster.set(rows);
+      this.members.set([...byMember.values()]);
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Failed to load members.');
     } finally {
@@ -310,6 +501,15 @@ export class AdminMembersPage {
     }
     return m;
   }
+}
+
+/** created_at of an account from the raw links (for stable primary ordering). */
+function accountCreatedAt(links: unknown, accountId: string): number {
+  for (const l of (links ?? []) as { account: { id: string; created_at: string } | { id: string; created_at: string }[] }[]) {
+    const a = Array.isArray(l.account) ? l.account[0] : l.account;
+    if (a?.id === accountId) return new Date(a.created_at).getTime();
+  }
+  return 0;
 }
 
 /** Sort order: highest tier first. */
