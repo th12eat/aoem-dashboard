@@ -49,6 +49,16 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/recover/recover.page').then(m => m.RecoverPage),
   },
   {
+    path: 'alliances',
+    canActivate: [requireAuth],
+    loadComponent: () => import('@pages/alliances/alliances-hub.page').then(m => m.AlliancesHubPage),
+  },
+  {
+    path: 'alliances/:id',
+    canActivate: [requireAuth],
+    loadComponent: () => import('@pages/alliances/alliance.page').then(m => m.AlliancePage),
+  },
+  {
     path: 'profile',
     canActivate: [requireAuth],
     loadComponent: () => import('@pages/profile/profile.page').then(m => m.ProfilePage),

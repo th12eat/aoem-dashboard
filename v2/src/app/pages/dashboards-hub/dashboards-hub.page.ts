@@ -35,6 +35,12 @@ import { PageTitleService } from '@core/services/page-title.service';
         <span class="card-title">{{ 'kvkHistory.title' | translate }}</span>
         <span class="card-sub">{{ 'kvkHistory.subtitle' | translate }}</span>
       </a>
+      <!-- General-nav entry to the alliance pages. Easy to relocate when the home page is redone. -->
+      <a class="card card-alliances" data-kvk="generic" routerLink="/alliances">
+        <span class="card-tag">🏰</span>
+        <span class="card-title">Alliances</span>
+        <span class="card-sub">Leadership &amp; rosters</span>
+      </a>
     </main>
   `,
   styles: [
