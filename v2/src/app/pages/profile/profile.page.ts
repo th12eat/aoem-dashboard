@@ -11,6 +11,7 @@ import {
   allianceStoredToSelection,
   ALLIANCE_OTHER,
   ALLIANCE_NONE_VALUE,
+  type Account,
   type Alliance,
   type Gender,
   type IntervalHistoryRow,
@@ -104,11 +105,7 @@ import { fmtServer } from '@shared/utils/corners';
           @if (canManageServer()) {
             <div class="pf-row">
               <label class="auth-field">
-                <span>Prefix</span>
-                <input [value]="serverPrefixInput()" (input)="serverPrefixInput.set(val($event))" placeholder="Era" />
-              </label>
-              <label class="auth-field">
-                <span>Number</span>
+                <span>Server number</span>
                 <input type="number" [value]="serverNumberInput()" (input)="serverNumberInput.set(val($event))" min="1" />
               </label>
             </div>
@@ -349,6 +346,10 @@ export class ProfilePage {
 
   // loaded data
   private readonly profile = signal<MemberProfile | null>(null);
+  /** Owned accounts; 1a binds the game cards to the primary one. Kept as an
+   * array so a multi-account selector is a later drop-in. */
+  private readonly accounts = signal<Account[]>([]);
+  private readonly account = computed<Account | null>(() => this.accounts()[0] ?? null);
   protected readonly alliances = signal<Alliance[]>([]);
   protected readonly nameHistory = signal<NameHistoryRow[]>([]);
   protected readonly serverHistory = signal<IntervalHistoryRow[]>([]);
@@ -363,16 +364,13 @@ export class ProfilePage {
   protected readonly nameErr = signal(false);
 
   // server card
-  protected readonly serverPrefixInput = signal('Era');
   protected readonly serverNumberInput = signal('8');
   protected readonly serverBusy = signal(false);
   protected readonly serverMsg = signal<string | null>(null);
   protected readonly serverErr = signal(false);
   protected readonly serverLabel = computed(() => {
-    const p = this.profile();
-    if (!p) return '—';
-    // 'Era' + 8 → the canonical "Era #008"; non-'Era' prefixes show literally.
-    return p.server_prefix === 'Era' ? fmtServer(p.server_number, 'full') : `${p.server_prefix} ${p.server_number}`;
+    const a = this.account();
+    return a ? fmtServer(a.server_number, 'full') : '—';
   });
 
   // alliance card
@@ -381,7 +379,7 @@ export class ProfilePage {
   protected readonly allianceBusy = signal(false);
   protected readonly allianceMsg = signal<string | null>(null);
   protected readonly allianceErr = signal(false);
-  protected readonly currentAllianceLabel = computed(() => this.allianceLabel(this.profile()?.alliance_id ?? null));
+  protected readonly currentAllianceLabel = computed(() => this.allianceLabel(this.account()?.alliance_id ?? null));
 
   // details card
   protected readonly primaryLang = signal('');
@@ -413,23 +411,24 @@ export class ProfilePage {
 
   private async init(): Promise<void> {
     try {
-      await this.store.ensureProfile(); // idempotent first-visit seed
-      const [profile, alliances] = await Promise.all([this.store.loadProfile(), this.store.listAlliances()]);
+      await this.store.ensureProfile(); // idempotent first-visit seed (member + owned account)
+      const [profile, accounts, alliances] = await Promise.all([
+        this.store.loadProfile(),
+        this.store.loadOwnedAccounts(),
+        this.store.listAlliances(),
+      ]);
       this.alliances.set(alliances);
       if (profile) this.applyProfile(profile);
+      this.applyAccounts(accounts);
       await this.refreshHistories();
     } catch (e) {
       this.loadErr.set(e instanceof Error ? e.message : 'Failed to load your profile.');
     }
   }
 
+  /** Apply the Member (human) profile to the details-card signals. */
   private applyProfile(p: MemberProfile): void {
     this.profile.set(p);
-    this.nameInput.set(p.in_game_name ?? '');
-    this.serverPrefixInput.set(p.server_prefix);
-    this.serverNumberInput.set(String(p.server_number));
-    this.allianceSelect.set(allianceStoredToSelection(p.alliance_id));
-    this.allianceOtherInput.set(p.alliance_other ?? '');
     this.primaryLang.set(p.primary_lang ?? '');
     this.secondaryLang.set(p.secondary_lang ?? '');
     this.countryOrigin.set(p.country_origin ?? '');
@@ -438,12 +437,28 @@ export class ProfilePage {
     this.gender.set(p.gender);
   }
 
+  /** Apply the owned account(s) to the game-card signals (binds the primary). */
+  private applyAccounts(accounts: Account[]): void {
+    this.accounts.set(accounts);
+    const a = accounts[0] ?? null;
+    this.nameInput.set(a?.in_game_name ?? '');
+    this.serverNumberInput.set(String(a?.server_number ?? 8));
+    this.allianceSelect.set(allianceStoredToSelection(a?.alliance_id));
+    this.allianceOtherInput.set(a?.alliance_other ?? '');
+  }
+
+  private async refreshAccounts(): Promise<void> {
+    this.applyAccounts(await this.store.loadOwnedAccounts());
+  }
+
   private async refreshHistories(): Promise<void> {
+    const id = this.account()?.id;
+    if (!id) return;
     const [names, servers, alliances, pending] = await Promise.all([
-      this.store.listNameHistory(),
-      this.store.listServerHistory(),
-      this.store.listAllianceHistory(),
-      this.store.pendingAlliance(),
+      this.store.listNameHistory(id),
+      this.store.listServerHistory(id),
+      this.store.listAllianceHistory(id),
+      this.store.pendingAlliance(id),
     ]);
     this.nameHistory.set(names);
     this.serverHistory.set(servers);
@@ -454,7 +469,7 @@ export class ProfilePage {
   // ── labels / helpers (pure; used in template via bound signals or track fns) ──
   protected allianceLabel(value: string | null | undefined): string {
     if (value == null) return 'None';
-    if (value === ALLIANCE_OTHER) return this.profile()?.alliance_other || 'Other';
+    if (value === ALLIANCE_OTHER) return this.account()?.alliance_other || 'Other';
     const a = this.alliances().find(x => x.id === value);
     return a ? `${a.tag} · ${a.name}` : value;
   }
@@ -475,11 +490,13 @@ export class ProfilePage {
 
   // ── actions ──
   protected async saveName(): Promise<void> {
+    const id = this.account()?.id;
+    if (!id) return;
     this.nameBusy.set(true);
     this.nameMsg.set(null);
     this.nameErr.set(false);
     try {
-      const r = await this.store.changeName(this.nameInput());
+      const r = await this.store.changeName(id, this.nameInput());
       if (!r.success) {
         this.nameErr.set(true);
         this.nameMsg.set(
@@ -489,8 +506,7 @@ export class ProfilePage {
         );
       } else {
         this.nameMsg.set(`Saved${r.remainingToday != null ? ` · ${r.remainingToday} changes left today` : ''}.`);
-        const p = await this.store.loadProfile();
-        if (p) this.applyProfile(p);
+        await this.refreshAccounts();
         await this.refreshHistories();
       }
     } catch (e) {
@@ -502,17 +518,15 @@ export class ProfilePage {
   }
 
   protected async saveServer(): Promise<void> {
-    const userId = this.auth.getUserId();
-    if (!userId) return;
+    const id = this.account()?.id;
+    if (!id) return;
     this.serverBusy.set(true);
     this.serverMsg.set(null);
     this.serverErr.set(false);
     try {
-      const num = Number(this.serverNumberInput());
-      await this.store.setServer(userId, this.serverPrefixInput().trim(), num);
+      await this.store.setServer(id, Number(this.serverNumberInput()));
       this.serverMsg.set('Server updated.');
-      const p = await this.store.loadProfile();
-      if (p) this.applyProfile(p);
+      await this.refreshAccounts();
       await this.refreshHistories();
     } catch (e) {
       this.serverErr.set(true);
@@ -523,6 +537,8 @@ export class ProfilePage {
   }
 
   protected async requestAlliance(): Promise<void> {
+    const id = this.account()?.id;
+    if (!id) return;
     this.allianceBusy.set(true);
     this.allianceMsg.set(null);
     this.allianceErr.set(false);
@@ -534,7 +550,7 @@ export class ProfilePage {
         this.allianceMsg.set('Enter the alliance name for "Other".');
         return;
       }
-      await this.store.requestAlliance(stored, note);
+      await this.store.requestAlliance(id, stored, note);
       this.allianceMsg.set('Request submitted — awaiting admin approval.');
       await this.refreshHistories();
     } catch (e) {

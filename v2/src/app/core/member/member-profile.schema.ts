@@ -69,6 +69,17 @@ export const TIMEZONE_OPTIONS: { value: string; label: string }[] = [
 export const GENDERS = ['male', 'female', 'other', 'n_a'] as const;
 export type Gender = (typeof GENDERS)[number];
 
+// ── in-game rank + account status ────────────────────────────────────────────
+export const RANKS = ['R1', 'R2', 'R3', 'R4', 'R5'] as const;
+export type Rank = (typeof RANKS)[number];
+
+export const ACCOUNT_STATUSES = ['active', 'dormant', 'orphaned'] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+/** Relationship of a Member (login) to an Account/Player. */
+export const ACCOUNT_LINK_ROLES = ['owner', 'pilot'] as const;
+export type AccountLinkRole = (typeof ACCOUNT_LINK_ROLES)[number];
+
 // ── alliance sentinels ───────────────────────────────────────────────────────
 // "None" and "Other" are NOT dashboard_alliances rows; they're sentinel values
 // stored on the referring column: NULL = None, '__other__' = Other.
@@ -100,14 +111,10 @@ export const ProfileDetailsSchema = z.object({
 });
 export type ProfileDetails = z.infer<typeof ProfileDetailsSchema>;
 
-/** The full row as read back from member_profiles. */
+/** The Member (human) row from member_profiles — human attributes only. Game
+ * data lives on the Account (see AccountSchema). */
 export const MemberProfileSchema = z.object({
   user_id: z.string(),
-  in_game_name: z.string().nullable().optional(),
-  server_prefix: z.string().default('Era'),
-  server_number: z.number().int().default(8),
-  alliance_id: z.string().nullable().optional(),
-  alliance_other: z.string().nullable().optional(),
   primary_lang: z.enum(LANGS).nullable().optional(),
   secondary_lang: z.enum(LANGS).nullable().optional(),
   country_origin: z.string().nullable().optional(),
@@ -116,6 +123,28 @@ export const MemberProfileSchema = z.object({
   gender: z.enum(GENDERS).default('n_a'),
 });
 export type MemberProfile = z.infer<typeof MemberProfileSchema>;
+
+/** An Account/Player (dashboard_accounts) — the in-game entity. Carries the game
+ * attributes + is the key for name/server/alliance history. A member's owned
+ * account(s) come via the member_account link. */
+export const AccountSchema = z.object({
+  id: z.string(),
+  in_game_name: z.string().nullable().optional(),
+  server_number: z.number().int().default(8),
+  alliance_id: z.string().nullable().optional(),
+  alliance_other: z.string().nullable().optional(),
+  rank: z.enum(RANKS).nullable().optional(),
+  status: z.enum(ACCOUNT_STATUSES).default('active'),
+});
+export type Account = z.infer<typeof AccountSchema>;
+
+/** A member_account link row (M:N member↔account, with owner/pilot role). */
+export const MemberAccountLinkSchema = z.object({
+  member_user_id: z.string(),
+  account_id: z.string(),
+  role: z.enum(ACCOUNT_LINK_ROLES).default('owner'),
+});
+export type MemberAccountLink = z.infer<typeof MemberAccountLinkSchema>;
 
 /** Client pre-validation for a name change (the RPC re-validates authoritatively). */
 export const NameChangeSchema = z.object({

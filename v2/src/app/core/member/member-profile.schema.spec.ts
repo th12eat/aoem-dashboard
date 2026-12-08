@@ -3,6 +3,7 @@ import {
   LANGS,
   LANGUAGE_OPTIONS,
   GENDERS,
+  RANKS,
   langLabel,
   allianceSelectionToStored,
   allianceStoredToSelection,
@@ -11,6 +12,8 @@ import {
   ProfileDetailsSchema,
   NameChangeSchema,
   MemberProfileSchema,
+  AccountSchema,
+  MemberAccountLinkSchema,
 } from './member-profile.schema';
 
 describe('member-profile language mirror', () => {
@@ -68,11 +71,37 @@ describe('NameChangeSchema', () => {
   });
 });
 
-describe('MemberProfileSchema', () => {
-  it('fills server + gender defaults from a bare row', () => {
+describe('MemberProfileSchema (human-only)', () => {
+  it('defaults gender from a bare row and carries no game fields', () => {
     const r = MemberProfileSchema.parse({ user_id: 'u1' });
-    expect(r.server_prefix).toBe('Era');
-    expect(r.server_number).toBe(8);
     expect(r.gender).toBe('n_a');
+    expect('server_number' in r).toBe(false);
+    expect('in_game_name' in r).toBe(false);
+  });
+});
+
+describe('AccountSchema (game entity)', () => {
+  it('defaults server_number to 8 and status to active', () => {
+    const r = AccountSchema.parse({ id: 'a1' });
+    expect(r.server_number).toBe(8);
+    expect(r.status).toBe('active');
+    expect(r.rank ?? null).toBeNull();
+  });
+  it('accepts every rank and rejects a bad one', () => {
+    for (const rank of RANKS) expect(AccountSchema.safeParse({ id: 'a1', rank }).success).toBe(true);
+    expect(AccountSchema.safeParse({ id: 'a1', rank: 'R6' }).success).toBe(false);
+  });
+  it('rejects an unknown status', () => {
+    expect(AccountSchema.safeParse({ id: 'a1', status: 'ghost' }).success).toBe(false);
+  });
+});
+
+describe('MemberAccountLinkSchema', () => {
+  it('defaults role to owner and accepts pilot', () => {
+    expect(MemberAccountLinkSchema.parse({ member_user_id: 'u1', account_id: 'a1' }).role).toBe('owner');
+    expect(MemberAccountLinkSchema.safeParse({ member_user_id: 'u1', account_id: 'a1', role: 'pilot' }).success).toBe(true);
+  });
+  it('rejects a bad link role', () => {
+    expect(MemberAccountLinkSchema.safeParse({ member_user_id: 'u1', account_id: 'a1', role: 'admin' }).success).toBe(false);
   });
 });
