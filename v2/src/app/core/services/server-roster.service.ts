@@ -8,12 +8,14 @@ export interface RosterAllianceEntry {
 }
 
 /**
- * Reads a server's canonical alliance roster (tag + name) from the globally-
- * shared `server_rosters` table — keyed by server number, NOT by event type.
- * Every event's data-editor prefills our server's four alliances from here, so
- * the admin never retypes them per occurrence. Writes are RLS-gated to the
- * dashboard's top role (the future "super admin" roster dashboard); this
- * service only reads. Returns [] (never throws) on any error.
+ * Reads a server's canonical alliance roster (tag + name) from the shared
+ * `dashboard_alliances` table — keyed by server number, in `sort` order. Every
+ * event's data-editor prefills our server's four alliances from here, so the
+ * admin never retypes them per occurrence. `dashboard_alliances` is the single
+ * alliance source (it superseded the old standalone `server_rosters` table);
+ * writes are super_admin-gated there. This service only reads, and returns []
+ * (never throws) on any error. Return shape is unchanged so consumers are
+ * untouched by the source swap.
  */
 @Injectable({ providedIn: 'root' })
 export class ServerRosterService {
@@ -23,17 +25,14 @@ export class ServerRosterService {
   async forServer(serverNumber: number): Promise<RosterAllianceEntry[]> {
     try {
       const { data, error } = await this.supabase
-        .from('server_rosters')
-        .select('alliances')
+        .from('dashboard_alliances')
+        .select('tag, name')
         .eq('server_number', serverNumber)
-        .maybeSingle();
+        .eq('is_active', true)
+        .order('sort', { ascending: true });
       if (error || !data) return [];
-      const list = (data.alliances ?? []) as unknown[];
-      return list
-        .map(a => {
-          const o = (a && typeof a === 'object' ? a : {}) as Record<string, unknown>;
-          return { tag: String(o['tag'] ?? ''), name: String(o['name'] ?? '') };
-        })
+      return (data as { tag: unknown; name: unknown }[])
+        .map(a => ({ tag: String(a.tag ?? ''), name: String(a.name ?? '') }))
         .filter(a => a.tag);
     } catch {
       return [];

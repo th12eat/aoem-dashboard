@@ -8,7 +8,7 @@ import {
   type Schedule,
   type ScheduleType,
 } from '@core/catherine/catherine.schema';
-import { compact, parseList, joinList, parseIntOrUndef } from '@core/catherine/catherine-form.util';
+import { compact, parseList, joinList, parseIntOrUndef, formatZodError } from '@core/catherine/catherine-form.util';
 
 /** Keys the structured form owns on an EventRecord; everything else on a loaded
  * record (unknown passthrough overrides) rides through verbatim. */
@@ -430,6 +430,9 @@ export class EventEditorComponent implements OnInit {
   readonly guildId = input.required<string>();
   /** The event to edit, or null to create a new one. */
   readonly event = input<EventRecord | null>(null);
+  /** Ids already used in this guild — so a NEW event can't silently overwrite an
+   * existing one via the upsert on (guild_id, id). */
+  readonly existingIds = input<readonly string[]>([]);
   readonly saved = output<EventRecord>();
   readonly cancelled = output<void>();
 
@@ -503,12 +506,19 @@ export class EventEditorComponent implements OnInit {
     try {
       const assembled = fromEventDraft(this.d(), this.guildId(), this.event());
       const parsed = EventRecordSchema.parse(assembled);
+      // A new event whose id already exists would overwrite that event (upsert on
+      // guild_id,id). Block it — editing an existing one is exempt (same id).
+      if (this.isNew() && this.existingIds().includes(parsed.id)) {
+        this.err.set(true);
+        this.msg.set(`An event with id "${parsed.id}" already exists in this guild. Choose a different id.`);
+        return;
+      }
       await this.store.saveEvent(this.guildId(), parsed);
       this.msg.set('Saved. Catherine picks it up on her next tick.');
       this.saved.emit(parsed);
     } catch (e) {
       this.err.set(true);
-      this.msg.set(e instanceof Error ? e.message : 'Save failed.');
+      this.msg.set(formatZodError(e));
     } finally {
       this.saving.set(false);
     }

@@ -5,6 +5,27 @@
  * helpers do the list⇄text and entries⇄record conversions.
  */
 
+import { ZodError } from 'zod';
+
+/**
+ * Turn a thrown save error into a human-readable message. A ZodError's raw
+ * `.message` is a JSON dump; instead we surface up to the first few issues as
+ * `field.path: message` lines so a bad form says
+ * `schedule.datetime: Invalid input: expected string…` rather than the dump.
+ * Non-zod errors pass through their message unchanged.
+ */
+export function formatZodError(e: unknown, fallback = 'Save failed.'): string {
+  if (e instanceof ZodError) {
+    const lines = e.issues.slice(0, 4).map(i => {
+      const path = i.path.map(p => String(p)).join('.');
+      return path ? `${path}: ${i.message}` : i.message;
+    });
+    const more = e.issues.length > 4 ? ` (+${e.issues.length - 4} more)` : '';
+    return `Validation failed — ${lines.join('; ')}${more}`;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
 /** Split a comma/newline-separated field into trimmed, non-empty tokens. */
 export function parseList(text: string): string[] {
   return text
