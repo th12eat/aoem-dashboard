@@ -4,7 +4,16 @@ import { SupabaseService } from '@core/services/supabase.service';
 import { ACCESS } from '@core/access/access.service';
 import { MemberProfileStore } from '@core/member/member-profile.store';
 import { RANKS } from '@core/member/member-profile.schema';
+import { MemberPickerComponent } from '@shared/components/member-picker/member-picker.component';
 import type { Role } from '@core/access/access.model';
+
+/** An orphaned account (no owner) — super_admin can reassign it. */
+interface OrphanRow {
+  accountId: string;
+  inGameName: string | null;
+  serverNumber: number;
+  allianceTag: string | null;
+}
 
 /** One owned account under a member. */
 interface AccountRow {
@@ -34,7 +43,7 @@ interface MemberRow {
  */
 @Component({
   selector: 'app-admin-members',
-  imports: [RouterLink],
+  imports: [RouterLink, MemberPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -124,6 +133,26 @@ interface MemberRow {
           R4/R5. Limits: one R5 and up to eight R4 per alliance. server_admin / super_admin are granted
           separately (not from rank).
         </p>
+
+        <!-- Orphaned accounts — super_admin can reattach one to a member -->
+        @if (isSuperAdmin() && orphans().length > 0) {
+          <h3 class="am-orphan-h">Orphaned accounts</h3>
+          <p class="am-note">Accounts detached from every member. Assign one to a member to reactivate it (history is preserved).</p>
+          <ul class="am-list">
+            @for (o of orphans(); track o.accountId) {
+              <li class="am-member">
+                <div class="am-orphan">
+                  <span class="am-name">{{ o.inGameName || '(unnamed)' }}</span>
+                  <span class="am-user">#{{ o.serverNumber }}{{ o.allianceTag ? ' · ' + o.allianceTag : '' }}</span>
+                  <span class="am-spacer"></span>
+                  <div class="am-orphan-pick">
+                    <app-member-picker placeholder="Assign to member…" (picked)="assignOrphan(o.accountId, $event.userId)" />
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        }
       }
     </main>
   `,
@@ -328,6 +357,19 @@ interface MemberRow {
         color: var(--text-muted);
         line-height: 1.5;
       }
+      .am-orphan-h {
+        margin: 24px 0 4px;
+        color: var(--kvk-accent);
+      }
+      .am-orphan {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+      }
+      .am-orphan-pick {
+        min-width: 220px;
+      }
     `,
   ],
 })
@@ -362,6 +404,9 @@ export class AdminMembersPage {
     if (r === 'server_admin') return ['strategist', 'admin'];
     return [];
   });
+
+  protected readonly isSuperAdmin = computed(() => this.access.role() === 'super_admin');
+  protected readonly orphans = signal<OrphanRow[]>([]);
 
   private readonly members = signal<MemberRow[]>([]);
   protected readonly rows = computed(() => {
@@ -533,10 +578,53 @@ export class AdminMembersPage {
       }
 
       this.members.set([...byMember.values()]);
+
+      // orphaned accounts (super_admin reattach surface)
+      if (this.isSuperAdmin()) {
+        const allianceMapForOrphans = allianceMap;
+        const { data: orph } = await this.supabase
+          .from('dashboard_accounts')
+          .select('id, in_game_name, server_number, alliance_id')
+          .eq('status', 'orphaned');
+        this.orphans.set(
+          ((orph ?? []) as { id: string; in_game_name: string | null; server_number: number; alliance_id: string | null }[]).map(
+            a => ({
+              accountId: a.id,
+              inGameName: a.in_game_name,
+              serverNumber: a.server_number,
+              allianceTag: a.alliance_id ? (allianceMapForOrphans.get(a.alliance_id) ?? a.alliance_id) : null,
+            }),
+          ),
+        );
+      } else {
+        this.orphans.set([]);
+      }
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Failed to load members.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected async assignOrphan(accountId: string, memberId: string): Promise<void> {
+    this.busyId.set('o' + accountId);
+    this.msg.set(null);
+    this.msgErr.set(false);
+    try {
+      const r = await this.store.assignOrphan(accountId, memberId);
+      if (!r.success) {
+        this.msgErr.set(true);
+        this.msg.set(`Assign failed: ${r.error}`);
+      } else {
+        this.msg.set('Account reassigned.');
+      }
+      await this.load();
+    } catch (e) {
+      this.msgErr.set(true);
+      this.msg.set(e instanceof Error ? e.message : 'Assign failed.');
+      await this.load();
+    } finally {
+      this.busyId.set(null);
     }
   }
 

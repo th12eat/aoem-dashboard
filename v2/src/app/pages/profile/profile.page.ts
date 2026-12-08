@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DashboardAuthService } from '@core/services/dashboard-auth.service';
 import { ACCESS } from '@core/access/access.service';
-import { MemberProfileStore } from '@core/member/member-profile.store';
+import { MemberProfileStore, type CopilotLink, type TransferRequest } from '@core/member/member-profile.store';
 import { AccountProofService } from '@core/services/account-proof.service';
+import { MemberPickerComponent } from '@shared/components/member-picker/member-picker.component';
 import {
   GENDERS,
   LANGUAGE_OPTIONS,
@@ -33,7 +34,7 @@ import { fmtServer } from '@shared/utils/corners';
  */
 @Component({
   selector: 'app-profile',
-  imports: [RouterLink],
+  imports: [RouterLink, MemberPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth">
@@ -46,6 +47,29 @@ import { fmtServer } from '@shared/utils/corners';
       @if (auth.isAuthenticated()) {
         @if (loadErr()) {
           <div class="auth-card"><p class="auth-err">{{ loadErr() }}</p></div>
+        }
+
+        <!-- Incoming requests awaiting YOUR confirmation (copilot invites / gifts) -->
+        @if (!readOnly() && incoming().length > 0) {
+          <div class="auth-card pf-inbox">
+            <h3 class="pf-h3">Incoming requests</h3>
+            @for (t of incoming(); track t.id) {
+              <div class="pf-inbox-row">
+                <span>
+                  @if (t.kind === 'copilot') {
+                    <strong>{{ t.initiatorName }}</strong> invites you to co-pilot <strong>{{ t.accountName || 'their account' }}</strong>
+                  } @else {
+                    <strong>{{ t.initiatorName }}</strong> wants to transfer <strong>{{ t.accountName || 'an account' }}</strong> to you
+                  }
+                </span>
+                <span class="pf-inbox-actions">
+                  <button type="button" class="auth-btn primary pf-sm" (click)="respond(t.id, true)" [disabled]="actBusy()">Accept</button>
+                  <button type="button" class="auth-btn ghost pf-sm" (click)="respond(t.id, false)" [disabled]="actBusy()">Decline</button>
+                </span>
+              </div>
+            }
+            @if (inboxMsg()) { <p [class]="inboxErr() ? 'auth-err' : 'auth-ok'">{{ inboxMsg() }}</p> }
+          </div>
         }
 
         <!-- Identity + avatar (member-level) -->
@@ -268,15 +292,35 @@ import { fmtServer } from '@shared/utils/corners';
               <!-- Account actions -->
               @if (!readOnly()) {
                 <section class="pf-sec">
-                  <h3 class="pf-h3">Account actions</h3>
-                  <p class="auth-note">
-                    Relationship actions (add a copilot, transfer or inherit an account) are coming soon.
-                  </p>
-                  <div class="auth-actions pf-wrap">
-                    <button type="button" class="auth-btn" disabled title="Coming soon">Add copilot</button>
-                    <button type="button" class="auth-btn" disabled title="Coming soon">Transfer</button>
-                    <button type="button" class="auth-btn" disabled title="Coming soon">Inherit</button>
-                  </div>
+                  <h3 class="pf-h3">Copilots</h3>
+                  <p class="auth-note">A copilot co-drives this account (view access, no ownership). They must accept your invite.</p>
+                  @if (copilots().length > 0) {
+                    <ul class="pf-timeline">
+                      @for (c of copilots(); track c.memberUserId) {
+                        <li>
+                          <span class="pf-tl-main">{{ c.name }}</span>
+                          <button type="button" class="auth-btn ghost pf-sm" (click)="removeCopilot(acct, c.memberUserId)" [disabled]="actBusy()">Remove</button>
+                        </li>
+                      }
+                    </ul>
+                  }
+                  <app-member-picker placeholder="Invite a copilot by name…" [exclude]="pickerExclude()" (picked)="inviteCopilot(acct, $event.userId)" />
+
+                  <hr class="pf-hr" />
+                  <h3 class="pf-h3">Transfer ownership</h3>
+                  @if (outgoingTransfer(); as t) {
+                    <p class="auth-note pf-pending">
+                      ⏳ Offered to <strong>{{ t.counterpartyName }}</strong> —
+                      {{ t.status === 'pending_counterparty' ? 'awaiting their acceptance' : 'awaiting admin approval' }}.
+                    </p>
+                    <div class="auth-actions pf-wrap">
+                      <button type="button" class="auth-btn" (click)="cancelTransfer(t.id)" [disabled]="actBusy()">Cancel offer</button>
+                    </div>
+                  } @else {
+                    <p class="auth-note">Give this account to another member. They accept, then an admin approves; you're then detached.</p>
+                    <app-member-picker placeholder="Transfer to member by name…" [exclude]="pickerExclude()" (picked)="requestTransfer(acct, $event.userId)" />
+                  }
+
                   <hr class="pf-hr" />
                   <p class="auth-note">
                     Leaving the game? <strong>Orphan</strong> this account to remove it from your profile while
@@ -294,6 +338,22 @@ import { fmtServer } from '@shared/utils/corners';
             </div>
           }
         </section>
+
+        <!-- Accounts this member co-drives (pilot) — read-only summary -->
+        @if (piloted().length > 0) {
+          <div class="auth-card">
+            <h3 class="pf-h3">Co-piloting</h3>
+            <p class="auth-note">Accounts you co-drive (owned by someone else).</p>
+            <ul class="pf-timeline">
+              @for (a of piloted(); track a.id) {
+                <li>
+                  <span class="pf-tl-main">{{ a.in_game_name || '(unnamed)' }}</span>
+                  <span class="pf-tl-date">#{{ pad(a.server_number) }}{{ a.alliance_id ? ' · ' + allianceLabel(a.alliance_id) : '' }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
 
         <!-- Details (member-level) -->
         @if (!readOnly()) {
@@ -527,6 +587,30 @@ import { fmtServer } from '@shared/utils/corners';
         border-color: var(--accent-red-dim);
         color: var(--accent-red);
       }
+      .pf-sm {
+        padding: 3px 10px;
+        font-size: var(--fs-label);
+      }
+      .pf-inbox {
+        border-left: 3px solid var(--kvk-accent);
+      }
+      .pf-inbox-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: var(--fs-label);
+      }
+      .pf-inbox-row:last-of-type {
+        border-bottom: none;
+      }
+      .pf-inbox-actions {
+        display: flex;
+        gap: 6px;
+        white-space: nowrap;
+      }
       .pf-countdown {
         color: var(--kvk-accent);
       }
@@ -662,6 +746,23 @@ export class ProfilePage implements OnDestroy {
   protected readonly actMsg = signal<string | null>(null);
   protected readonly actErr = signal(false);
 
+  // transfers / copilot (1e)
+  protected readonly incoming = signal<TransferRequest[]>([]);
+  protected readonly inboxMsg = signal<string | null>(null);
+  protected readonly inboxErr = signal(false);
+  protected readonly copilots = signal<CopilotLink[]>([]);
+  protected readonly piloted = signal<Account[]>([]);
+  /** The open outgoing transfer (gift) for the selected account, if any. */
+  protected readonly outgoingTransfers = signal<TransferRequest[]>([]);
+  protected readonly outgoingTransfer = computed<TransferRequest | null>(
+    () => this.outgoingTransfers().find(t => t.accountId === this.selected()?.id && t.kind === 'gift') ?? null,
+  );
+  /** Members to hide from the pickers for the selected account: self + already-linked. */
+  protected readonly pickerExclude = computed<string[]>(() => {
+    const me = this.auth.getUserId();
+    return [me, ...this.copilots().map(c => c.memberUserId)].filter((v): v is string => !!v);
+  });
+
   // add-account request form
   protected readonly addFormOpen = signal(false);
   protected readonly naName = signal('');
@@ -746,6 +847,12 @@ export class ProfilePage implements OnDestroy {
       this.displayName.set(this.readOnly() ? (accounts[0]?.in_game_name ?? null) : (this.auth.displayName() ?? null));
       this.memberRole.set(this.readOnly() ? '—' : this.access.role());
       await this.refreshHistories();
+      if (!this.readOnly()) {
+        this.piloted.set(await this.store.loadPilotedAccounts());
+        this.incoming.set(await this.store.listIncomingTransfers());
+        this.outgoingTransfers.set(await this.store.listOutgoingTransfers());
+        await this.refreshCopilots();
+      }
     } catch (e) {
       this.loadErr.set(e instanceof Error ? e.message : 'Failed to load the profile.');
     }
@@ -755,6 +862,12 @@ export class ProfilePage implements OnDestroy {
     this.selectedId.set(id);
     this.bindSelectedAccount();
     void this.refreshHistories();
+    void this.refreshCopilots();
+  }
+
+  private async refreshCopilots(): Promise<void> {
+    const id = this.selected()?.id;
+    this.copilots.set(id && !this.readOnly() ? await this.store.listAccountCopilots(id) : []);
   }
 
   private bindSelectedAccount(): void {
@@ -1055,6 +1168,68 @@ export class ProfilePage implements OnDestroy {
     }
   }
 
+  // ── transfers / copilot actions ──
+  private async runAction(fn: () => Promise<{ success: boolean; error?: string }>, okMsg: string): Promise<void> {
+    this.actBusy.set(true);
+    this.actMsg.set(null);
+    this.actErr.set(false);
+    try {
+      const r = await fn();
+      if (!r.success) {
+        this.actErr.set(true);
+        this.actMsg.set(TRANSFER_ERRORS[r.error ?? ''] ?? `Failed: ${r.error}`);
+      } else {
+        this.actMsg.set(okMsg);
+        await this.refreshAccounts();
+        await this.refreshCopilots();
+        this.piloted.set(await this.store.loadPilotedAccounts());
+        this.outgoingTransfers.set(await this.store.listOutgoingTransfers());
+      }
+    } catch (e) {
+      this.actErr.set(true);
+      this.actMsg.set(e instanceof Error ? e.message : 'Failed.');
+    } finally {
+      this.actBusy.set(false);
+    }
+  }
+
+  protected inviteCopilot(acct: Account, memberId: string): void {
+    void this.runAction(() => this.store.inviteCopilot(acct.id, memberId), 'Copilot invited — awaiting their acceptance.');
+  }
+  protected removeCopilot(acct: Account, memberId: string): void {
+    void this.runAction(() => this.store.removeCopilot(acct.id, memberId), 'Copilot removed.');
+  }
+  protected requestTransfer(acct: Account, memberId: string): void {
+    void this.runAction(() => this.store.requestTransfer(acct.id, memberId), 'Transfer offered — awaiting their acceptance.');
+  }
+  protected cancelTransfer(id: number): void {
+    void this.runAction(() => this.store.cancelTransfer(id), 'Transfer cancelled.');
+  }
+
+  /** Accept/decline an incoming request from the profile inbox. */
+  protected async respond(id: number, accept: boolean): Promise<void> {
+    this.actBusy.set(true);
+    this.inboxMsg.set(null);
+    this.inboxErr.set(false);
+    try {
+      const r = await this.store.respondTransfer(id, accept);
+      if (!r.success) {
+        this.inboxErr.set(true);
+        this.inboxMsg.set(TRANSFER_ERRORS[r.error ?? ''] ?? `Failed: ${r.error}`);
+      } else {
+        this.inboxMsg.set(accept ? 'Accepted.' : 'Declined.');
+        this.incoming.set(await this.store.listIncomingTransfers());
+        await this.refreshAccounts();
+        this.piloted.set(await this.store.loadPilotedAccounts());
+      }
+    } catch (e) {
+      this.inboxErr.set(true);
+      this.inboxMsg.set(e instanceof Error ? e.message : 'Failed.');
+    } finally {
+      this.actBusy.set(false);
+    }
+  }
+
   protected async saveDetails(): Promise<void> {
     this.detailsBusy.set(true);
     this.detailsMsg.set(null);
@@ -1130,4 +1305,15 @@ const SERVER_ERRORS: Record<string, string> = {
 /** Friendly messages for the account-creation request RPC. */
 const ACCT_REQ_ERRORS: Record<string, string> = {
   invalid: 'Name, governor ID, power, and merit are all required.',
+};
+
+/** Friendly messages for the transfer/copilot RPCs. */
+const TRANSFER_ERRORS: Record<string, string> = {
+  forbidden: "You don't have permission for that.",
+  invalid: 'Pick a different member.',
+  already_linked: 'That member is already on this account.',
+  already_invited: 'That member already has a pending invite.',
+  transfer_pending: 'This account already has a pending transfer.',
+  not_found: 'That request no longer exists.',
+  not_pending: 'That request was already resolved.',
 };

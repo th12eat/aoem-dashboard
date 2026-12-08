@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
-import { MemberProfileStore, type AccountRequest, type PendingRequest } from '@core/member/member-profile.store';
+import { MemberProfileStore, type AccountRequest, type PendingRequest, type TransferRequest } from '@core/member/member-profile.store';
 import { AccountProofService } from '@core/services/account-proof.service';
 
 /**
@@ -27,10 +27,38 @@ import { AccountProofService } from '@core/services/account-proof.service';
         <p class="ap-muted">Loading…</p>
       } @else if (error()) {
         <p class="ap-err">{{ error() }}</p>
-      } @else if (requests().length === 0 && accountRequests().length === 0) {
+      } @else if (requests().length === 0 && accountRequests().length === 0 && transfers().length === 0) {
         <p class="ap-muted">No pending requests. 🎉</p>
       } @else {
         @if (actionMsg()) { <p class="ap-msg" [class.err]="actionErr()">{{ actionMsg() }}</p> }
+
+        <!-- Ownership transfers (gifts awaiting the admin gate) -->
+        @if (transfers().length > 0) {
+          <h3 class="ap-h3">Ownership transfers</h3>
+          <table class="ap-tbl">
+            <thead>
+              <tr><th>Account</th><th>From</th><th>To</th><th>When</th><th></th></tr>
+            </thead>
+            <tbody>
+              @for (t of transfers(); track t.id) {
+                <tr>
+                  <td>{{ t.accountName ?? '—' }}</td>
+                  <td>{{ t.initiatorName ?? '—' }}</td>
+                  <td>{{ t.counterpartyName ?? '—' }}</td>
+                  <td class="ap-when">{{ fmt(t.createdAt) }}</td>
+                  <td class="ap-actions">
+                    @if (canResolveAccount()) {
+                      <button type="button" class="ap-ok" (click)="resolveTransfer(t, true)" [disabled]="busyId() === 't' + t.id">Approve</button>
+                      <button type="button" class="ap-no" (click)="resolveTransfer(t, false)" [disabled]="busyId() === 't' + t.id">Deny</button>
+                    } @else {
+                      <span class="ap-muted">server admin only</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
 
         <!-- New-account creation requests -->
         @if (accountRequests().length > 0) {
@@ -166,6 +194,7 @@ export class AdminApprovalsPage {
   protected readonly error = signal<string | null>(null);
   protected readonly requests = signal<PendingRequest[]>([]);
   protected readonly accountRequests = signal<AccountRequest[]>([]);
+  protected readonly transfers = signal<TransferRequest[]>([]);
   protected readonly busyId = signal<string | null>(null);
   protected readonly shotOpen = signal<number | null>(null);
   protected readonly actionMsg = signal<string | null>(null);
@@ -239,16 +268,39 @@ export class AdminApprovalsPage {
     }
   }
 
+  protected async resolveTransfer(t: TransferRequest, approve: boolean): Promise<void> {
+    this.busyId.set('t' + t.id);
+    this.actionMsg.set(null);
+    this.actionErr.set(false);
+    try {
+      const res = await this.store.resolveTransfer(t.id, approve);
+      if (!res.success) {
+        this.actionErr.set(true);
+        this.actionMsg.set(`Failed: ${res.error}`);
+      } else {
+        this.actionMsg.set(approve ? 'Transfer approved.' : 'Transfer denied.');
+        await this.load();
+      }
+    } catch (e) {
+      this.actionErr.set(true);
+      this.actionMsg.set(e instanceof Error ? e.message : 'Failed.');
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
   private async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const [changes, accounts] = await Promise.all([
+      const [changes, accounts, transfers] = await Promise.all([
         this.store.listPendingRequests(),
         this.store.listAccountRequests(),
+        this.store.listPendingTransfers(),
       ]);
       this.requests.set(changes);
       this.accountRequests.set(accounts);
+      this.transfers.set(transfers);
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Failed to load requests.');
     } finally {

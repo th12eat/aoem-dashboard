@@ -17,6 +17,32 @@ import {
   type ProfileDetails,
 } from './member-profile.schema';
 
+/** A lightweight member for the transfer/copilot pickers. */
+export interface MemberLite {
+  userId: string;
+  name: string;
+}
+
+/** A copilot link on an account (for the owner's manage list). */
+export interface CopilotLink {
+  memberUserId: string;
+  name: string;
+}
+
+/** An account_transfers row, enriched for the profile inbox / admin queue. */
+export interface TransferRequest {
+  id: number;
+  kind: 'copilot' | 'gift';
+  accountId: string;
+  accountName: string | null;
+  initiator: string;
+  initiatorName: string | null;
+  counterparty: string;
+  counterpartyName: string | null;
+  status: string;
+  createdAt: string;
+}
+
 /** A pending account-creation request, enriched for the approvals page. */
 export interface AccountRequest {
   id: number;
@@ -490,6 +516,156 @@ export class MemberProfileStore {
       m.set(p.id, p.display_name ?? p.username ?? p.id.slice(0, 8));
     }
     return m;
+  }
+
+  // ── transfers / copilot (1e) ──
+  /** Accounts the member CO-DRIVES (role=pilot), for a read view on the profile. */
+  async loadPilotedAccounts(userId?: string): Promise<Account[]> {
+    const id = userId ?? this.uid();
+    const { data, error } = await this.supabase
+      .from('member_account')
+      .select('role, account:dashboard_accounts(id, in_game_name, server_number, alliance_id, alliance_other, rank, status, governor_id, power, merit, tc_level)')
+      .eq('member_user_id', id)
+      .eq('role', 'pilot');
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as { account: unknown }[])
+      .map(r => (Array.isArray(r.account) ? r.account[0] : r.account))
+      .filter(Boolean)
+      .map(a => AccountSchema.parse(a));
+  }
+
+  /** The copilots linked to an account (owner-facing manage list). */
+  async listAccountCopilots(accountId: string): Promise<CopilotLink[]> {
+    const { data, error } = await this.supabase
+      .from('member_account')
+      .select('member_user_id')
+      .eq('account_id', accountId)
+      .eq('role', 'pilot');
+    if (error) throw new Error(error.message);
+    const ids = (data ?? []).map(r => (r as { member_user_id: string }).member_user_id);
+    const names = await this.namesFor(ids);
+    return ids.map(uid => ({ memberUserId: uid, name: names.get(uid) ?? uid.slice(0, 8) }));
+  }
+
+  /** Lightweight member list for the copilot/transfer pickers (name → IGN fallback). */
+  async listMembers(): Promise<MemberLite[]> {
+    const { data, error } = await this.supabase.from('user_profiles').select('id, display_name, username');
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as { id: string; display_name: string | null; username: string | null }[];
+    // best-effort IGN fallback for members with no display name
+    const igns = await this.primaryIgns(rows.map(r => r.id));
+    return rows
+      .map(r => ({ userId: r.id, name: r.display_name?.trim() || igns.get(r.id) || r.username || r.id.slice(0, 8) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private async primaryIgns(userIds: string[]): Promise<Map<string, string>> {
+    const m = new Map<string, string>();
+    if (!userIds.length) return m;
+    const { data } = await this.supabase
+      .from('member_account')
+      .select('member_user_id, account:dashboard_accounts(in_game_name)')
+      .eq('role', 'owner')
+      .in('member_user_id', userIds);
+    for (const r of (data ?? []) as { member_user_id: string; account: { in_game_name: string | null } | { in_game_name: string | null }[] }[]) {
+      if (m.has(r.member_user_id)) continue;
+      const a = Array.isArray(r.account) ? r.account[0] : r.account;
+      if (a?.in_game_name) m.set(r.member_user_id, a.in_game_name);
+    }
+    return m;
+  }
+
+  async inviteCopilot(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('invite_copilot', { p_account_id: accountId, p_member: memberId });
+  }
+  async removeCopilot(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('remove_copilot', { p_account_id: accountId, p_member: memberId });
+  }
+  async requestTransfer(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('request_transfer', { p_account_id: accountId, p_member: memberId });
+  }
+  async respondTransfer(requestId: number, accept: boolean): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('respond_transfer', { p_request_id: requestId, p_accept: accept });
+  }
+  async cancelTransfer(requestId: number): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('cancel_transfer', { p_request_id: requestId });
+  }
+  async resolveTransfer(requestId: number, approve: boolean): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('resolve_transfer', { p_request_id: requestId, p_approve: approve });
+  }
+  async assignOrphan(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('assign_orphan', { p_account_id: accountId, p_member: memberId });
+  }
+
+  /** Transfers awaiting the SIGNED-IN member's acceptance (profile inbox). */
+  async listIncomingTransfers(): Promise<TransferRequest[]> {
+    const { data, error } = await this.supabase
+      .from('account_transfers')
+      .select('id, kind, account_id, initiator, counterparty, status, created_at')
+      .eq('counterparty', this.uid())
+      .eq('status', 'pending_counterparty')
+      .order('created_at', { ascending: true });
+    return this.enrichTransfers(data, error);
+  }
+  /** The signed-in member's OPEN outgoing transfers/invites (to show + cancel). */
+  async listOutgoingTransfers(): Promise<TransferRequest[]> {
+    const { data, error } = await this.supabase
+      .from('account_transfers')
+      .select('id, kind, account_id, initiator, counterparty, status, created_at')
+      .eq('initiator', this.uid())
+      .in('status', ['pending_counterparty', 'pending_admin'])
+      .order('created_at', { ascending: true });
+    return this.enrichTransfers(data, error);
+  }
+
+  /** Gifts awaiting the ADMIN gate (approvals queue). */
+  async listPendingTransfers(): Promise<TransferRequest[]> {
+    const { data, error } = await this.supabase
+      .from('account_transfers')
+      .select('id, kind, account_id, initiator, counterparty, status, created_at')
+      .eq('status', 'pending_admin')
+      .order('created_at', { ascending: true });
+    return this.enrichTransfers(data, error);
+  }
+
+  private async enrichTransfers(data: unknown, error: { message: string } | null): Promise<TransferRequest[]> {
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as {
+      id: number; kind: 'copilot' | 'gift'; account_id: string; initiator: string;
+      counterparty: string; status: string; created_at: string;
+    }[];
+    const names = await this.namesFor([...new Set(rows.flatMap(r => [r.initiator, r.counterparty]))]);
+    const igns = await this.ignsForAccounts([...new Set(rows.map(r => r.account_id))]);
+    return rows.map(r => ({
+      id: r.id,
+      kind: r.kind,
+      accountId: r.account_id,
+      accountName: igns.get(r.account_id) ?? null,
+      initiator: r.initiator,
+      initiatorName: names.get(r.initiator) ?? null,
+      counterparty: r.counterparty,
+      counterpartyName: names.get(r.counterparty) ?? null,
+      status: r.status,
+      createdAt: r.created_at,
+    }));
+  }
+
+  private async ignsForAccounts(accountIds: string[]): Promise<Map<string, string>> {
+    const m = new Map<string, string>();
+    if (!accountIds.length) return m;
+    const { data } = await this.supabase.from('dashboard_accounts').select('id, in_game_name').in('id', accountIds);
+    for (const a of (data ?? []) as { id: string; in_game_name: string | null }[]) {
+      if (a.in_game_name) m.set(a.id, a.in_game_name);
+    }
+    return m;
+  }
+
+  /** Generic RPC → {success|error} wrapper (shared by the transfer actions). */
+  private async rpcResult(fn: string, args: Record<string, unknown>): Promise<{ success: boolean; error?: string }> {
+    const { data, error } = await this.supabase.client.rpc(fn, args);
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true };
   }
 }
 
