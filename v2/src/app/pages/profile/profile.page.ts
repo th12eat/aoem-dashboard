@@ -67,11 +67,12 @@ import { fmtServer } from '@shared/utils/corners';
           }
         </div>
 
-        <!-- Account tabs -->
-        <div class="auth-card">
-          <div class="pf-tabs">
+        <!-- Accounts: one bounded panel, tabs as its header, sections within —
+             so it's visually clear everything inside pertains to the selected account. -->
+        <section class="pf-accounts">
+          <div class="pf-tabs" role="tablist">
             @for (a of accounts(); track a.id) {
-              <button type="button" class="pf-tab" [class.active]="a.id === selectedId()" (click)="selectAccount(a.id)">
+              <button type="button" class="pf-tab" role="tab" [attr.aria-selected]="a.id === selectedId()" [class.active]="a.id === selectedId()" (click)="selectAccount(a.id)">
                 <span class="pf-tab-tag">{{ tagFor(a) }}</span> {{ a.in_game_name || '(unnamed)' }}
                 <span class="pf-tab-srv">#{{ pad(a.server_number) }}</span>
               </button>
@@ -82,184 +83,186 @@ import { fmtServer } from '@shared/utils/corners';
               </button>
             }
           </div>
-        </div>
 
-        @if (selected(); as acct) {
-          <!-- In-game name + history -->
-          <div class="auth-card">
-            <h3 class="pf-h3">In-game name</h3>
-            @if (!readOnly()) {
-              @if (lockRemainingMin() !== null) {
-                <p class="auth-note pf-countdown">
-                  ⏳ Editable for ~{{ lockRemainingMin() }} more min — further changes now overwrite your most recent entry.
-                </p>
-              }
-              <label class="auth-field">
-                <span>Current name</span>
-                <input [value]="nameInput()" (input)="nameInput.set(val($event))" placeholder="e.g. TommyTorpedo" maxlength="32" />
-              </label>
-              <div class="auth-actions">
-                <button type="button" class="auth-btn primary" (click)="saveName()" [disabled]="nameBusy()">
-                  {{ nameBusy() ? 'Saving…' : 'Save name' }}
-                </button>
-              </div>
-              @if (nameMsg()) { <p [class]="nameErr() ? 'auth-err' : 'auth-ok'">{{ nameMsg() }}</p> }
-            } @else {
-              <p class="auth-server">{{ acct.in_game_name || '—' }}</p>
-            }
-
-            <h4 class="pf-sub">Name history</h4>
-            @if (nameHistory().length === 0) {
-              <p class="auth-note">No name changes recorded yet.</p>
-            } @else {
-              <ul class="pf-timeline">
-                @for (n of nameHistory(); track n.id) {
-                  <li>
-                    <span class="pf-tl-main">{{ n.name }}</span>
-                    <span class="pf-tl-date">{{ fmtDate(n.created_at) }}</span>
-                  </li>
-                }
-              </ul>
-              <p class="auth-note">Up to 25 names are kept; older ones drop off. An admin can remove a mistaken name.</p>
-            }
-          </div>
-
-          <!-- Server -->
-          <div class="auth-card">
-            <h3 class="pf-h3">Server</h3>
-            <p class="auth-note">Current: <strong>{{ serverLabel() }}</strong></p>
-            @if (pendingServer(); as ps) {
-              <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ ps.value }}</strong></p>
-            }
-            @if (!readOnly()) {
-              <div class="pf-row">
-                <label class="auth-field">
-                  <span>Request server number</span>
-                  <input type="number" [value]="serverNumberInput()" (input)="serverNumberInput.set(val($event))" min="1" />
-                </label>
-              </div>
-              <div class="auth-actions">
-                <button type="button" class="auth-btn primary" (click)="requestServer()" [disabled]="serverBusy()">
-                  {{ serverBusy() ? 'Submitting…' : 'Request server' }}
-                </button>
-              </div>
-              @if (serverMsg()) { <p [class]="serverErr() ? 'auth-err' : 'auth-ok'">{{ serverMsg() }}</p> }
-            }
-            <h4 class="pf-sub">Server history</h4>
-            @if (serverHistory().length === 0) {
-              <p class="auth-note">—</p>
-            } @else {
-              <ul class="pf-timeline">
-                @for (h of serverHistory(); track h.id) {
-                  <li>
-                    <span class="pf-tl-main">{{ h.value }}</span>
-                    <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
-                    <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
-                  </li>
-                }
-              </ul>
-            }
-          </div>
-
-          <!-- Alliance -->
-          <div class="auth-card">
-            <h3 class="pf-h3">Alliance</h3>
-            <p class="auth-note">Current: <strong>{{ currentAllianceLabel() }}</strong></p>
-            @if (pendingAlliance(); as p) {
-              <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ allianceLabel(p.value) }}</strong></p>
-            }
-            @if (!readOnly()) {
-              <label class="auth-field">
-                <span>Request alliance change</span>
-                <select [value]="allianceSelect()" (change)="allianceSelect.set(val($event))">
-                  <option [value]="noneValue">None</option>
-                  @for (a of alliances(); track a.id) {
-                    <option [value]="a.id">{{ a.tag }} · {{ a.name }}</option>
+          @if (selected(); as acct) {
+            <div class="pf-panel">
+              <!-- In-game name + history -->
+              <section class="pf-sec">
+                <h3 class="pf-h3">In-game name</h3>
+                @if (!readOnly()) {
+                  @if (lockRemainingMin() !== null) {
+                    <p class="auth-note pf-countdown">
+                      ⏳ Editable for ~{{ lockRemainingMin() }} more min — further changes now overwrite your most recent entry.
+                    </p>
                   }
-                  <option [value]="otherValue">Other…</option>
-                </select>
-              </label>
-              @if (allianceSelect() === otherValue) {
-                <label class="auth-field">
-                  <span>Which alliance?</span>
-                  <input [value]="allianceOtherInput()" (input)="allianceOtherInput.set(val($event))" placeholder="Alliance name" />
-                </label>
+                  <label class="auth-field">
+                    <span>Current name</span>
+                    <input [value]="nameInput()" (input)="nameInput.set(val($event))" placeholder="e.g. TommyTorpedo" maxlength="32" />
+                  </label>
+                  <div class="auth-actions">
+                    <button type="button" class="auth-btn primary" (click)="saveName()" [disabled]="nameBusy()">
+                      {{ nameBusy() ? 'Saving…' : 'Save name' }}
+                    </button>
+                  </div>
+                  @if (nameMsg()) { <p [class]="nameErr() ? 'auth-err' : 'auth-ok'">{{ nameMsg() }}</p> }
+                } @else {
+                  <p class="auth-server">{{ acct.in_game_name || '—' }}</p>
+                }
+
+                <h4 class="pf-sub">Name history</h4>
+                @if (nameHistory().length === 0) {
+                  <p class="auth-note">No name changes recorded yet.</p>
+                } @else {
+                  <ul class="pf-timeline">
+                    @for (n of nameHistory(); track n.id) {
+                      <li>
+                        <span class="pf-tl-main">{{ n.name }}</span>
+                        <span class="pf-tl-date">{{ fmtDate(n.created_at) }}</span>
+                      </li>
+                    }
+                  </ul>
+                  <p class="auth-note">Up to 25 names are kept; older ones drop off. An admin can remove a mistaken name.</p>
+                }
+              </section>
+
+              <!-- Server -->
+              <section class="pf-sec">
+                <h3 class="pf-h3">Server</h3>
+                <p class="auth-note">Current: <strong>{{ serverLabel() }}</strong></p>
+                @if (pendingServer(); as ps) {
+                  <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ ps.value }}</strong></p>
+                }
+                @if (!readOnly()) {
+                  <div class="pf-row">
+                    <label class="auth-field">
+                      <span>Request server number</span>
+                      <input type="number" [value]="serverNumberInput()" (input)="serverNumberInput.set(val($event))" min="1" />
+                    </label>
+                  </div>
+                  <div class="auth-actions">
+                    <button type="button" class="auth-btn primary" (click)="requestServer()" [disabled]="serverBusy()">
+                      {{ serverBusy() ? 'Submitting…' : 'Request server' }}
+                    </button>
+                  </div>
+                  @if (serverMsg()) { <p [class]="serverErr() ? 'auth-err' : 'auth-ok'">{{ serverMsg() }}</p> }
+                }
+                <h4 class="pf-sub">Server history</h4>
+                @if (serverHistory().length === 0) {
+                  <p class="auth-note">—</p>
+                } @else {
+                  <ul class="pf-timeline">
+                    @for (h of serverHistory(); track h.id) {
+                      <li>
+                        <span class="pf-tl-main">{{ h.value }}</span>
+                        <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
+                        <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <!-- Alliance -->
+              <section class="pf-sec">
+                <h3 class="pf-h3">Alliance</h3>
+                <p class="auth-note">Current: <strong>{{ currentAllianceLabel() }}</strong></p>
+                @if (pendingAlliance(); as p) {
+                  <p class="auth-note pf-pending">⏳ Awaiting approval: <strong>{{ allianceLabel(p.value) }}</strong></p>
+                }
+                @if (!readOnly()) {
+                  <label class="auth-field">
+                    <span>Request alliance change</span>
+                    <select [value]="allianceSelect()" (change)="allianceSelect.set(val($event))">
+                      <option [value]="noneValue">None</option>
+                      @for (a of alliances(); track a.id) {
+                        <option [value]="a.id">{{ a.tag }} · {{ a.name }}</option>
+                      }
+                      <option [value]="otherValue">Other…</option>
+                    </select>
+                  </label>
+                  @if (allianceSelect() === otherValue) {
+                    <label class="auth-field">
+                      <span>Which alliance?</span>
+                      <input [value]="allianceOtherInput()" (input)="allianceOtherInput.set(val($event))" placeholder="Alliance name" />
+                    </label>
+                  }
+                  <div class="auth-actions">
+                    <button type="button" class="auth-btn primary" (click)="requestAlliance()" [disabled]="allianceBusy()">
+                      {{ allianceBusy() ? 'Submitting…' : 'Request change' }}
+                    </button>
+                  </div>
+                  @if (allianceMsg()) { <p [class]="allianceErr() ? 'auth-err' : 'auth-ok'">{{ allianceMsg() }}</p> }
+                }
+                @if (allianceHistory().length > 0) {
+                  <h4 class="pf-sub">Alliance history</h4>
+                  <ul class="pf-timeline">
+                    @for (h of allianceHistory(); track h.id) {
+                      <li>
+                        <span class="pf-tl-main">{{ allianceLabel(h.value) }}</span>
+                        <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
+                        <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <!-- Game stats + rank -->
+              <section class="pf-sec">
+                <h3 class="pf-h3">Game stats</h3>
+                <p class="auth-note">Rank: <span class="pf-rank">{{ acct.rank ?? '—' }}</span> <span class="auth-note">(set by alliance admins)</span></p>
+                @if (!readOnly()) {
+                  <label class="auth-field"><span>Governor ID</span><input [value]="governorId()" (input)="governorId.set(val($event))" placeholder="in-game id" /></label>
+                  <div class="pf-row">
+                    <label class="auth-field"><span>Power</span><input type="number" [value]="power()" (input)="power.set(val($event))" min="0" /></label>
+                    <label class="auth-field"><span>Merit</span><input type="number" [value]="merit()" (input)="merit.set(val($event))" min="0" /></label>
+                    <label class="auth-field"><span>TC level (1–40)</span><input type="number" [value]="tcLevel()" (input)="tcLevel.set(val($event))" min="1" max="40" /></label>
+                  </div>
+                  <div class="auth-actions">
+                    <button type="button" class="auth-btn primary" (click)="saveStats()" [disabled]="statsBusy()">
+                      {{ statsBusy() ? 'Saving…' : 'Save stats' }}
+                    </button>
+                  </div>
+                  @if (statsMsg()) { <p [class]="statsErr() ? 'auth-err' : 'auth-ok'">{{ statsMsg() }}</p> }
+                } @else {
+                  <dl class="pf-dl">
+                    <dt>Governor ID</dt><dd>{{ acct.governor_id ?? '—' }}</dd>
+                    <dt>Power</dt><dd>{{ acct.power ?? '—' }}</dd>
+                    <dt>Merit</dt><dd>{{ acct.merit ?? '—' }}</dd>
+                    <dt>TC level</dt><dd>{{ acct.tc_level ?? '—' }}</dd>
+                  </dl>
+                }
+              </section>
+
+              <!-- Account actions -->
+              @if (!readOnly()) {
+                <section class="pf-sec">
+                  <h3 class="pf-h3">Account actions</h3>
+                  <p class="auth-note">
+                    Relationship actions (add a copilot, transfer or inherit an account) are coming soon.
+                  </p>
+                  <div class="auth-actions pf-wrap">
+                    <button type="button" class="auth-btn" disabled title="Coming soon">Add copilot</button>
+                    <button type="button" class="auth-btn" disabled title="Coming soon">Transfer</button>
+                    <button type="button" class="auth-btn" disabled title="Coming soon">Inherit</button>
+                  </div>
+                  <hr class="pf-hr" />
+                  <p class="auth-note">
+                    Leaving the game? <strong>Orphan</strong> this account to remove it from your profile while
+                    keeping all its history intact — strongly preferred over deleting.
+                  </p>
+                  <div class="auth-actions pf-wrap">
+                    <button type="button" class="auth-btn" (click)="orphan(acct)" [disabled]="actBusy()">Remove from my profile (orphan)</button>
+                    @if (canDelete()) {
+                      <button type="button" class="auth-btn danger" (click)="deleteAccount(acct)" [disabled]="actBusy()">Delete permanently</button>
+                    }
+                  </div>
+                  @if (actMsg()) { <p [class]="actErr() ? 'auth-err' : 'auth-ok'">{{ actMsg() }}</p> }
+                </section>
               }
-              <div class="auth-actions">
-                <button type="button" class="auth-btn primary" (click)="requestAlliance()" [disabled]="allianceBusy()">
-                  {{ allianceBusy() ? 'Submitting…' : 'Request change' }}
-                </button>
-              </div>
-              @if (allianceMsg()) { <p [class]="allianceErr() ? 'auth-err' : 'auth-ok'">{{ allianceMsg() }}</p> }
-            }
-            @if (allianceHistory().length > 0) {
-              <h4 class="pf-sub">Alliance history</h4>
-              <ul class="pf-timeline">
-                @for (h of allianceHistory(); track h.id) {
-                  <li>
-                    <span class="pf-tl-main">{{ allianceLabel(h.value) }}</span>
-                    <span class="pf-badge" [class.pf-badge-pending]="h.status === 'pending'">{{ h.status }}</span>
-                    <span class="pf-tl-date">{{ intervalLabel(h) }}</span>
-                  </li>
-                }
-              </ul>
-            }
-          </div>
-
-          <!-- Game stats + rank -->
-          <div class="auth-card">
-            <h3 class="pf-h3">Game stats</h3>
-            <p class="auth-note">Rank: <span class="pf-rank">{{ acct.rank ?? '—' }}</span> <span class="auth-note">(set by alliance admins)</span></p>
-            @if (!readOnly()) {
-              <label class="auth-field"><span>Governor ID</span><input [value]="governorId()" (input)="governorId.set(val($event))" placeholder="in-game id" /></label>
-              <div class="pf-row">
-                <label class="auth-field"><span>Power</span><input type="number" [value]="power()" (input)="power.set(val($event))" min="0" /></label>
-                <label class="auth-field"><span>Merit</span><input type="number" [value]="merit()" (input)="merit.set(val($event))" min="0" /></label>
-                <label class="auth-field"><span>TC level (1–40)</span><input type="number" [value]="tcLevel()" (input)="tcLevel.set(val($event))" min="1" max="40" /></label>
-              </div>
-              <div class="auth-actions">
-                <button type="button" class="auth-btn primary" (click)="saveStats()" [disabled]="statsBusy()">
-                  {{ statsBusy() ? 'Saving…' : 'Save stats' }}
-                </button>
-              </div>
-              @if (statsMsg()) { <p [class]="statsErr() ? 'auth-err' : 'auth-ok'">{{ statsMsg() }}</p> }
-            } @else {
-              <dl class="pf-dl">
-                <dt>Governor ID</dt><dd>{{ acct.governor_id ?? '—' }}</dd>
-                <dt>Power</dt><dd>{{ acct.power ?? '—' }}</dd>
-                <dt>Merit</dt><dd>{{ acct.merit ?? '—' }}</dd>
-                <dt>TC level</dt><dd>{{ acct.tc_level ?? '—' }}</dd>
-              </dl>
-            }
-          </div>
-
-          <!-- Account actions -->
-          @if (!readOnly()) {
-            <div class="auth-card">
-              <h3 class="pf-h3">Account actions</h3>
-              <p class="auth-note">
-                Relationship actions (add a copilot, transfer or inherit an account) are coming soon.
-              </p>
-              <div class="auth-actions pf-wrap">
-                <button type="button" class="auth-btn" disabled title="Coming soon">Add copilot</button>
-                <button type="button" class="auth-btn" disabled title="Coming soon">Transfer</button>
-                <button type="button" class="auth-btn" disabled title="Coming soon">Inherit</button>
-              </div>
-              <hr class="pf-hr" />
-              <p class="auth-note">
-                Leaving the game? <strong>Orphan</strong> this account to remove it from your profile while
-                keeping all its history intact — strongly preferred over deleting.
-              </p>
-              <div class="auth-actions pf-wrap">
-                <button type="button" class="auth-btn" (click)="orphan(acct)" [disabled]="actBusy()">Remove from my profile (orphan)</button>
-                @if (canDelete()) {
-                  <button type="button" class="auth-btn danger" (click)="deleteAccount(acct)" [disabled]="actBusy()">Delete permanently</button>
-                }
-              </div>
-              @if (actMsg()) { <p [class]="actErr() ? 'auth-err' : 'auth-ok'">{{ actMsg() }}</p> }
             </div>
           }
-        }
+        </section>
 
         <!-- Details (member-level) -->
         @if (!readOnly()) {
@@ -407,27 +410,44 @@ import { fmtServer } from '@shared/utils/corners';
         letter-spacing: 0.06em;
         color: var(--text-muted);
       }
+      /* Accounts panel: the tab strip is the header of one bounded container, and
+         all per-account sections live inside its body — so it reads as a single
+         "this account" surface. The active tab visually merges into the panel. */
+      .pf-accounts {
+        display: flex;
+        flex-direction: column;
+      }
       .pf-tabs {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
+        gap: 4px;
+        padding: 0 2px;
+        position: relative;
+        z-index: 1;
       }
       .pf-tab {
-        padding: 6px 12px;
+        padding: 8px 14px;
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-bottom: none;
+        border-radius: 10px 10px 0 0;
         background: var(--bg-card2);
-        color: var(--text-primary);
+        color: var(--text-muted);
         cursor: pointer;
         font: inherit;
+        margin-bottom: -1px;
       }
       .pf-tab.active {
-        border-color: var(--kvk-accent);
-        color: var(--kvk-accent);
+        background: var(--bg-card);
+        border-color: var(--border);
+        color: var(--text-primary);
+        border-top: 2px solid var(--kvk-accent);
       }
       .pf-tab-tag {
         color: var(--text-secondary);
         font-weight: 700;
+      }
+      .pf-tab.active .pf-tab-tag {
+        color: var(--kvk-accent);
       }
       .pf-tab-srv {
         color: var(--text-muted);
@@ -436,6 +456,21 @@ import { fmtServer } from '@shared/utils/corners';
       .pf-tab-add {
         border-style: dashed;
         color: var(--text-muted);
+      }
+      /* The bounded body that holds all the account's sections. */
+      .pf-panel {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 0 12px 12px 12px;
+        padding: 4px 18px;
+      }
+      /* Each account section inside the panel — lighter than a card, divided. */
+      .pf-sec {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .pf-sec:last-child {
+        border-bottom: none;
       }
       .pf-row {
         display: flex;
