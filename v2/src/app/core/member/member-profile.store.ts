@@ -191,4 +191,34 @@ export class MemberProfileStore {
     const d = (data ?? {}) as Record<string, unknown>;
     if (d['error']) throw new Error(`Server change rejected: ${String(d['error'])}`);
   }
+
+  /**
+   * Set an account's in-game rank (R1–R5, or null to clear). The RPC enforces the
+   * promotion hierarchy (admin+ for R1–R3, server_admin+ for R4/R5) and the count
+   * constraints (1 R5 / 8 R4 per alliance); a role recompute runs server-side.
+   * Returns the RPC's structured result so the caller can surface the error code.
+   */
+  async assignRank(accountId: string, rank: string | null): Promise<{ success: boolean; error?: string }> {
+    const { data, error } = await this.supabase.client.rpc('assign_account_rank', {
+      p_account_id: accountId,
+      p_rank: rank,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true };
+  }
+
+  /** Grant/clear a member's rank-independent role floor (entrustment / server_admin
+   * / super_admin). RPC enforces who may set which tier. */
+  async setEntrustedFloor(targetUid: string, floor: string | null): Promise<{ success: boolean; error?: string; effectiveRole?: string }> {
+    const { data, error } = await this.supabase.client.rpc('set_entrusted_floor', {
+      p_target_uid: targetUid,
+      p_floor: floor,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error']
+      ? { success: false, error: String(d['error']) }
+      : { success: true, effectiveRole: d['effective_role'] as string };
+  }
 }

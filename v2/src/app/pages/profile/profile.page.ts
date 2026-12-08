@@ -342,7 +342,8 @@ export class ProfilePage {
   protected readonly otherValue = ALLIANCE_OTHER;
 
   protected readonly dashboardRole = computed(() => this.access.role());
-  protected readonly canManageServer = computed(() => this.access.can('manage-members'));
+  // Server assignment is super_admin-only (the set_member_server RPC enforces it).
+  protected readonly canManageServer = computed(() => this.access.role() === 'super_admin');
 
   // loaded data
   private readonly profile = signal<MemberProfile | null>(null);

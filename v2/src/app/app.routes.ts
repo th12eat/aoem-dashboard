@@ -72,6 +72,11 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/admin/members/admin-members.page').then(m => m.AdminMembersPage),
   },
   {
+    path: 'admin/txlog',
+    canActivate: [requireAuth, requireCapability('manage-members')],
+    loadComponent: () => import('@pages/admin/txlog/admin-txlog.page').then(m => m.AdminTxLogPage),
+  },
+  {
     path: 'admin/catherine',
     canActivate: [requireAuth, requireCapability('manage-catherine')],
     loadComponent: () => import('@pages/admin/catherine/admin-catherine.page').then(m => m.AdminCatherinePage),

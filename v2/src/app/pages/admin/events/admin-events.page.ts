@@ -367,7 +367,7 @@ export class AdminEventsPage {
   readonly ourRoster = signal<RosterAllianceEntry[]>([]);
   readonly rosterTags = computed(() => this.ourRoster().map(a => a.tag).join(' · '));
 
-  readonly canDelete = computed(() => this.access.can('edit-geometry'));
+  readonly canDelete = computed(() => this.access.can('delete-event'));
 
   // ── pagination (same pattern as KvK History) ────────────────────────────────
   /** Rows per page; 0 = "All". Default keeps the admin list light as history grows. */
