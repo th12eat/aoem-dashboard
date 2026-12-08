@@ -56,6 +56,7 @@ type View =
             <app-event-editor
               [guildId]="asEvent().guildId"
               [event]="asEvent().event"
+              [existingIds]="existingEventIds(asEvent().guildId)"
               (saved)="onEventSaved()"
               (cancelled)="backToList()"
             />
@@ -326,6 +327,12 @@ export class AdminCatherinePage {
   protected allianceKeys(g: GuildConfigRow): string {
     return Object.keys(g.config.alliances ?? {}).join(', ');
   }
+  /** Event ids already in use for a guild — feeds the editor's collision guard. */
+  protected existingEventIds(guildId: string): string[] {
+    return this.eventRows()
+      .filter(r => r.guildId === guildId)
+      .map(r => r.id);
+  }
 
   // ── navigation ──
   protected backToList(): void {
@@ -335,7 +342,18 @@ export class AdminCatherinePage {
     // A placeholder guild id the owner replaces with the real Discord guild id
     // isn't possible — the id is the PK — so prompt for it up front.
     const id = this.promptGuildId();
-    if (id) this.view.set({ mode: 'config', guildId: id, config: GuildConfigSchema.parse({}) });
+    if (!id) return;
+    // A full-doc save would WIPE an existing guild, so never open a blank form on
+    // an id that already exists — edit the real config instead.
+    const existing = this.guilds().find(g => g.guildId === id);
+    if (existing) {
+      if (typeof window !== 'undefined') {
+        window.alert(`Guild ${id} already exists — opening its config to edit.`);
+      }
+      this.editGuild(existing);
+      return;
+    }
+    this.view.set({ mode: 'config', guildId: id, config: GuildConfigSchema.parse({}) });
   }
   protected editGuild(g: GuildConfigRow): void {
     this.view.set({ mode: 'config', guildId: g.guildId, config: g.config });

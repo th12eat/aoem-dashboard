@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnInit, output, signal } from '@angular/core';
 import { CatherineStore } from '@core/catherine/catherine.store';
 import { GuildConfigSchema, type GuildConfig } from '@core/catherine/catherine.schema';
-import { compact, parseList, joinList, parseIntOrUndef } from '@core/catherine/catherine-form.util';
+import { compact, parseList, joinList, parseIntOrUndef, formatZodError } from '@core/catherine/catherine-form.util';
 
 /** Managed top-level keys the form owns; any OTHER key on the loaded doc is an
  * unmanaged passthrough extra we copy through verbatim on save. */
@@ -464,7 +464,7 @@ export class GuildConfigEditorComponent implements OnInit {
       this.saved.emit(parsed);
     } catch (e) {
       this.err.set(true);
-      this.msg.set(e instanceof Error ? e.message : 'Save failed.');
+      this.msg.set(formatZodError(e));
     } finally {
       this.saving.set(false);
     }
