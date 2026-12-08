@@ -17,6 +17,20 @@ import {
   type ProfileDetails,
 } from './member-profile.schema';
 
+/** A pending account-creation request, enriched for the approvals page. */
+export interface AccountRequest {
+  id: number;
+  requester: string;
+  requesterName: string | null;
+  inGameName: string;
+  governorId: string;
+  power: number;
+  merit: number;
+  serverNumber: number;
+  screenshotPath: string | null;
+  createdAt: string;
+}
+
 /** A pending server/alliance request, enriched for the approvals page. */
 export interface PendingRequest {
   id: number;
@@ -245,14 +259,93 @@ export class MemberProfileStore {
     if (d['error']) throw new Error(`Server change rejected: ${String(d['error'])}`);
   }
 
-  /** Create a new owned account for the signed-in member. Returns its id. */
-  async createAccount(inGameName: string): Promise<string> {
-    const { data, error } = await this.supabase.client.rpc('create_owned_account', {
-      p_in_game_name: inGameName.trim() || null,
+  /** Current total bytes in the account-proofs bucket (for the upload cap). */
+  async accountProofsBytes(): Promise<number> {
+    const { data, error } = await this.supabase.client.rpc('account_proofs_bytes');
+    if (error) throw new Error(error.message);
+    return typeof data === 'number' ? data : 0;
+  }
+
+  /**
+   * File an additional-account creation request (reviewed by server_admin+). If no
+   * server_admin exists yet it auto-creates. Returns the structured RPC result:
+   * `{pending:true, requestId}` (queued) or `{pending:false, accountId}` (made).
+   */
+  async requestAccountCreation(fields: {
+    inGameName: string;
+    governorId: string;
+    power: number;
+    merit: number;
+    serverNumber?: number;
+    screenshotPath: string | null;
+  }): Promise<{ success: boolean; error?: string; pending?: boolean; accountId?: string; requestId?: number }> {
+    const { data, error } = await this.supabase.client.rpc('request_account_creation', {
+      p_in_game_name: fields.inGameName.trim(),
+      p_governor_id: fields.governorId.trim(),
+      p_power: fields.power,
+      p_merit: fields.merit,
+      p_screenshot_path: fields.screenshotPath,
+      p_server: fields.serverNumber ?? 8,
     });
     if (error) throw new Error(error.message);
     const d = (data ?? {}) as Record<string, unknown>;
-    return d['account_id'] as string;
+    if (d['error']) return { success: false, error: String(d['error']) };
+    return {
+      success: true,
+      pending: !!d['pending'],
+      accountId: d['account_id'] as string | undefined,
+      requestId: d['request_id'] as number | undefined,
+    };
+  }
+
+  /** Approve/deny an account-creation request (server_admin+). Returns the
+   * screenshot path so the caller can delete the transient file afterward. */
+  async resolveAccountRequest(
+    requestId: number,
+    approve: boolean,
+  ): Promise<{ success: boolean; error?: string; screenshotPath?: string | null }> {
+    const { data, error } = await this.supabase.client.rpc('resolve_account_request', {
+      p_request_id: requestId,
+      p_approve: approve,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    if (d['error']) return { success: false, error: String(d['error']) };
+    return { success: true, screenshotPath: (d['screenshot_path'] as string | null) ?? null };
+  }
+
+  /** Pending account-creation requests, enriched with the requester's name. */
+  async listAccountRequests(): Promise<AccountRequest[]> {
+    const { data, error } = await this.supabase
+      .from('account_requests')
+      .select('id, requester, in_game_name, governor_id, power, merit, server_number, screenshot_path, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as {
+      id: number;
+      requester: string;
+      in_game_name: string;
+      governor_id: string;
+      power: number;
+      merit: number;
+      server_number: number;
+      screenshot_path: string | null;
+      created_at: string;
+    }[];
+    const names = await this.namesFor([...new Set(rows.map(r => r.requester))]);
+    return rows.map(r => ({
+      id: r.id,
+      requester: r.requester,
+      requesterName: names.get(r.requester) ?? null,
+      inGameName: r.in_game_name,
+      governorId: r.governor_id,
+      power: r.power,
+      merit: r.merit,
+      serverNumber: r.server_number,
+      screenshotPath: r.screenshot_path,
+      createdAt: r.created_at,
+    }));
   }
 
   /** Save the self-editable account stat fields (direct UPDATE; guard allows it). */
