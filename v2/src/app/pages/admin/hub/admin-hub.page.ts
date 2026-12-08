@@ -34,8 +34,26 @@ import { ACCESS } from '@core/access/access.service';
           <a class="ah-card" routerLink="/admin/members">
             <span class="ah-ico">👥</span>
             <span class="ah-title">Members</span>
-            <span class="ah-desc">Roster &amp; roles — who has dashboard access and at what tier.</span>
-            <span class="ah-badge is-sa">super admin</span>
+            <span class="ah-desc">Roster &amp; ranks — assign in-game ranks; dashboard roles follow.</span>
+            <span class="ah-badge">admin+</span>
+          </a>
+        }
+
+        @if (canMembers()) {
+          <a class="ah-card" routerLink="/admin/approvals">
+            <span class="ah-ico">✅</span>
+            <span class="ah-title">Approvals</span>
+            <span class="ah-desc">Pending server &amp; alliance change requests awaiting review.</span>
+            <span class="ah-badge">admin+</span>
+          </a>
+        }
+
+        @if (canMembers()) {
+          <a class="ah-card" routerLink="/admin/txlog">
+            <span class="ah-ico">🧾</span>
+            <span class="ah-title">Activity log</span>
+            <span class="ah-desc">Audit of admin changes — review, and revert bad-faith edits.</span>
+            <span class="ah-badge">admin+</span>
           </a>
         }
 

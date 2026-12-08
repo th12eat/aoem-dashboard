@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LanguageService } from '@core/services/language.service';
 import { PageTitleService } from '@core/services/page-title.service';
 import { ACCESS } from '@core/access/access.service';
 import { DashboardAuthService } from '@core/services/dashboard-auth.service';
+import { MemberProfileStore } from '@core/member/member-profile.store';
+import { avatarSrc } from '@core/member/member-profile.schema';
 
 /**
  * Frozen top bar — the Angular port of 1.0 assets/site-header.js (.ehdr).
@@ -40,7 +42,11 @@ import { DashboardAuthService } from '@core/services/dashboard-auth.service';
           <span class="ehdr-caret">▼</span>
         </div>
         <button type="button" class="ehdr-chip" (click)="toggleMenu($event)">
-          <span class="ehdr-av">👤</span>
+          @if (auth.isAuthenticated()) {
+            <img class="ehdr-av-img" [src]="avatarUrl()" alt="" />
+          } @else {
+            <span class="ehdr-av">👤</span>
+          }
           <span class="ehdr-name">{{ auth.displayName() ?? 'Guest' }}</span>
           <span class="ehdr-caret">▼</span>
         </button>
@@ -66,7 +72,24 @@ export class SiteHeaderComponent {
   protected readonly auth = inject(DashboardAuthService);
   private readonly access = inject(ACCESS);
   private readonly router = inject(Router);
+  private readonly members = inject(MemberProfileStore);
   protected readonly menuOpen = signal(false);
+  private readonly avatarKey = signal<string | null>(null);
+  protected readonly avatarUrl = computed(() => avatarSrc(this.avatarKey()));
+
+  constructor() {
+    // Load the member's avatar key once auth resolves (best-effort; default preset otherwise).
+    let loaded = false;
+    effect(() => {
+      if (this.auth.isAuthenticated() && !loaded) {
+        loaded = true;
+        void this.members
+          .loadProfile()
+          .then(p => this.avatarKey.set(p?.avatar_key ?? null))
+          .catch(() => undefined);
+      }
+    });
+  }
 
   /** Current URL to return to after sign-in (so the chip's Sign in is contextual). */
   protected currentUrl(): string {

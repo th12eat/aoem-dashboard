@@ -2,30 +2,31 @@
  * Access model — roles + the capabilities they grant.
  *
  * Deliberately a CAPABILITY ladder, not scattered role checks: consumers ask
- * `can('edit-geometry')`, never `role === 'developer'`. That keeps the role
- * taxonomy swappable — when Supabase OAuth lands, a profile's `role` claim
- * ("Strategist" / "Developer") maps to one of these and nothing downstream
- * changes.
+ * `can('edit-geometry')`, never `role === 'admin'`. That keeps the role taxonomy
+ * swappable — the Supabase `dashboard_access.role` is a COMPUTED effective tier
+ * (derived from in-game rank + any entrusted floor; see supabase/21-roles-rank.sql),
+ * and it maps straight onto one of these roles with nothing downstream changing.
  *
- * Tiers are cumulative supersets:
- *   member      → view the outward dashboards only (never sees /admin exists)
- *   strategist  → + edit LIVE STATE (occupancy/siege/routes) + future data entry
- *   developer   → + edit GEOMETRY (semi-permanent map structure; node pos/attrs)
- *   super_admin → + MANAGE the settings hub's sensitive sections: members
- *                 (roles/profiles), Catherine (the Discord bot's config/events),
- *                 and site meta. The OWNER tier — distinct from developer because
- *                 "can edit a map" must not confer "can run the bot / grant roles".
+ * Tiers are cumulative supersets (top last):
+ *   member       → view the outward dashboards only (never sees /admin exists)
+ *   strategist   → + edit LIVE STATE (occupancy/siege/routes) + MAP GEOMETRY + data entry
+ *   admin        → + manage members (roster / rank assignment)
+ *   server_admin → + delete events, revert logged changes (the server leader)
+ *   super_admin  → + Catherine bot config + site meta + the alliance LIST (owner tier)
  *
- * Mirrors the DB ladder in supabase/19-super-admin-role.sql (dashboard_access.role
- * + is_dashboard_super_admin). Independent of activity-tracker's
- * user_profiles.role, which also has a "super_admin" (unrelated).
+ * Rank⇔role (set in-game, derived server-side): R1/R2→member, R3→strategist,
+ * R4/R5→admin. server_admin + super_admin are rank-independent grants (an
+ * "entrusted floor"). The `developer` tier was DISSOLVED — its powers moved:
+ * map geometry down to strategist, event delete up to server_admin.
  */
-export type Role = 'member' | 'strategist' | 'developer' | 'super_admin';
+export type Role = 'member' | 'strategist' | 'admin' | 'server_admin' | 'super_admin';
 
 export type Capability =
   | 'view-dashboard'
   | 'edit-live-state'
   | 'edit-geometry'
+  | 'delete-event'
+  | 'revert-tx'
   | 'manage-members'
   | 'manage-catherine'
   | 'manage-site';
@@ -33,13 +34,23 @@ export type Capability =
 /** Capabilities granted by each role (cumulative). */
 const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
   member: ['view-dashboard'],
-  strategist: ['view-dashboard', 'edit-live-state'],
-  developer: ['view-dashboard', 'edit-live-state', 'edit-geometry'],
+  strategist: ['view-dashboard', 'edit-live-state', 'edit-geometry'],
+  admin: ['view-dashboard', 'edit-live-state', 'edit-geometry', 'manage-members'],
+  server_admin: [
+    'view-dashboard',
+    'edit-live-state',
+    'edit-geometry',
+    'manage-members',
+    'delete-event',
+    'revert-tx',
+  ],
   super_admin: [
     'view-dashboard',
     'edit-live-state',
     'edit-geometry',
     'manage-members',
+    'delete-event',
+    'revert-tx',
     'manage-catherine',
     'manage-site',
   ],
@@ -50,8 +61,9 @@ export function roleHas(role: Role, capability: Capability): boolean {
   return ROLE_CAPABILITIES[role].includes(capability);
 }
 
-/** Map an external role string (e.g. a Supabase "Strategist" claim, a ?role=
- * param) to a known Role, defaulting to the least-privileged `member`. */
+/** Map an external role string (a Supabase role value, a ?role= param) to a
+ * known Role, defaulting to the least-privileged `member`. The retired
+ * `developer` tier maps to `admin` (its tool powers folded into admin+). */
 export function parseRole(raw: string | null | undefined): Role {
   switch ((raw ?? '').trim().toLowerCase()) {
     case 'super_admin':
@@ -59,9 +71,14 @@ export function parseRole(raw: string | null | undefined): Role {
     case 'superadmin':
     case 'owner':
       return 'super_admin';
-    case 'developer':
+    case 'server_admin':
+    case 'server-admin':
+    case 'serveradmin':
+      return 'server_admin';
+    case 'admin':
+    case 'developer': // retired tier → folded into admin
     case 'dev':
-      return 'developer';
+      return 'admin';
     case 'strategist':
       return 'strategist';
     default:

@@ -49,8 +49,24 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/recover/recover.page').then(m => m.RecoverPage),
   },
   {
+    path: 'alliances',
+    canActivate: [requireAuth],
+    loadComponent: () => import('@pages/alliances/alliances-hub.page').then(m => m.AlliancesHubPage),
+  },
+  {
+    path: 'alliances/:id',
+    canActivate: [requireAuth],
+    loadComponent: () => import('@pages/alliances/alliance.page').then(m => m.AlliancePage),
+  },
+  {
     path: 'profile',
     canActivate: [requireAuth],
+    loadComponent: () => import('@pages/profile/profile.page').then(m => m.ProfilePage),
+  },
+  {
+    // Viewing another member's profile (read-only) — the clickable Members link.
+    path: 'profile/:userId',
+    canActivate: [requireAuth, requireCapability('manage-members')],
     loadComponent: () => import('@pages/profile/profile.page').then(m => m.ProfilePage),
   },
   {
@@ -70,6 +86,16 @@ export const routes: Routes = [
     path: 'admin/members',
     canActivate: [requireAuth, requireCapability('manage-members')],
     loadComponent: () => import('@pages/admin/members/admin-members.page').then(m => m.AdminMembersPage),
+  },
+  {
+    path: 'admin/txlog',
+    canActivate: [requireAuth, requireCapability('manage-members')],
+    loadComponent: () => import('@pages/admin/txlog/admin-txlog.page').then(m => m.AdminTxLogPage),
+  },
+  {
+    path: 'admin/approvals',
+    canActivate: [requireAuth, requireCapability('manage-members')],
+    loadComponent: () => import('@pages/admin/approvals/admin-approvals.page').then(m => m.AdminApprovalsPage),
   },
   {
     path: 'admin/catherine',
