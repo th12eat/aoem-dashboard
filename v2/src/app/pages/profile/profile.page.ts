@@ -2,9 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DashboardAuthService } from '@core/services/dashboard-auth.service';
 import { ACCESS } from '@core/access/access.service';
-import { MemberProfileStore, type CopilotLink, type TransferRequest } from '@core/member/member-profile.store';
+import {
+  MemberProfileStore,
+  type AccountWithOwner,
+  type CopilotLink,
+  type OrphanAccount,
+  type OrphanClaim,
+  type TransferRequest,
+} from '@core/member/member-profile.store';
 import { AccountProofService } from '@core/services/account-proof.service';
 import { MemberPickerComponent } from '@shared/components/member-picker/member-picker.component';
+import { AccountPickerComponent } from '@shared/components/account-picker/account-picker.component';
 import {
   GENDERS,
   LANGUAGE_OPTIONS,
@@ -34,7 +42,7 @@ import { fmtServer } from '@shared/utils/corners';
  */
 @Component({
   selector: 'app-profile',
-  imports: [RouterLink, MemberPickerComponent],
+  imports: [RouterLink, MemberPickerComponent, AccountPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth">
@@ -58,6 +66,9 @@ import { fmtServer } from '@shared/utils/corners';
                 <span>
                   @if (t.kind === 'copilot') {
                     <strong>{{ t.initiatorName }}</strong> invites you to co-pilot <strong>{{ t.accountName || 'their account' }}</strong>
+                  } @else if (t.kind === 'swap') {
+                    <strong>{{ t.initiatorName }}</strong> wants to swap their <strong>{{ t.accountName || 'account' }}</strong>
+                    for your <strong>{{ t.counterAccountName || 'account' }}</strong>
                   } @else {
                     <strong>{{ t.initiatorName }}</strong> wants to transfer <strong>{{ t.accountName || 'an account' }}</strong> to you
                   }
@@ -332,6 +343,22 @@ import { fmtServer } from '@shared/utils/corners';
                   }
 
                   <hr class="pf-hr" />
+                  <h3 class="pf-h3">Swap with another account</h3>
+                  @if (outgoingSwap(); as t) {
+                    <p class="auth-note pf-pending">
+                      ⏳ Offered to swap <strong>{{ t.accountName || 'this account' }}</strong> for
+                      <strong>{{ t.counterAccountName || 'their account' }}</strong> ({{ t.counterpartyName }}) —
+                      {{ t.status === 'pending_counterparty' ? 'awaiting their acceptance' : 'awaiting admin approval' }}.
+                    </p>
+                    <div class="auth-actions pf-wrap">
+                      <button type="button" class="auth-btn" (click)="cancelTransfer(t.id)" [disabled]="actBusy()">Cancel offer</button>
+                    </div>
+                  } @else {
+                    <p class="auth-note">Trade this account for another member's. They accept, then an admin approves; ownership of both swaps.</p>
+                    <app-account-picker placeholder="Swap for an account by name…" [exclude]="swapExclude()" (picked)="requestSwap(acct, $event)" />
+                  }
+
+                  <hr class="pf-hr" />
                   <p class="auth-note">
                     Leaving the game? <strong>Orphan</strong> this account to remove it from your profile while
                     keeping all its history intact — strongly preferred over deleting.
@@ -362,6 +389,51 @@ import { fmtServer } from '@shared/utils/corners';
                 </li>
               }
             </ul>
+          </div>
+        }
+
+        <!-- Unclaimed (orphaned) accounts a member can claim as their own -->
+        @if (!readOnly()) {
+          <div class="auth-card">
+            <h3 class="pf-h3">Unclaimed accounts</h3>
+            <p class="auth-note">
+              Orphaned accounts (no current owner). If one is yours, claim it — a server admin reviews the claim.
+              Its history is preserved and carries forward on approval.
+            </p>
+            @if (myClaims().length > 0) {
+              <h4 class="pf-sub">Your pending claims</h4>
+              <ul class="pf-timeline">
+                @for (c of myClaims(); track c.id) {
+                  <li>
+                    <span class="pf-tl-main pf-pending">⏳ {{ c.accountName || 'account' }}</span>
+                    <span class="pf-tl-date">awaiting review</span>
+                  </li>
+                }
+              </ul>
+            }
+            @if (orphanAccounts().length === 0) {
+              <p class="auth-note">No unclaimed accounts right now.</p>
+            } @else {
+              <label class="auth-field">
+                <span>Search unclaimed accounts</span>
+                <input [value]="orphanQuery()" (input)="orphanQuery.set(val($event))" placeholder="in-game name…" />
+              </label>
+              <ul class="pf-timeline">
+                @for (o of filteredOrphans(); track o.id) {
+                  <li>
+                    <span class="pf-tl-main">{{ o.inGameName || '(unnamed)' }}</span>
+                    <span class="pf-tl-date">#{{ pad(o.serverNumber ?? 0) }}{{ o.allianceOther ? ' · ' + o.allianceOther : '' }}</span>
+                    @if (myClaimIds().has(o.id)) {
+                      <span class="pf-badge pf-badge-pending">claimed</span>
+                    } @else {
+                      <button type="button" class="auth-btn ghost pf-sm" (click)="claimOrphan(o)" [disabled]="actBusy()">Claim</button>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (filteredOrphans().length === 0) { <p class="auth-note">No matches.</p> }
+            }
+            @if (claimMsg()) { <p [class]="claimErr() ? 'auth-err' : 'auth-ok'">{{ claimMsg() }}</p> }
           </div>
         }
 
@@ -771,6 +843,24 @@ export class ProfilePage implements OnDestroy {
   protected readonly pendingCopilotInvites = computed<TransferRequest[]>(() =>
     this.outgoingTransfers().filter(t => t.accountId === this.selected()?.id && t.kind === 'copilot'),
   );
+  /** The open outgoing SWAP for the selected account, if any. */
+  protected readonly outgoingSwap = computed<TransferRequest | null>(
+    () => this.outgoingTransfers().find(t => t.accountId === this.selected()?.id && t.kind === 'swap') ?? null,
+  );
+  /** Accounts to hide from the swap picker: any I already own. */
+  protected readonly swapExclude = computed<string[]>(() => this.accounts().map(a => a.id));
+
+  // orphan-claim (1g)
+  protected readonly orphanAccounts = signal<OrphanAccount[]>([]);
+  protected readonly myClaims = signal<OrphanClaim[]>([]);
+  protected readonly orphanQuery = signal('');
+  protected readonly claimMsg = signal<string | null>(null);
+  protected readonly claimErr = signal(false);
+  protected readonly myClaimIds = computed(() => new Set(this.myClaims().map(c => c.accountId)));
+  protected readonly filteredOrphans = computed<OrphanAccount[]>(() => {
+    const q = this.orphanQuery().trim().toLocaleLowerCase();
+    return this.orphanAccounts().filter(o => q === '' || (o.inGameName ?? '').toLocaleLowerCase().includes(q)).slice(0, 25);
+  });
   /** Members to hide from the pickers for the selected account: self + already-linked. */
   protected readonly pickerExclude = computed<string[]>(() => {
     const me = this.auth.getUserId();
@@ -870,6 +960,7 @@ export class ProfilePage implements OnDestroy {
         this.incoming.set(await this.store.listIncomingTransfers());
         this.outgoingTransfers.set(await this.store.listOutgoingTransfers());
         await this.refreshCopilots();
+        await this.refreshOrphans();
       }
     } catch (e) {
       this.loadErr.set(e instanceof Error ? e.message : 'Failed to load the profile.');
@@ -1232,6 +1323,52 @@ export class ProfilePage implements OnDestroy {
     void this.runAction(() => this.store.cancelTransfer(id), 'Transfer cancelled.');
   }
 
+  /** Offer to swap the selected account for another member's picked account. */
+  protected requestSwap(acct: Account, target: AccountWithOwner): void {
+    if (typeof window !== 'undefined' &&
+        !window.confirm(
+          `Swap "${acct.in_game_name ?? 'this account'}" for ${target.ownerName ?? 'another member'}'s ` +
+          `"${target.inGameName ?? 'account'}"? They must accept and an admin must approve; then ownership of both swaps.`,
+        )) {
+      return;
+    }
+    void this.runAction(() => this.store.requestSwap(acct.id, target.id), 'Swap offered — awaiting their acceptance.');
+  }
+
+  // ── orphan-claim actions ──
+  private async refreshOrphans(): Promise<void> {
+    if (this.readOnly()) return;
+    const [orphans, claims] = await Promise.all([this.store.listOrphanAccounts(), this.store.listMyOrphanClaims()]);
+    this.orphanAccounts.set(orphans);
+    this.myClaims.set(claims);
+  }
+
+  protected async claimOrphan(o: OrphanAccount): Promise<void> {
+    const note =
+      typeof window !== 'undefined'
+        ? window.prompt(`Claim "${o.inGameName ?? 'this account'}"? Add an optional note for the reviewer:`, '')
+        : '';
+    if (note === null) return; // cancelled the prompt
+    this.actBusy.set(true);
+    this.claimMsg.set(null);
+    this.claimErr.set(false);
+    try {
+      const r = await this.store.requestOrphanClaim(o.id, note || undefined);
+      if (!r.success) {
+        this.claimErr.set(true);
+        this.claimMsg.set(CLAIM_ERRORS[r.error ?? ''] ?? `Claim failed: ${r.error}`);
+      } else {
+        this.claimMsg.set('Claim filed — a server admin will review it.');
+        await this.refreshOrphans();
+      }
+    } catch (e) {
+      this.claimErr.set(true);
+      this.claimMsg.set(e instanceof Error ? e.message : 'Claim failed.');
+    } finally {
+      this.actBusy.set(false);
+    }
+  }
+
   /** Accept/decline an incoming request from the profile inbox. */
   protected async respond(id: number, accept: boolean): Promise<void> {
     this.actBusy.set(true);
@@ -1333,13 +1470,24 @@ const ACCT_REQ_ERRORS: Record<string, string> = {
   invalid: 'Name, governor ID, power, and merit are all required.',
 };
 
-/** Friendly messages for the transfer/copilot RPCs. */
+/** Friendly messages for the transfer/copilot/swap RPCs. */
 const TRANSFER_ERRORS: Record<string, string> = {
   forbidden: "You don't have permission for that.",
   invalid: 'Pick a different member.',
   already_linked: 'That member is already on this account.',
   already_invited: 'That member already has a pending invite.',
-  transfer_pending: 'This account already has a pending transfer.',
+  transfer_pending: 'One of these accounts already has a pending transfer.',
   not_found: 'That request no longer exists.',
   not_pending: 'That request was already resolved.',
+  no_owner: 'That account has no owner to swap with.',
+  same_owner: "That's one of your own accounts.",
+  stale: 'Ownership changed before approval — the swap was voided.',
+};
+
+/** Friendly messages for the orphan-claim RPCs. */
+const CLAIM_ERRORS: Record<string, string> = {
+  not_found: 'That account no longer exists.',
+  not_orphaned: 'That account is no longer unclaimed.',
+  has_owner: 'That account already has an owner.',
+  already_claimed: 'You already have a pending claim on that account.',
 };

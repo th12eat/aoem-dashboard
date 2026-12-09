@@ -298,8 +298,9 @@ const REVERTIBLE_TABLES = new Set([
 
 /** Where to undo changes on non-revertible (request/relationship) tables. */
 const DOMAIN_HINTS: Record<string, string> = {
-  account_transfers: 'Undo a transfer/copilot from the owner’s profile (Rescind) or the Approvals queue.',
+  account_transfers: 'Undo a transfer/copilot/swap from the owner’s profile (Rescind) or the Approvals queue.',
   account_requests: 'Deny the request from the Approvals queue.',
+  orphan_claims: 'Deny the claim from the Approvals queue.',
   member_server_history: 'Resolve the request from the Approvals queue.',
   member_alliance_history: 'Resolve the request from the Approvals queue.',
 };
