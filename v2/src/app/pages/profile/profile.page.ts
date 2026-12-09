@@ -262,9 +262,9 @@ import { fmtServer } from '@shared/utils/corners';
                 }
               </section>
 
-              <!-- Game stats + rank -->
+              <!-- Account Details (stats + rank) -->
               <section class="pf-sec">
-                <h3 class="pf-h3">Game stats</h3>
+                <h3 class="pf-h3">Account Details</h3>
                 <p class="auth-note">Rank: <span class="pf-rank">{{ acct.rank ?? '—' }}</span> <span class="auth-note">(set by alliance admins)</span></p>
                 @if (!readOnly()) {
                   <label class="auth-field"><span>Governor ID</span><input [value]="governorId()" (input)="governorId.set(val($event))" placeholder="in-game id" /></label>
@@ -275,7 +275,7 @@ import { fmtServer } from '@shared/utils/corners';
                   </div>
                   <div class="auth-actions">
                     <button type="button" class="auth-btn primary" (click)="saveStats()" [disabled]="statsBusy()">
-                      {{ statsBusy() ? 'Saving…' : 'Save stats' }}
+                      {{ statsBusy() ? 'Saving…' : 'Save Details' }}
                     </button>
                   </div>
                   @if (statsMsg()) { <p [class]="statsErr() ? 'auth-err' : 'auth-ok'">{{ statsMsg() }}</p> }
@@ -304,7 +304,17 @@ import { fmtServer } from '@shared/utils/corners';
                       }
                     </ul>
                   }
-                  <app-member-picker placeholder="Invite a copilot by name…" [exclude]="pickerExclude()" (picked)="inviteCopilot(acct, $event.userId)" />
+                  @if (pendingCopilotInvites().length > 0) {
+                    <ul class="pf-timeline">
+                      @for (t of pendingCopilotInvites(); track t.id) {
+                        <li>
+                          <span class="pf-tl-main pf-pending">⏳ {{ t.counterpartyName }} (invited)</span>
+                          <button type="button" class="auth-btn ghost pf-sm" (click)="cancelTransfer(t.id)" [disabled]="actBusy()">Rescind</button>
+                        </li>
+                      }
+                    </ul>
+                  }
+                  <app-member-picker placeholder="Invite a copilot by name…" [exclude]="pickerExclude()" (picked)="inviteCopilot(acct, $event.userId, $event.name)" />
 
                   <hr class="pf-hr" />
                   <h3 class="pf-h3">Transfer ownership</h3>
@@ -318,7 +328,7 @@ import { fmtServer } from '@shared/utils/corners';
                     </div>
                   } @else {
                     <p class="auth-note">Give this account to another member. They accept, then an admin approves; you're then detached.</p>
-                    <app-member-picker placeholder="Transfer to member by name…" [exclude]="pickerExclude()" (picked)="requestTransfer(acct, $event.userId)" />
+                    <app-member-picker placeholder="Transfer to member by name…" [exclude]="pickerExclude()" (picked)="requestTransfer(acct, $event.userId, $event.name)" />
                   }
 
                   <hr class="pf-hr" />
@@ -358,7 +368,7 @@ import { fmtServer } from '@shared/utils/corners';
         <!-- Details (member-level) -->
         @if (!readOnly()) {
           <div class="auth-card">
-            <h3 class="pf-h3">Details</h3>
+            <h3 class="pf-h3">Preferences</h3>
             <label class="auth-field">
               <span>Primary preferred language</span>
               <select [value]="primaryLang()" (change)="primaryLang.set(val($event))">
@@ -398,7 +408,7 @@ import { fmtServer } from '@shared/utils/corners';
             </label>
             <div class="auth-actions">
               <button type="button" class="auth-btn primary" (click)="saveDetails()" [disabled]="detailsBusy()">
-                {{ detailsBusy() ? 'Saving…' : 'Save details' }}
+                {{ detailsBusy() ? 'Saving…' : 'Save Preferences' }}
               </button>
             </div>
             @if (detailsMsg()) { <p [class]="detailsErr() ? 'auth-err' : 'auth-ok'">{{ detailsMsg() }}</p> }
@@ -757,10 +767,18 @@ export class ProfilePage implements OnDestroy {
   protected readonly outgoingTransfer = computed<TransferRequest | null>(
     () => this.outgoingTransfers().find(t => t.accountId === this.selected()?.id && t.kind === 'gift') ?? null,
   );
+  /** Open copilot invites the owner sent on the selected account (rescindable). */
+  protected readonly pendingCopilotInvites = computed<TransferRequest[]>(() =>
+    this.outgoingTransfers().filter(t => t.accountId === this.selected()?.id && t.kind === 'copilot'),
+  );
   /** Members to hide from the pickers for the selected account: self + already-linked. */
   protected readonly pickerExclude = computed<string[]>(() => {
     const me = this.auth.getUserId();
-    return [me, ...this.copilots().map(c => c.memberUserId)].filter((v): v is string => !!v);
+    return [
+      me,
+      ...this.copilots().map(c => c.memberUserId),
+      ...this.pendingCopilotInvites().map(t => t.counterparty),
+    ].filter((v): v is string => !!v);
   });
 
   // add-account request form
@@ -1193,13 +1211,21 @@ export class ProfilePage implements OnDestroy {
     }
   }
 
-  protected inviteCopilot(acct: Account, memberId: string): void {
+  protected inviteCopilot(acct: Account, memberId: string, memberName: string): void {
+    if (typeof window !== 'undefined' &&
+        !window.confirm(`Invite ${memberName} to co-pilot "${acct.in_game_name ?? 'this account'}"? They'll need to accept.`)) {
+      return;
+    }
     void this.runAction(() => this.store.inviteCopilot(acct.id, memberId), 'Copilot invited — awaiting their acceptance.');
   }
   protected removeCopilot(acct: Account, memberId: string): void {
     void this.runAction(() => this.store.removeCopilot(acct.id, memberId), 'Copilot removed.');
   }
-  protected requestTransfer(acct: Account, memberId: string): void {
+  protected requestTransfer(acct: Account, memberId: string, memberName: string): void {
+    if (typeof window !== 'undefined' &&
+        !window.confirm(`Transfer ownership of "${acct.in_game_name ?? 'this account'}" to ${memberName}? They must accept and an admin must approve; you'll then be detached from it.`)) {
+      return;
+    }
     void this.runAction(() => this.store.requestTransfer(acct.id, memberId), 'Transfer offered — awaiting their acceptance.');
   }
   protected cancelTransfer(id: number): void {

@@ -1,9 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SupabaseService } from '@core/services/supabase.service';
 import { ACCESS } from '@core/access/access.service';
 import { MemberProfileStore } from '@core/member/member-profile.store';
-import { RANKS } from '@core/member/member-profile.schema';
+import {
+  RANKS,
+  ALLIANCE_NONE_VALUE,
+  ALLIANCE_OTHER,
+  allianceSelectionToStored,
+  allianceStoredToSelection,
+  type Alliance,
+} from '@core/member/member-profile.schema';
 import { MemberPickerComponent } from '@shared/components/member-picker/member-picker.component';
 import type { Role } from '@core/access/access.model';
 
@@ -19,16 +26,17 @@ interface OrphanRow {
 interface AccountRow {
   accountId: string;
   inGameName: string | null;
+  allianceId: string | null;
   allianceTag: string | null;
+  allianceColor: string | null;
   rank: string | null;
 }
 
-/** A member = one login, their effective role, and their owned account(s). */
+/** A member = one login, their dashboard role, and their owned account(s). */
 interface MemberRow {
   memberUserId: string;
   displayName: string | null;
   role: Role;
-  entrustedFloor: string | null;
   accounts: AccountRow[];
 }
 
@@ -74,7 +82,7 @@ interface MemberRow {
           <p class="am-muted">No members match.</p>
         } @else {
           <ul class="am-list">
-            @for (m of rows(); track m.memberUserId) {
+            @for (m of paged(); track m.memberUserId) {
               <li class="am-member">
                 <button type="button" class="am-row" (click)="toggle(m.memberUserId)">
                   <span class="am-chev" [class.open]="isOpen(m.memberUserId)">▸</span>
@@ -89,35 +97,46 @@ interface MemberRow {
                   <div class="am-accts">
                     <a class="am-profile-link" [routerLink]="['/profile', m.memberUserId]">View full profile →</a>
 
-                    @if (floorOptions().length > 0) {
+                    @if (roleOptions().length > 0) {
                       <div class="am-floor">
-                        <span class="am-floor-lbl">Role grant{{ m.entrustedFloor ? ' · current: ' + m.entrustedFloor : '' }}</span>
-                        <select class="am-rank" [value]="m.entrustedFloor ?? ''" (change)="grantFloor(m, $any($event.target).value)" [disabled]="busyId() === 'f' + m.memberUserId">
-                          <option value="">none</option>
-                          @for (f of floorOptions(); track f) {
-                            <option [value]="f">{{ f }}</option>
+                        <span class="am-floor-lbl">Dashboard role</span>
+                        <select class="am-rank" [value]="m.role" (change)="setRole(m, $any($event.target).value)" [disabled]="busyId() === 'r' + m.memberUserId">
+                          @for (opt of roleOptions(); track opt) {
+                            <option [value]="opt">{{ opt }}</option>
                           }
                         </select>
+                        <span class="am-floor-lbl">— independent of in-game rank</span>
                       </div>
                     }
                     @for (a of m.accounts; track a.accountId) {
                       <div class="am-acct">
                         <span class="am-acct-ign">{{ a.inGameName || '(unnamed)' }}</span>
-                        <span class="am-acct-tag">{{ a.allianceTag ?? '—' }}</span>
                         @if (editingId() === a.accountId) {
-                          <select class="am-rank" [value]="a.rank ?? ''" (change)="pendingRank.set($any($event.target).value)">
-                            <option value="">—</option>
+                          <select class="am-rank" [value]="a.rank ?? ''" (change)="pendingRank.set($any($event.target).value)" title="In-game rank">
+                            <option value="">— rank</option>
                             @for (r of ranks; track r) {
                               <option [value]="r" [disabled]="isRankDisabled(r)">{{ r }}</option>
                             }
                           </select>
-                          <button type="button" class="am-btn" (click)="saveRank(a)" [disabled]="busyId() === a.accountId">
+                          <select class="am-rank" [value]="pendingAlliance()" (change)="pendingAlliance.set($any($event.target).value)" title="Alliance">
+                            <option [value]="noneValue">No alliance</option>
+                            @for (al of alliances(); track al.id) {
+                              <option [value]="al.id">{{ al.tag }}</option>
+                            }
+                            <option [value]="otherValue">Other</option>
+                          </select>
+                          <button type="button" class="am-btn" (click)="saveAccount(a)" [disabled]="busyId() === a.accountId">
                             {{ busyId() === a.accountId ? '…' : 'Save' }}
                           </button>
                           <button type="button" class="am-btn ghost" (click)="cancelEdit()">Cancel</button>
                         } @else {
-                          <span class="am-acct-rank" [class.none]="!a.rank">{{ a.rank ?? 'no rank' }}</span>
-                          <button type="button" class="am-btn ghost" (click)="startEdit(a)">Edit rank</button>
+                          @if (a.allianceTag) {
+                            <span class="am-acct-tag" [style.color]="a.allianceColor || null" [style.border-color]="a.allianceColor || null">{{ a.allianceTag }}</span>
+                          } @else {
+                            <span class="am-acct-tag">—</span>
+                          }
+                          <span class="am-acct-rank" [attr.data-rank]="a.rank" [class.none]="!a.rank">{{ a.rank ?? 'no rank' }}</span>
+                          <button type="button" class="am-btn ghost" (click)="startEdit(a)">Edit rank / alliance</button>
                         }
                       </div>
                     }
@@ -126,13 +145,54 @@ interface MemberRow {
               </li>
             }
           </ul>
+
+          <div class="am-pager">
+            <span class="am-pager-count">
+              @if (pageSize() > 0) {
+                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ rows().length }}
+              } @else {
+                {{ rows().length }} of {{ rows().length }}
+              }
+            </span>
+            @if (pageSize() > 0 && pageCount() > 1) {
+              <button type="button" class="am-btn ghost" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
+              <span class="am-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
+              <button type="button" class="am-btn ghost" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
+            }
+            <label class="am-pager-size">
+              Show
+              <select class="am-rank" [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value)">
+                <option [value]="10">10</option>
+                <option [value]="50">50</option>
+                <option [value]="100">100</option>
+                <option [value]="0">All</option>
+              </select>
+            </label>
+          </div>
         }
 
         <p class="am-note">
-          Rank drives the role: R1–R2 = member, R3 = strategist, R4/R5 = admin. Only a server admin can set
-          R4/R5. Limits: one R5 and up to eight R4 per alliance. server_admin / super_admin are granted
-          separately (not from rank).
+          Rank (in-game) and dashboard role are independent — set each separately. Only a server admin can set
+          R4/R5; limits are one R5 and up to eight R4 per alliance. Setting a role is a direct grant
+          (super_admin any tier; server_admin up to admin).
         </p>
+
+        <!-- Alliance colors — super_admin sets each alliance's tag color -->
+        @if (isSuperAdmin() && alliances().length > 0) {
+          <h3 class="am-orphan-h">Alliance colors</h3>
+          <ul class="am-list">
+            @for (al of alliances(); track al.id) {
+              <li class="am-member">
+                <div class="am-orphan">
+                  <span class="am-acct-tag" [style.color]="al.color || null" [style.border-color]="al.color || null">{{ al.tag }}</span>
+                  <span class="am-name">{{ al.name }}</span>
+                  <span class="am-spacer"></span>
+                  <input type="color" class="am-color" [value]="al.color || '#888888'" (change)="setAllianceColor(al.id, $any($event.target).value)" />
+                </div>
+              </li>
+            }
+          </ul>
+        }
 
         <!-- Orphaned accounts — super_admin can reattach one to a member -->
         @if (isSuperAdmin() && orphans().length > 0) {
@@ -294,15 +354,32 @@ interface MemberRow {
         min-width: 140px;
       }
       .am-acct-tag {
+        font-weight: 700;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 1px 8px;
         color: var(--text-secondary);
-        min-width: 60px;
       }
       .am-acct-rank {
         font-size: var(--fs-label);
+        font-weight: 700;
         border: 1px solid var(--border);
         border-radius: 999px;
         padding: 1px 9px;
         font-variant-numeric: tabular-nums;
+        color: var(--text-secondary);
+      }
+      .am-acct-rank[data-rank='R5'] {
+        color: #f5b942;
+        border-color: rgba(245, 185, 66, 0.6);
+      }
+      .am-acct-rank[data-rank='R4'] {
+        color: #f08a5d;
+        border-color: rgba(240, 138, 93, 0.6);
+      }
+      .am-acct-rank[data-rank='R3'] {
+        color: #5b8def;
+        border-color: var(--accent-blue-dim);
       }
       .am-acct-rank.none {
         color: var(--text-muted);
@@ -370,6 +447,26 @@ interface MemberRow {
       .am-orphan-pick {
         min-width: 220px;
       }
+      .am-pager {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 14px;
+        font-size: var(--fs-label);
+        color: var(--text-muted);
+      }
+      .am-pager-size {
+        margin-left: auto;
+      }
+      .am-color {
+        width: 40px;
+        height: 28px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+      }
     `,
   ],
 })
@@ -379,29 +476,33 @@ export class AdminMembersPage {
   private readonly access = inject(ACCESS);
 
   protected readonly ranks = RANKS;
+  protected readonly noneValue = ALLIANCE_NONE_VALUE;
+  protected readonly otherValue = ALLIANCE_OTHER;
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly busyId = signal<string | null>(null);
   protected readonly msg = signal<string | null>(null);
   protected readonly msgErr = signal(false);
   protected readonly query = signal('');
+  protected readonly alliances = signal<Alliance[]>([]);
 
   /** Which member rows are expanded, and which account is in edit mode. */
   private readonly openIds = signal<Set<string>>(new Set());
   protected readonly editingId = signal<string | null>(null);
   protected readonly pendingRank = signal<string>('');
+  protected readonly pendingAlliance = signal<string>(ALLIANCE_NONE_VALUE);
 
   /** Only a server_admin+ may set R4/R5; the RPC enforces this too. */
   private readonly canSetTopRanks = computed(
     () => this.access.role() === 'server_admin' || this.access.role() === 'super_admin',
   );
 
-  /** Role floors the current viewer may grant (mirrors set_entrusted_floor):
-   * super_admin → any; server_admin → up to admin; others → none (no control). */
-  protected readonly floorOptions = computed<string[]>(() => {
+  /** Roles the current viewer may grant (rank/role are decoupled — this sets
+   * the role directly). super_admin → any; server_admin → up to admin; else none. */
+  protected readonly roleOptions = computed<string[]>(() => {
     const r = this.access.role();
-    if (r === 'super_admin') return ['strategist', 'admin', 'server_admin', 'super_admin'];
-    if (r === 'server_admin') return ['strategist', 'admin'];
+    if (r === 'super_admin') return ['member', 'strategist', 'admin', 'server_admin', 'super_admin'];
+    if (r === 'server_admin') return ['member', 'strategist', 'admin'];
     return [];
   });
 
@@ -418,6 +519,32 @@ export class AdminMembersPage {
         this.displayNameOf(a).localeCompare(this.displayNameOf(b)),
     );
   });
+
+  // ── pagination (admin-events pager pattern): 10 / 50 / 100 / All, default 10 ──
+  readonly pageSize = signal<number>(10);
+  readonly page = signal(0);
+  private readonly pageGuard = effect(() => {
+    this.pageSize();
+    this.query();
+    this.page.set(0);
+  });
+  readonly pageCount = computed(() => {
+    const size = this.pageSize();
+    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.rows().length / size));
+  });
+  readonly paged = computed(() => {
+    const rows = this.rows();
+    const size = this.pageSize();
+    if (size <= 0) return rows;
+    const start = this.page() * size;
+    return rows.slice(start, start + size);
+  });
+  prevPage(): void {
+    this.page.set(Math.max(0, this.page() - 1));
+  }
+  nextPage(): void {
+    this.page.set(Math.min(this.pageCount() - 1, this.page() + 1));
+  }
 
   constructor() {
     void this.load();
@@ -456,6 +583,7 @@ export class AdminMembersPage {
   protected startEdit(a: AccountRow): void {
     this.editingId.set(a.accountId);
     this.pendingRank.set(a.rank ?? '');
+    this.pendingAlliance.set(allianceStoredToSelection(a.allianceId));
     this.msg.set(null);
   }
   protected cancelEdit(): void {
@@ -476,35 +604,37 @@ export class AdminMembersPage {
     );
   }
 
-  /** Grant/clear a member's role floor (server_admin / entrustment). The RPC
-   * enforces who may set which tier; the UI only offers permitted options. */
-  protected async grantFloor(m: MemberRow, floor: string): Promise<void> {
-    const next = floor || null;
-    if (next === (m.entrustedFloor ?? null)) return;
-    this.busyId.set('f' + m.memberUserId);
+  /** Set a member's dashboard role directly (decoupled from rank). */
+  protected async setRole(m: MemberRow, role: string): Promise<void> {
+    if (role === m.role) return;
+    this.busyId.set('r' + m.memberUserId);
     this.msg.set(null);
     this.msgErr.set(false);
     try {
-      const r = await this.store.setEntrustedFloor(m.memberUserId, next);
+      const r = await this.store.setMemberRole(m.memberUserId, role);
       if (!r.success) {
         this.msgErr.set(true);
-        this.msg.set(FLOOR_ERRORS[r.error ?? ''] ?? `Grant failed: ${r.error}`);
+        this.msg.set(ROLE_ERRORS[r.error ?? ''] ?? `Role change failed: ${r.error}`);
       } else {
-        this.msg.set(next ? `Granted ${next}.` : 'Role grant cleared.');
+        this.msg.set(`Role set to ${role}.`);
       }
       await this.load();
     } catch (e) {
       this.msgErr.set(true);
-      this.msg.set(e instanceof Error ? e.message : 'Grant failed.');
+      this.msg.set(e instanceof Error ? e.message : 'Role change failed.');
       await this.load();
     } finally {
       this.busyId.set(null);
     }
   }
 
-  protected async saveRank(a: AccountRow): Promise<void> {
-    const next = this.pendingRank() || null;
-    if (next === (a.rank ?? null)) {
+  /** Save an account's rank AND alliance (independent fields). */
+  protected async saveAccount(a: AccountRow): Promise<void> {
+    const nextRank = this.pendingRank() || null;
+    const nextAlliance = allianceSelectionToStored(this.pendingAlliance());
+    const rankChanged = nextRank !== (a.rank ?? null);
+    const allianceChanged = nextAlliance !== (a.allianceId ?? null);
+    if (!rankChanged && !allianceChanged) {
       this.cancelEdit();
       return;
     }
@@ -512,18 +642,30 @@ export class AdminMembersPage {
     this.msg.set(null);
     this.msgErr.set(false);
     try {
-      const r = await this.store.assignRank(a.accountId, next);
-      if (!r.success) {
-        this.msgErr.set(true);
-        this.msg.set(RANK_ERRORS[r.error ?? ''] ?? `Rank change failed: ${r.error}`);
-      } else {
-        this.msg.set('Rank updated.');
-        this.cancelEdit();
+      if (rankChanged) {
+        const r = await this.store.assignRank(a.accountId, nextRank);
+        if (!r.success) {
+          this.msgErr.set(true);
+          this.msg.set(RANK_ERRORS[r.error ?? ''] ?? `Rank change failed: ${r.error}`);
+          await this.load();
+          return;
+        }
       }
-      await this.load(); // reflect the true value + any role recompute
+      if (allianceChanged) {
+        const r = await this.store.setAccountAlliance(a.accountId, nextAlliance);
+        if (!r.success) {
+          this.msgErr.set(true);
+          this.msg.set(`Alliance change failed: ${r.error}`);
+          await this.load();
+          return;
+        }
+      }
+      this.msg.set('Account updated.');
+      this.cancelEdit();
+      await this.load();
     } catch (e) {
       this.msgErr.set(true);
-      this.msg.set(e instanceof Error ? e.message : 'Rank change failed.');
+      this.msg.set(e instanceof Error ? e.message : 'Update failed.');
       await this.load();
     } finally {
       this.busyId.set(null);
@@ -540,11 +682,14 @@ export class AdminMembersPage {
         .eq('role', 'owner');
       if (linkErr) throw new Error(linkErr.message);
 
-      const [accessMap, allianceMap, nameMap] = await Promise.all([
+      const [accessMap, allianceMap, nameMap, allianceList] = await Promise.all([
         this.loadRoles(),
         this.loadAllianceTags(),
         this.loadNames((links ?? []).map(l => (l as { member_user_id: string }).member_user_id)),
+        this.store.listAlliances(),
       ]);
+      this.alliances.set(allianceList);
+      const colorMap = new Map(allianceList.map(al => [al.id, al.color ?? null] as const));
 
       // group accounts under their member
       const byMember = new Map<string, MemberRow>();
@@ -561,8 +706,7 @@ export class AdminMembersPage {
           row = {
             memberUserId: l.member_user_id,
             displayName: nameMap.get(l.member_user_id)?.display_name ?? null,
-            role: (accessMap.get(l.member_user_id)?.role as Role) ?? 'member',
-            entrustedFloor: accessMap.get(l.member_user_id)?.floor ?? null,
+            role: (accessMap.get(l.member_user_id) as Role) ?? 'member',
             accounts: [],
           };
           byMember.set(l.member_user_id, row);
@@ -570,7 +714,9 @@ export class AdminMembersPage {
         row.accounts.push({
           accountId: a.id,
           inGameName: a.in_game_name,
+          allianceId: a.alliance_id,
           allianceTag: a.alliance_id ? (allianceMap.get(a.alliance_id) ?? a.alliance_id) : null,
+          allianceColor: a.alliance_id ? (colorMap.get(a.alliance_id) ?? null) : null,
           rank: a.rank,
         });
         // keep the earliest-created account as the "primary" (index 0)
@@ -606,6 +752,16 @@ export class AdminMembersPage {
     }
   }
 
+  protected async setAllianceColor(allianceId: string, color: string): Promise<void> {
+    try {
+      await this.store.setAllianceColor(allianceId, color);
+      await this.load();
+    } catch (e) {
+      this.msgErr.set(true);
+      this.msg.set(e instanceof Error ? e.message : 'Color update failed.');
+    }
+  }
+
   protected async assignOrphan(accountId: string, memberId: string): Promise<void> {
     this.busyId.set('o' + accountId);
     this.msg.set(null);
@@ -628,12 +784,10 @@ export class AdminMembersPage {
     }
   }
 
-  private async loadRoles(): Promise<Map<string, { role: string; floor: string | null }>> {
-    const { data } = await this.supabase.from('dashboard_access').select('user_id, role, entrusted_floor');
-    const m = new Map<string, { role: string; floor: string | null }>();
-    for (const r of (data ?? []) as { user_id: string; role: string; entrusted_floor: string | null }[]) {
-      m.set(r.user_id, { role: r.role ?? 'member', floor: r.entrusted_floor });
-    }
+  private async loadRoles(): Promise<Map<string, string>> {
+    const { data } = await this.supabase.from('dashboard_access').select('user_id, role');
+    const m = new Map<string, string>();
+    for (const r of (data ?? []) as { user_id: string; role: string }[]) m.set(r.user_id, r.role ?? 'member');
     return m;
   }
 
@@ -679,10 +833,10 @@ const RANK_ERRORS: Record<string, string> = {
   not_found: 'That account no longer exists.',
 };
 
-/** Friendly messages for the set_entrusted_floor RPC's error codes. */
-const FLOOR_ERRORS: Record<string, string> = {
-  forbidden: "You don't have permission to grant roles.",
+/** Friendly messages for the set_member_role RPC's error codes. */
+const ROLE_ERRORS: Record<string, string> = {
+  forbidden: "You don't have permission to set roles.",
   forbidden_tier: "You can't grant a tier at or above your own.",
-  self_lockout: "You can't drop your own super_admin grant.",
+  self_lockout: "You can't drop your own super_admin.",
   invalid: 'Invalid role.',
 };

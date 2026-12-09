@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { MemberProfileStore, type MemberLite } from '@core/member/member-profile.store';
 
 /**
@@ -16,8 +27,9 @@ import { MemberProfileStore, type MemberLite } from '@core/member/member-profile
         class="mp-input"
         type="search"
         [value]="query()"
-        (input)="query.set(val($event))"
+        (input)="query.set(val($event)); open.set(true)"
         (focus)="open.set(true)"
+        (keydown.escape)="open.set(false)"
         [placeholder]="placeholder()"
       />
       @if (open() && filtered().length > 0) {
@@ -75,6 +87,13 @@ import { MemberProfileStore, type MemberLite } from '@core/member/member-profile
 })
 export class MemberPickerComponent implements OnInit {
   private readonly store = inject(MemberProfileStore);
+  private readonly host = inject(ElementRef<HTMLElement>);
+
+  /** Close the list on any click outside this component. */
+  @HostListener('document:click', ['$event'])
+  onDocClick(e: MouseEvent): void {
+    if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.open.set(false);
+  }
 
   readonly placeholder = input('Search members…');
   /** userIds to hide from the list (e.g. self, already-linked). */

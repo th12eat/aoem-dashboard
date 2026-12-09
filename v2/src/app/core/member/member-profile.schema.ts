@@ -221,6 +221,7 @@ export const AllianceSchema = z.object({
   name: z.string(),
   sort: z.number().int(),
   is_active: z.boolean(),
+  color: z.string().nullable().optional(),
 });
 export type Alliance = z.infer<typeof AllianceSchema>;
 

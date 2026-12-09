@@ -140,11 +140,17 @@ export class MemberProfileStore {
   async listAlliances(): Promise<Alliance[]> {
     const { data, error } = await this.supabase
       .from('dashboard_alliances')
-      .select('id, server_number, tag, name, sort, is_active')
+      .select('id, server_number, tag, name, sort, is_active, color')
       .eq('is_active', true)
       .order('sort', { ascending: true });
     if (error) throw new Error(error.message);
     return ((data ?? []) as unknown[]).map(r => AllianceSchema.parse(r));
+  }
+
+  /** Set an alliance's display color (super_admin via the table's write RLS). */
+  async setAllianceColor(allianceId: string, color: string | null): Promise<void> {
+    const { error } = await this.supabase.from('dashboard_alliances').update({ color }).eq('id', allianceId);
+    if (error) throw new Error(error.message);
   }
 
   async listNameHistory(accountId: string): Promise<NameHistoryRow[]> {
@@ -431,18 +437,29 @@ export class MemberProfileStore {
     return d['error'] ? { success: false, error: String(d['error']) } : { success: true };
   }
 
-  /** Grant/clear a member's rank-independent role floor (entrustment / server_admin
-   * / super_admin). RPC enforces who may set which tier. */
-  async setEntrustedFloor(targetUid: string, floor: string | null): Promise<{ success: boolean; error?: string; effectiveRole?: string }> {
-    const { data, error } = await this.supabase.client.rpc('set_entrusted_floor', {
+  /** Set a member's dashboard ROLE directly (rank/role are fully decoupled). RPC
+   * enforces authority: super_admin sets any tier, server_admin up to admin. */
+  async setMemberRole(targetUid: string, role: string): Promise<{ success: boolean; error?: string }> {
+    const { data, error } = await this.supabase.client.rpc('set_member_role', {
       p_target_uid: targetUid,
-      p_floor: floor,
+      p_role: role,
     });
     if (error) throw new Error(error.message);
     const d = (data ?? {}) as Record<string, unknown>;
-    return d['error']
-      ? { success: false, error: String(d['error']) }
-      : { success: true, effectiveRole: d['effective_role'] as string };
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true };
+  }
+
+  /** Admin override: set an account's alliance directly (members-list roster
+   * management — closes the open confirmed interval, no pending request). */
+  async setAccountAlliance(accountId: string, alliance: string | null, other?: string): Promise<{ success: boolean; error?: string }> {
+    const { data, error } = await this.supabase.client.rpc('set_account_alliance', {
+      p_account_id: accountId,
+      p_alliance: alliance,
+      p_other: other?.trim() || null,
+    });
+    if (error) throw new Error(error.message);
+    const d = (data ?? {}) as Record<string, unknown>;
+    return d['error'] ? { success: false, error: String(d['error']) } : { success: true };
   }
 
   /** All OPEN pending server + alliance requests, enriched with account + member
