@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
-import { MemberProfileStore, type AccountRequest, type PendingRequest, type TransferRequest } from '@core/member/member-profile.store';
+import {
+  MemberProfileStore,
+  type AccountRequest,
+  type OrphanClaim,
+  type PendingRequest,
+  type TransferRequest,
+} from '@core/member/member-profile.store';
 import { AccountProofService } from '@core/services/account-proof.service';
 
 /**
@@ -27,22 +33,29 @@ import { AccountProofService } from '@core/services/account-proof.service';
         <p class="ap-muted">Loading…</p>
       } @else if (error()) {
         <p class="ap-err">{{ error() }}</p>
-      } @else if (requests().length === 0 && accountRequests().length === 0 && transfers().length === 0) {
+      } @else if (requests().length === 0 && accountRequests().length === 0 && transfers().length === 0 && claims().length === 0) {
         <p class="ap-muted">No pending requests. 🎉</p>
       } @else {
         @if (actionMsg()) { <p class="ap-msg" [class.err]="actionErr()">{{ actionMsg() }}</p> }
 
-        <!-- Ownership transfers (gifts awaiting the admin gate) -->
+        <!-- Ownership transfers (gifts + swaps awaiting the admin gate) -->
         @if (transfers().length > 0) {
           <h3 class="ap-h3">Ownership transfers</h3>
           <table class="ap-tbl">
             <thead>
-              <tr><th>Account</th><th>From</th><th>To</th><th>When</th><th></th></tr>
+              <tr><th>Kind</th><th>Account</th><th>From</th><th>To</th><th>When</th><th></th></tr>
             </thead>
             <tbody>
               @for (t of transfers(); track t.id) {
                 <tr>
-                  <td>{{ t.accountName ?? '—' }}</td>
+                  <td><span class="ap-kind" [attr.data-k]="t.kind">{{ t.kind }}</span></td>
+                  <td>
+                    @if (t.kind === 'swap') {
+                      {{ t.accountName ?? '—' }} <span class="ap-swap">⇄</span> {{ t.counterAccountName ?? '—' }}
+                    } @else {
+                      {{ t.accountName ?? '—' }}
+                    }
+                  </td>
                   <td>{{ t.initiatorName ?? '—' }}</td>
                   <td>{{ t.counterpartyName ?? '—' }}</td>
                   <td class="ap-when">{{ fmt(t.createdAt) }}</td>
@@ -50,6 +63,34 @@ import { AccountProofService } from '@core/services/account-proof.service';
                     @if (canResolveAccount()) {
                       <button type="button" class="ap-ok" (click)="resolveTransfer(t, true)" [disabled]="busyId() === 't' + t.id">Approve</button>
                       <button type="button" class="ap-no" (click)="resolveTransfer(t, false)" [disabled]="busyId() === 't' + t.id">Deny</button>
+                    } @else {
+                      <span class="ap-muted">server admin only</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        <!-- Orphan claims (members claiming an orphaned account) -->
+        @if (claims().length > 0) {
+          <h3 class="ap-h3">Orphan claims</h3>
+          <table class="ap-tbl">
+            <thead>
+              <tr><th>Claimant</th><th>Account</th><th>Note</th><th>When</th><th></th></tr>
+            </thead>
+            <tbody>
+              @for (c of claims(); track c.id) {
+                <tr>
+                  <td>{{ c.claimantName ?? '—' }}</td>
+                  <td>{{ c.accountName ?? '—' }}</td>
+                  <td class="ap-val">{{ c.note || '—' }}</td>
+                  <td class="ap-when">{{ fmt(c.createdAt) }}</td>
+                  <td class="ap-actions">
+                    @if (canResolveAccount()) {
+                      <button type="button" class="ap-ok" (click)="resolveClaim(c, true)" [disabled]="busyId() === 'c' + c.id">Approve</button>
+                      <button type="button" class="ap-no" (click)="resolveClaim(c, false)" [disabled]="busyId() === 'c' + c.id">Deny</button>
                     } @else {
                       <span class="ap-muted">server admin only</span>
                     }
@@ -162,6 +203,9 @@ import { AccountProofService } from '@core/services/account-proof.service';
       }
       .ap-kind[data-k='server'] { color: #5b8def; border-color: var(--accent-blue-dim); }
       .ap-kind[data-k='alliance'] { color: var(--kvk-accent); border-color: var(--kvk-accent); }
+      .ap-kind[data-k='gift'] { color: #22c55e; border-color: rgba(34, 197, 94, 0.5); }
+      .ap-kind[data-k='swap'] { color: #c084fc; border-color: rgba(192, 132, 252, 0.5); }
+      .ap-swap { color: var(--text-muted); margin: 0 2px; }
       .ap-val { color: var(--text-secondary); }
       .ap-when { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
       .ap-actions { white-space: nowrap; text-align: right; }
@@ -195,6 +239,7 @@ export class AdminApprovalsPage {
   protected readonly requests = signal<PendingRequest[]>([]);
   protected readonly accountRequests = signal<AccountRequest[]>([]);
   protected readonly transfers = signal<TransferRequest[]>([]);
+  protected readonly claims = signal<OrphanClaim[]>([]);
   protected readonly busyId = signal<string | null>(null);
   protected readonly shotOpen = signal<number | null>(null);
   protected readonly actionMsg = signal<string | null>(null);
@@ -276,9 +321,31 @@ export class AdminApprovalsPage {
       const res = await this.store.resolveTransfer(t.id, approve);
       if (!res.success) {
         this.actionErr.set(true);
-        this.actionMsg.set(`Failed: ${res.error}`);
+        this.actionMsg.set(res.error === 'stale' ? 'Ownership changed before approval — the request was voided.' : `Failed: ${res.error}`);
       } else {
-        this.actionMsg.set(approve ? 'Transfer approved.' : 'Transfer denied.');
+        const noun = t.kind === 'swap' ? 'Swap' : 'Transfer';
+        this.actionMsg.set(approve ? `${noun} approved.` : `${noun} denied.`);
+        await this.load();
+      }
+    } catch (e) {
+      this.actionErr.set(true);
+      this.actionMsg.set(e instanceof Error ? e.message : 'Failed.');
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  protected async resolveClaim(c: OrphanClaim, approve: boolean): Promise<void> {
+    this.busyId.set('c' + c.id);
+    this.actionMsg.set(null);
+    this.actionErr.set(false);
+    try {
+      const res = await this.store.resolveOrphanClaim(c.id, approve);
+      if (!res.success) {
+        this.actionErr.set(true);
+        this.actionMsg.set(res.error === 'stale' ? 'That account is no longer unclaimed.' : `Failed: ${res.error}`);
+      } else {
+        this.actionMsg.set(approve ? 'Claim approved — account assigned.' : 'Claim denied.');
         await this.load();
       }
     } catch (e) {
@@ -293,14 +360,16 @@ export class AdminApprovalsPage {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const [changes, accounts, transfers] = await Promise.all([
+      const [changes, accounts, transfers, claims] = await Promise.all([
         this.store.listPendingRequests(),
         this.store.listAccountRequests(),
         this.store.listPendingTransfers(),
+        this.store.listOrphanClaims(),
       ]);
       this.requests.set(changes);
       this.accountRequests.set(accounts);
       this.transfers.set(transfers);
+      this.claims.set(claims);
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Failed to load requests.');
     } finally {
