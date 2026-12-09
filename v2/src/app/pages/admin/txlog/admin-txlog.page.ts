@@ -50,10 +50,12 @@ import { TxLogStore, type TxLogEntry } from '@core/admin/tx-log.store';
                   </button>
                 </td>
                 <td class="tl-actions">
-                  @if (canRevert() && e.action !== 'REVERT') {
+                  @if (canRevert() && e.action !== 'REVERT' && isRevertible(e.tableName)) {
                     <button type="button" class="tl-revert-btn" (click)="revert(e)" [disabled]="busyId() === e.id">
                       {{ busyId() === e.id ? '…' : 'Revert' }}
                     </button>
+                  } @else if (canRevert() && e.action !== 'REVERT' && !isRevertible(e.tableName)) {
+                    <span class="tl-tag" [title]="domainHint(e.tableName)">undo via its own screen</span>
                   }
                   @if (e.revertedOf) { <span class="tl-tag">↩ of #{{ e.revertedOf }}</span> }
                 </td>
@@ -225,6 +227,16 @@ export class AdminTxLogPage {
 
   protected readonly canRevert = computed(() => this.access.can('revert-tx'));
 
+  /** Tables revert_tx can restore (matches the RPC's allow-list). Request/
+   * relationship tables are undone via their own cancel/approve screens, not a
+   * generic row-revert — so we don't offer a dead-end Revert for them. */
+  protected isRevertible(table: string): boolean {
+    return REVERTIBLE_TABLES.has(table);
+  }
+  protected domainHint(table: string): string {
+    return DOMAIN_HINTS[table] ?? 'This change is undone from the screen that made it, not here.';
+  }
+
   constructor() {
     void this.load();
   }
@@ -273,3 +285,21 @@ export class AdminTxLogPage {
     }
   }
 }
+
+/** Tables the revert_tx RPC can restore (must mirror the SQL allow-list). */
+const REVERTIBLE_TABLES = new Set([
+  'events',
+  'event_data',
+  'dashboard_accounts',
+  'member_account',
+  'dashboard_alliances',
+  'dashboard_access',
+]);
+
+/** Where to undo changes on non-revertible (request/relationship) tables. */
+const DOMAIN_HINTS: Record<string, string> = {
+  account_transfers: 'Undo a transfer/copilot from the owner’s profile (Rescind) or the Approvals queue.',
+  account_requests: 'Deny the request from the Approvals queue.',
+  member_server_history: 'Resolve the request from the Approvals queue.',
+  member_alliance_history: 'Resolve the request from the Approvals queue.',
+};

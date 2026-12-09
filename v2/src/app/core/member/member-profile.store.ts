@@ -140,11 +140,17 @@ export class MemberProfileStore {
   async listAlliances(): Promise<Alliance[]> {
     const { data, error } = await this.supabase
       .from('dashboard_alliances')
-      .select('id, server_number, tag, name, sort, is_active')
+      .select('id, server_number, tag, name, sort, is_active, color')
       .eq('is_active', true)
       .order('sort', { ascending: true });
     if (error) throw new Error(error.message);
     return ((data ?? []) as unknown[]).map(r => AllianceSchema.parse(r));
+  }
+
+  /** Set an alliance's display color (super_admin via the table's write RLS). */
+  async setAllianceColor(allianceId: string, color: string | null): Promise<void> {
+    const { error } = await this.supabase.from('dashboard_alliances').update({ color }).eq('id', allianceId);
+    if (error) throw new Error(error.message);
   }
 
   async listNameHistory(accountId: string): Promise<NameHistoryRow[]> {

@@ -28,6 +28,7 @@ interface AccountRow {
   inGameName: string | null;
   allianceId: string | null;
   allianceTag: string | null;
+  allianceColor: string | null;
   rank: string | null;
 }
 
@@ -129,8 +130,12 @@ interface MemberRow {
                           </button>
                           <button type="button" class="am-btn ghost" (click)="cancelEdit()">Cancel</button>
                         } @else {
-                          <span class="am-acct-tag">{{ a.allianceTag ?? '—' }}</span>
-                          <span class="am-acct-rank" [class.none]="!a.rank">{{ a.rank ?? 'no rank' }}</span>
+                          @if (a.allianceTag) {
+                            <span class="am-acct-tag" [style.color]="a.allianceColor || null" [style.border-color]="a.allianceColor || null">{{ a.allianceTag }}</span>
+                          } @else {
+                            <span class="am-acct-tag">—</span>
+                          }
+                          <span class="am-acct-rank" [attr.data-rank]="a.rank" [class.none]="!a.rank">{{ a.rank ?? 'no rank' }}</span>
                           <button type="button" class="am-btn ghost" (click)="startEdit(a)">Edit rank / alliance</button>
                         }
                       </div>
@@ -167,10 +172,27 @@ interface MemberRow {
         }
 
         <p class="am-note">
-          Rank drives the role: R1–R2 = member, R3 = strategist, R4/R5 = admin. Only a server admin can set
-          R4/R5. Limits: one R5 and up to eight R4 per alliance. server_admin / super_admin are granted
-          separately (not from rank).
+          Rank (in-game) and dashboard role are independent — set each separately. Only a server admin can set
+          R4/R5; limits are one R5 and up to eight R4 per alliance. Setting a role is a direct grant
+          (super_admin any tier; server_admin up to admin).
         </p>
+
+        <!-- Alliance colors — super_admin sets each alliance's tag color -->
+        @if (isSuperAdmin() && alliances().length > 0) {
+          <h3 class="am-orphan-h">Alliance colors</h3>
+          <ul class="am-list">
+            @for (al of alliances(); track al.id) {
+              <li class="am-member">
+                <div class="am-orphan">
+                  <span class="am-acct-tag" [style.color]="al.color || null" [style.border-color]="al.color || null">{{ al.tag }}</span>
+                  <span class="am-name">{{ al.name }}</span>
+                  <span class="am-spacer"></span>
+                  <input type="color" class="am-color" [value]="al.color || '#888888'" (change)="setAllianceColor(al.id, $any($event.target).value)" />
+                </div>
+              </li>
+            }
+          </ul>
+        }
 
         <!-- Orphaned accounts — super_admin can reattach one to a member -->
         @if (isSuperAdmin() && orphans().length > 0) {
@@ -332,15 +354,32 @@ interface MemberRow {
         min-width: 140px;
       }
       .am-acct-tag {
+        font-weight: 700;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 1px 8px;
         color: var(--text-secondary);
-        min-width: 60px;
       }
       .am-acct-rank {
         font-size: var(--fs-label);
+        font-weight: 700;
         border: 1px solid var(--border);
         border-radius: 999px;
         padding: 1px 9px;
         font-variant-numeric: tabular-nums;
+        color: var(--text-secondary);
+      }
+      .am-acct-rank[data-rank='R5'] {
+        color: #f5b942;
+        border-color: rgba(245, 185, 66, 0.6);
+      }
+      .am-acct-rank[data-rank='R4'] {
+        color: #f08a5d;
+        border-color: rgba(240, 138, 93, 0.6);
+      }
+      .am-acct-rank[data-rank='R3'] {
+        color: #5b8def;
+        border-color: var(--accent-blue-dim);
       }
       .am-acct-rank.none {
         color: var(--text-muted);
@@ -418,6 +457,15 @@ interface MemberRow {
       }
       .am-pager-size {
         margin-left: auto;
+      }
+      .am-color {
+        width: 40px;
+        height: 28px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: none;
+        cursor: pointer;
+        padding: 0;
       }
     `,
   ],
@@ -641,6 +689,7 @@ export class AdminMembersPage {
         this.store.listAlliances(),
       ]);
       this.alliances.set(allianceList);
+      const colorMap = new Map(allianceList.map(al => [al.id, al.color ?? null] as const));
 
       // group accounts under their member
       const byMember = new Map<string, MemberRow>();
@@ -667,6 +716,7 @@ export class AdminMembersPage {
           inGameName: a.in_game_name,
           allianceId: a.alliance_id,
           allianceTag: a.alliance_id ? (allianceMap.get(a.alliance_id) ?? a.alliance_id) : null,
+          allianceColor: a.alliance_id ? (colorMap.get(a.alliance_id) ?? null) : null,
           rank: a.rank,
         });
         // keep the earliest-created account as the "primary" (index 0)
@@ -699,6 +749,16 @@ export class AdminMembersPage {
       this.error.set(e instanceof Error ? e.message : 'Failed to load members.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected async setAllianceColor(allianceId: string, color: string): Promise<void> {
+    try {
+      await this.store.setAllianceColor(allianceId, color);
+      await this.load();
+    } catch (e) {
+      this.msgErr.set(true);
+      this.msg.set(e instanceof Error ? e.message : 'Color update failed.');
     }
   }
 
