@@ -10,14 +10,14 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { MemberProfileStore, type AccountWithOwner } from '@core/member/member-profile.store';
+import { MemberProfileStore, type AdminAccountRow } from '@core/member/member-profile.store';
 
 /**
- * A searchable dropdown over accounts owned by OTHER members — type to filter by
+ * A searchable dropdown over ALL accounts (including orphans) — type to filter by
  * in-game name or owner name and pick one; emits the chosen account. Used by the
- * swap form so you pick a target account (IGN · owner) rather than a UUID. Mirrors
- * the member-picker pattern (close-on-outside-click + Escape). Optionally excludes
- * a set of accountIds.
+ * admin Members tool for the no-handshake copilot/transfer source picker, so an
+ * orphaned account can be the source. Orphans are tagged. Mirrors member-picker
+ * (close-on-outside-click + Escape).
  */
 @Component({
   selector: 'app-account-picker',
@@ -39,7 +39,11 @@ import { MemberProfileStore, type AccountWithOwner } from '@core/member/member-p
             <li>
               <button type="button" class="ap-opt" (click)="pick(a)">
                 <span class="ap-ign">{{ a.inGameName ?? '(unnamed)' }}</span>
-                <span class="ap-owner">· {{ a.ownerName ?? 'unknown' }}</span>
+                @if (a.orphaned) {
+                  <span class="ap-orphan">· orphan</span>
+                } @else {
+                  <span class="ap-owner">· {{ a.ownerName ?? 'unknown' }}</span>
+                }
               </button>
             </li>
           }
@@ -95,6 +99,10 @@ import { MemberProfileStore, type AccountWithOwner } from '@core/member/member-p
         font-size: var(--fs-label);
         color: var(--text-muted);
       }
+      .ap-orphan {
+        font-size: var(--fs-label);
+        color: var(--kvk-accent);
+      }
     `,
   ],
 })
@@ -109,19 +117,23 @@ export class AccountPickerComponent implements OnInit {
   }
 
   readonly placeholder = input('Search accounts…');
+  /** When true, only orphaned accounts are shown (orphan lookup). */
+  readonly orphansOnly = input(false);
   /** accountIds to hide from the list. */
   readonly exclude = input<readonly string[]>([]);
-  readonly picked = output<AccountWithOwner>();
+  readonly picked = output<AdminAccountRow>();
 
   protected readonly query = signal('');
   protected readonly open = signal(false);
-  private readonly accounts = signal<AccountWithOwner[]>([]);
+  private readonly accounts = signal<AdminAccountRow[]>([]);
 
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLocaleLowerCase();
     const ex = new Set(this.exclude());
+    const orphansOnly = this.orphansOnly();
     return this.accounts()
       .filter(a => !ex.has(a.id))
+      .filter(a => !orphansOnly || a.orphaned)
       .filter(a => {
         if (q === '') return true;
         return (
@@ -139,15 +151,15 @@ export class AccountPickerComponent implements OnInit {
   protected val(e: Event): string {
     return (e.target as HTMLInputElement).value;
   }
-  protected pick(a: AccountWithOwner): void {
+  protected pick(a: AdminAccountRow): void {
     this.picked.emit(a);
-    this.query.set(`${a.inGameName ?? '(unnamed)'} · ${a.ownerName ?? 'unknown'}`);
+    this.query.set(`${a.inGameName ?? '(unnamed)'}${a.orphaned ? ' · orphan' : ' · ' + (a.ownerName ?? 'unknown')}`);
     this.open.set(false);
   }
 
   private async load(): Promise<void> {
     try {
-      this.accounts.set(await this.store.listAccountsWithOwner());
+      this.accounts.set(await this.store.listAllAccountsForAdmin());
     } catch {
       /* non-fatal; picker just stays empty */
     }

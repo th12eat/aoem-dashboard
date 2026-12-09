@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { RouterLink } from '@angular/router';
 import { SupabaseService } from '@core/services/supabase.service';
 import { ACCESS } from '@core/access/access.service';
-import { MemberProfileStore } from '@core/member/member-profile.store';
+import { MemberProfileStore, type AdminAccountRow, type MemberLite } from '@core/member/member-profile.store';
 import {
   RANKS,
   ALLIANCE_NONE_VALUE,
@@ -12,9 +12,10 @@ import {
   type Alliance,
 } from '@core/member/member-profile.schema';
 import { MemberPickerComponent } from '@shared/components/member-picker/member-picker.component';
+import { AccountPickerComponent } from '@shared/components/account-picker/account-picker.component';
 import type { Role } from '@core/access/access.model';
 
-/** An orphaned account (no owner) — super_admin can reassign it. */
+/** An orphaned account (no owner) — server_admin+ can reassign it. */
 interface OrphanRow {
   accountId: string;
   inGameName: string | null;
@@ -51,7 +52,7 @@ interface MemberRow {
  */
 @Component({
   selector: 'app-admin-members',
-  imports: [RouterLink, MemberPickerComponent],
+  imports: [RouterLink, MemberPickerComponent, AccountPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -66,6 +67,63 @@ interface MemberRow {
       } @else if (error()) {
         <p class="am-err">{{ error() }}</p>
       } @else {
+        <!-- Account actions (server_admin+): direct copilot/transfer, no handshake -->
+        @if (isServerAdmin()) {
+          <div class="am-actionbar">
+            <span class="am-actionbar-lbl">Account actions</span>
+            <button type="button" class="am-btn" [class.on]="adminAction() === 'copilot'" (click)="openAdminAction('copilot')">+ Co-pilot</button>
+            <button type="button" class="am-btn" [class.on]="adminAction() === 'transfer'" (click)="openAdminAction('transfer')">⇄ Transfer</button>
+            <span class="am-spacer"></span>
+            <button type="button" class="am-btn ghost" [class.on]="orphanLookup()" (click)="toggleOrphanLookup()">
+              {{ orphanLookup() ? 'Close orphan lookup' : 'Orphan lookup' }}
+            </button>
+          </div>
+
+          @if (adminAction(); as act) {
+            <div class="am-actionpanel">
+              <h3 class="am-orphan-h">{{ act === 'copilot' ? 'Add a co-pilot' : 'Transfer ownership' }} — no handshake</h3>
+              <p class="am-note">
+                This is a direct admin override: no acceptance or approval is required.
+                {{ act === 'copilot'
+                  ? 'The chosen member becomes a co-pilot (view access) of the chosen account.'
+                  : 'Ownership of the chosen account moves to the chosen member; any current owner is detached. The source may be an orphaned account.' }}
+              </p>
+              <div class="am-actionpanel-row">
+                <div class="am-actionpanel-field">
+                  <span class="am-floor-lbl">{{ act === 'copilot' ? 'Member (co-pilot)' : 'Recipient (new owner)' }}</span>
+                  @if (actionMember(); as m) {
+                    <span class="am-chosen">{{ m.name }} <button type="button" class="am-x" (click)="actionMember.set(null)">×</button></span>
+                  } @else {
+                    <app-member-picker placeholder="Choose a member…" (picked)="actionMember.set($event)" />
+                  }
+                </div>
+                <div class="am-actionpanel-field">
+                  <span class="am-floor-lbl">Account{{ act === 'transfer' ? ' (incl. orphans)' : '' }}</span>
+                  @if (actionAccount(); as a) {
+                    <span class="am-chosen">{{ a.inGameName || '(unnamed)' }}{{ a.orphaned ? ' · orphan' : ' · ' + (a.ownerName ?? 'unknown') }} <button type="button" class="am-x" (click)="actionAccount.set(null)">×</button></span>
+                  } @else {
+                    <app-account-picker placeholder="Choose an account…" (picked)="actionAccount.set($event)" />
+                  }
+                </div>
+              </div>
+              <div class="am-actionpanel-foot">
+                <button type="button" class="am-btn" (click)="submitAdminAction()" [disabled]="!actionMember() || !actionAccount() || busyId() === 'admin'">
+                  {{ busyId() === 'admin' ? '…' : (act === 'copilot' ? 'Add co-pilot' : 'Transfer ownership') }}
+                </button>
+                <button type="button" class="am-btn ghost" (click)="closeAdminAction()">Cancel</button>
+              </div>
+            </div>
+          }
+
+          @if (orphanLookup()) {
+            <div class="am-actionpanel">
+              <h3 class="am-orphan-h">Orphan lookup</h3>
+              <p class="am-note">Search accounts with no current owner. Use the Transfer action above to reassign one.</p>
+              <app-account-picker placeholder="Search orphaned accounts…" [orphansOnly]="true" (picked)="pickOrphanToAssign($event)" />
+            </div>
+          }
+        }
+
         <div class="am-toolbar">
           <input
             class="am-search"
@@ -194,8 +252,8 @@ interface MemberRow {
           </ul>
         }
 
-        <!-- Orphaned accounts — super_admin can reattach one to a member -->
-        @if (isSuperAdmin() && orphans().length > 0) {
+        <!-- Orphaned accounts — server_admin+ can reattach one to a member -->
+        @if (isServerAdmin() && orphans().length > 0) {
           <h3 class="am-orphan-h">Orphaned accounts</h3>
           <p class="am-note">Accounts detached from every member. Assign one to a member to reactivate it (history is preserved).</p>
           <ul class="am-list">
@@ -438,6 +496,64 @@ interface MemberRow {
         margin: 24px 0 4px;
         color: var(--kvk-accent);
       }
+      .am-actionbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+      .am-actionbar-lbl {
+        font-size: var(--fs-micro);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+      }
+      .am-btn.on {
+        border-color: var(--kvk-accent);
+        color: var(--kvk-accent);
+      }
+      .am-actionpanel {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--bg-card);
+        padding: 12px 14px;
+        margin-bottom: 12px;
+      }
+      .am-actionpanel-row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .am-actionpanel-field {
+        flex: 1;
+        min-width: 200px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .am-actionpanel-foot {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .am-chosen {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 10px;
+        background: var(--bg-input, rgba(0, 0, 0, 0.2));
+      }
+      .am-x {
+        background: none;
+        border: 0;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 16px;
+        line-height: 1;
+      }
       .am-orphan {
         display: flex;
         align-items: center;
@@ -507,7 +623,16 @@ export class AdminMembersPage {
   });
 
   protected readonly isSuperAdmin = computed(() => this.access.role() === 'super_admin');
+  protected readonly isServerAdmin = computed(
+    () => this.access.role() === 'server_admin' || this.access.role() === 'super_admin',
+  );
   protected readonly orphans = signal<OrphanRow[]>([]);
+
+  // ── admin direct actions (no-handshake copilot/transfer) ──
+  protected readonly adminAction = signal<'copilot' | 'transfer' | null>(null);
+  protected readonly actionMember = signal<MemberLite | null>(null);
+  protected readonly actionAccount = signal<AdminAccountRow | null>(null);
+  protected readonly orphanLookup = signal(false);
 
   private readonly members = signal<MemberRow[]>([]);
   protected readonly rows = computed(() => {
@@ -725,8 +850,8 @@ export class AdminMembersPage {
 
       this.members.set([...byMember.values()]);
 
-      // orphaned accounts (super_admin reattach surface)
-      if (this.isSuperAdmin()) {
+      // orphaned accounts (server_admin+ reattach surface)
+      if (this.isServerAdmin()) {
         const allianceMapForOrphans = allianceMap;
         const { data: orph } = await this.supabase
           .from('dashboard_accounts')
@@ -762,15 +887,79 @@ export class AdminMembersPage {
     }
   }
 
+  // ── admin direct actions ──
+  protected openAdminAction(kind: 'copilot' | 'transfer'): void {
+    this.adminAction.set(this.adminAction() === kind ? null : kind);
+    this.actionMember.set(null);
+    this.actionAccount.set(null);
+    this.orphanLookup.set(false);
+    this.msg.set(null);
+  }
+  protected closeAdminAction(): void {
+    this.adminAction.set(null);
+    this.actionMember.set(null);
+    this.actionAccount.set(null);
+  }
+  protected toggleOrphanLookup(): void {
+    this.orphanLookup.update(v => !v);
+    this.adminAction.set(null);
+  }
+  /** From the orphan lookup → prime a Transfer with that orphan preselected. */
+  protected pickOrphanToAssign(a: AdminAccountRow): void {
+    this.orphanLookup.set(false);
+    this.adminAction.set('transfer');
+    this.actionMember.set(null);
+    this.actionAccount.set(a);
+  }
+
+  protected async submitAdminAction(): Promise<void> {
+    const act = this.adminAction();
+    const member = this.actionMember();
+    const account = this.actionAccount();
+    if (!act || !member || !account) return;
+    const verb = act === 'copilot' ? 'add as a co-pilot of' : 'transfer ownership of';
+    if (typeof window !== 'undefined' &&
+        !window.confirm(
+          `Directly ${verb} "${account.inGameName ?? 'this account'}" ${act === 'copilot' ? 'to' : 'to'} ${member.name}?\n\n` +
+          `This is an ADMIN OVERRIDE — no acceptance or approval is required` +
+          (act === 'transfer' ? ', and any current owner will be detached.' : '.'),
+        )) {
+      return;
+    }
+    this.busyId.set('admin');
+    this.msg.set(null);
+    this.msgErr.set(false);
+    try {
+      const r = act === 'copilot'
+        ? await this.store.adminAddCopilot(account.id, member.userId)
+        : await this.store.adminSetAccountOwner(account.id, member.userId);
+      if (!r.success) {
+        this.msgErr.set(true);
+        this.msg.set(ADMIN_ACTION_ERRORS[r.error ?? ''] ?? `Action failed: ${r.error}`);
+      } else {
+        this.msg.set(act === 'copilot' ? 'Co-pilot added.' : 'Ownership transferred.');
+        this.closeAdminAction();
+      }
+      await this.load();
+    } catch (e) {
+      this.msgErr.set(true);
+      this.msg.set(e instanceof Error ? e.message : 'Action failed.');
+      await this.load();
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  /** Reassign an orphan to a member (server_admin+ direct override). */
   protected async assignOrphan(accountId: string, memberId: string): Promise<void> {
     this.busyId.set('o' + accountId);
     this.msg.set(null);
     this.msgErr.set(false);
     try {
-      const r = await this.store.assignOrphan(accountId, memberId);
+      const r = await this.store.adminSetAccountOwner(accountId, memberId);
       if (!r.success) {
         this.msgErr.set(true);
-        this.msg.set(`Assign failed: ${r.error}`);
+        this.msg.set(ADMIN_ACTION_ERRORS[r.error ?? ''] ?? `Assign failed: ${r.error}`);
       } else {
         this.msg.set('Account reassigned.');
       }
@@ -831,6 +1020,14 @@ const RANK_ERRORS: Record<string, string> = {
   r4_full: 'This alliance already has the maximum of 8 R4s.',
   invalid: 'Invalid rank.',
   not_found: 'That account no longer exists.',
+};
+
+/** Friendly messages for the admin direct copilot/transfer RPCs. */
+const ADMIN_ACTION_ERRORS: Record<string, string> = {
+  forbidden: 'Only a server admin can do that.',
+  invalid: 'Pick a valid member.',
+  not_found: 'That account no longer exists.',
+  is_owner: 'That member already owns this account.',
 };
 
 /** Friendly messages for the set_member_role RPC's error codes. */
