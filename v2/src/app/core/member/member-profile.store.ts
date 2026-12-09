@@ -29,33 +29,24 @@ export interface CopilotLink {
   name: string;
 }
 
-/** An account_transfers row, enriched for the profile inbox / admin queue. */
+/** An account_transfers row, enriched for the profile inbox / admin queue.
+ * `beneficiary` is whoever GAINS the role; the current owner = the other party. */
 export interface TransferRequest {
   id: number;
-  kind: 'copilot' | 'gift' | 'swap';
+  kind: 'copilot' | 'gift';
   accountId: string;
   accountName: string | null;
-  /** The counterparty's account (swap only); null for copilot/gift. */
-  counterAccountId: string | null;
-  counterAccountName: string | null;
   initiator: string;
   initiatorName: string | null;
   counterparty: string;
   counterpartyName: string | null;
+  beneficiary: string;
+  beneficiaryName: string | null;
   status: string;
   createdAt: string;
 }
 
-/** An account the signed-in member doesn't own, for the swap-target picker. */
-export interface AccountWithOwner {
-  id: string;
-  inGameName: string | null;
-  serverNumber: number | null;
-  ownerUserId: string;
-  ownerName: string | null;
-}
-
-/** An orphaned (owner-less) account, for the profile "unclaimed" browse list. */
+/** An orphaned (owner-less) account, for the admin orphan lookup / source picker. */
 export interface OrphanAccount {
   id: string;
   inGameName: string | null;
@@ -63,16 +54,14 @@ export interface OrphanAccount {
   allianceOther: string | null;
 }
 
-/** An orphan-claim row, enriched for the member's own list / approvals queue. */
-export interface OrphanClaim {
-  id: number;
-  claimant: string;
-  claimantName: string | null;
-  accountId: string;
-  accountName: string | null;
-  note: string | null;
-  status: string;
-  createdAt: string;
+/** Any account + its owner label ("orphan" when none), for the admin picker. */
+export interface AdminAccountRow {
+  id: string;
+  inGameName: string | null;
+  serverNumber: number | null;
+  ownerUserId: string | null;
+  ownerName: string | null;
+  orphaned: boolean;
 }
 
 /** A pending account-creation request, enriched for the approvals page. */
@@ -624,14 +613,26 @@ export class MemberProfileStore {
     return m;
   }
 
-  async inviteCopilot(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
-    return this.rpcResult('invite_copilot', { p_account_id: accountId, p_member: memberId });
+  /**
+   * File a copilot/gift request. A = caller, B = `otherMember` (the counterparty
+   * who accepts/declines); `callerIsBeneficiary` picks who GAINS the role (the
+   * current owner must be the OTHER party). Replaces inviteCopilot/requestTransfer.
+   */
+  async requestRelationship(
+    accountId: string,
+    kind: 'copilot' | 'gift',
+    otherMember: string,
+    callerIsBeneficiary: boolean,
+  ): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('request_relationship', {
+      p_account_id: accountId,
+      p_kind: kind,
+      p_other: otherMember,
+      p_caller_is_beneficiary: callerIsBeneficiary,
+    });
   }
   async removeCopilot(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
     return this.rpcResult('remove_copilot', { p_account_id: accountId, p_member: memberId });
-  }
-  async requestTransfer(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
-    return this.rpcResult('request_transfer', { p_account_id: accountId, p_member: memberId });
   }
   async respondTransfer(requestId: number, accept: boolean): Promise<{ success: boolean; error?: string }> {
     return this.rpcResult('respond_transfer', { p_request_id: requestId, p_accept: accept });
@@ -642,44 +643,47 @@ export class MemberProfileStore {
   async resolveTransfer(requestId: number, approve: boolean): Promise<{ success: boolean; error?: string }> {
     return this.rpcResult('resolve_transfer', { p_request_id: requestId, p_approve: approve });
   }
-  async assignOrphan(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
-    return this.rpcResult('assign_orphan', { p_account_id: accountId, p_member: memberId });
+
+  // ── admin direct actions (server_admin+, no handshake) ──
+  /** Directly set an account's owner (also picks up an orphan). server_admin+. */
+  async adminSetAccountOwner(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('admin_set_account_owner', { p_account_id: accountId, p_member: memberId });
+  }
+  /** Directly add a copilot to an account. server_admin+. */
+  async adminAddCopilot(accountId: string, memberId: string): Promise<{ success: boolean; error?: string }> {
+    return this.rpcResult('admin_add_copilot', { p_account_id: accountId, p_member: memberId });
   }
 
-  // ── swap + orphan-claim (1g) ──
-  /** Offer to trade MY account for someone else's (owner looked up server-side). */
-  async requestSwap(myAccountId: string, theirAccountId: string): Promise<{ success: boolean; error?: string }> {
-    return this.rpcResult('request_swap', { p_my_account: myAccountId, p_their_account: theirAccountId });
-  }
-
-  /** Accounts owned by OTHER members — the swap-target picker list (active only). */
-  async listAccountsWithOwner(): Promise<AccountWithOwner[]> {
-    const me = this.uid();
+  /** Every account + owner label (for the admin account picker; incl. orphans). */
+  async listAllAccountsForAdmin(): Promise<AdminAccountRow[]> {
     const { data, error } = await this.supabase
-      .from('member_account')
-      .select('member_user_id, account:dashboard_accounts(id, in_game_name, server_number, status)')
-      .eq('role', 'owner');
+      .from('dashboard_accounts')
+      .select('id, in_game_name, server_number, status')
+      .order('in_game_name', { ascending: true });
     if (error) throw new Error(error.message);
-    const rows = (data ?? []) as {
-      member_user_id: string;
-      account: { id: string; in_game_name: string | null; server_number: number | null; status: string } | { id: string; in_game_name: string | null; server_number: number | null; status: string }[];
-    }[];
-    const flat = rows
-      .map(r => ({ ownerUserId: r.member_user_id, account: Array.isArray(r.account) ? r.account[0] : r.account }))
-      .filter(r => r.account && r.ownerUserId !== me && r.account.status === 'active');
-    const names = await this.namesFor([...new Set(flat.map(r => r.ownerUserId))]);
-    return flat
-      .map(r => ({
-        id: r.account.id,
-        inGameName: r.account.in_game_name,
-        serverNumber: r.account.server_number,
-        ownerUserId: r.ownerUserId,
-        ownerName: names.get(r.ownerUserId) ?? null,
-      }))
-      .sort((a, b) => (a.inGameName ?? '').localeCompare(b.inGameName ?? ''));
+    const accts = (data ?? []) as { id: string; in_game_name: string | null; server_number: number | null; status: string }[];
+    const { data: links } = await this.supabase
+      .from('member_account')
+      .select('member_user_id, account_id')
+      .eq('role', 'owner')
+      .in('account_id', accts.map(a => a.id));
+    const ownerBy = new Map<string, string>();
+    for (const l of (links ?? []) as { member_user_id: string; account_id: string }[]) ownerBy.set(l.account_id, l.member_user_id);
+    const names = await this.namesFor([...new Set([...ownerBy.values()])]);
+    return accts.map(a => {
+      const owner = ownerBy.get(a.id) ?? null;
+      return {
+        id: a.id,
+        inGameName: a.in_game_name,
+        serverNumber: a.server_number,
+        ownerUserId: owner,
+        ownerName: owner ? (names.get(owner) ?? null) : null,
+        orphaned: a.status === 'orphaned' || !owner,
+      };
+    });
   }
 
-  /** Orphaned (owner-less) accounts a member can claim (RLS allows signed-in read). */
+  /** Orphaned (owner-less) accounts — the admin orphan lookup + transfer source. */
   async listOrphanAccounts(): Promise<OrphanAccount[]> {
     const { data, error } = await this.supabase
       .from('dashboard_accounts')
@@ -695,61 +699,11 @@ export class MemberProfileStore {
     }));
   }
 
-  /** File a claim on an orphaned account (optional note; server_admin+ resolves). */
-  async requestOrphanClaim(accountId: string, note?: string): Promise<{ success: boolean; error?: string }> {
-    return this.rpcResult('request_orphan_claim', { p_account_id: accountId, p_note: note?.trim() || null });
-  }
-
-  /** Approve/deny an orphan claim (server_admin+). */
-  async resolveOrphanClaim(claimId: number, approve: boolean): Promise<{ success: boolean; error?: string }> {
-    return this.rpcResult('resolve_orphan_claim', { p_claim_id: claimId, p_approve: approve });
-  }
-
-  /** The signed-in member's OWN pending orphan claims (to show status). */
-  async listMyOrphanClaims(): Promise<OrphanClaim[]> {
-    const { data, error } = await this.supabase
-      .from('orphan_claims')
-      .select('id, claimant, account_id, note, status, created_at')
-      .eq('claimant', this.uid())
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true });
-    return this.enrichClaims(data, error);
-  }
-
-  /** All PENDING orphan claims, enriched, for the approvals queue (server_admin+). */
-  async listOrphanClaims(): Promise<OrphanClaim[]> {
-    const { data, error } = await this.supabase
-      .from('orphan_claims')
-      .select('id, claimant, account_id, note, status, created_at')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true });
-    return this.enrichClaims(data, error);
-  }
-
-  private async enrichClaims(data: unknown, error: { message: string } | null): Promise<OrphanClaim[]> {
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as {
-      id: number; claimant: string; account_id: string; note: string | null; status: string; created_at: string;
-    }[];
-    const names = await this.namesFor([...new Set(rows.map(r => r.claimant))]);
-    const igns = await this.ignsForAccounts([...new Set(rows.map(r => r.account_id))]);
-    return rows.map(r => ({
-      id: r.id,
-      claimant: r.claimant,
-      claimantName: names.get(r.claimant) ?? null,
-      accountId: r.account_id,
-      accountName: igns.get(r.account_id) ?? null,
-      note: r.note,
-      status: r.status,
-      createdAt: r.created_at,
-    }));
-  }
-
   /** Transfers awaiting the SIGNED-IN member's acceptance (profile inbox). */
   async listIncomingTransfers(): Promise<TransferRequest[]> {
     const { data, error } = await this.supabase
       .from('account_transfers')
-      .select('id, kind, account_id, counter_account_id, initiator, counterparty, status, created_at')
+      .select('id, kind, account_id, initiator, counterparty, beneficiary, status, created_at')
       .eq('counterparty', this.uid())
       .eq('status', 'pending_counterparty')
       .order('created_at', { ascending: true });
@@ -759,18 +713,18 @@ export class MemberProfileStore {
   async listOutgoingTransfers(): Promise<TransferRequest[]> {
     const { data, error } = await this.supabase
       .from('account_transfers')
-      .select('id, kind, account_id, counter_account_id, initiator, counterparty, status, created_at')
+      .select('id, kind, account_id, initiator, counterparty, beneficiary, status, created_at')
       .eq('initiator', this.uid())
       .in('status', ['pending_counterparty', 'pending_admin'])
       .order('created_at', { ascending: true });
     return this.enrichTransfers(data, error);
   }
 
-  /** Gifts + swaps awaiting the ADMIN gate (approvals queue). */
+  /** Gifts awaiting the ADMIN gate (approvals queue). */
   async listPendingTransfers(): Promise<TransferRequest[]> {
     const { data, error } = await this.supabase
       .from('account_transfers')
-      .select('id, kind, account_id, counter_account_id, initiator, counterparty, status, created_at')
+      .select('id, kind, account_id, initiator, counterparty, beneficiary, status, created_at')
       .eq('status', 'pending_admin')
       .order('created_at', { ascending: true });
     return this.enrichTransfers(data, error);
@@ -779,24 +733,22 @@ export class MemberProfileStore {
   private async enrichTransfers(data: unknown, error: { message: string } | null): Promise<TransferRequest[]> {
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as {
-      id: number; kind: 'copilot' | 'gift' | 'swap'; account_id: string; counter_account_id: string | null;
-      initiator: string; counterparty: string; status: string; created_at: string;
+      id: number; kind: 'copilot' | 'gift'; account_id: string;
+      initiator: string; counterparty: string; beneficiary: string; status: string; created_at: string;
     }[];
-    const names = await this.namesFor([...new Set(rows.flatMap(r => [r.initiator, r.counterparty]))]);
-    const igns = await this.ignsForAccounts([
-      ...new Set(rows.flatMap(r => [r.account_id, r.counter_account_id]).filter(Boolean) as string[]),
-    ]);
+    const names = await this.namesFor([...new Set(rows.flatMap(r => [r.initiator, r.counterparty, r.beneficiary]))]);
+    const igns = await this.ignsForAccounts([...new Set(rows.map(r => r.account_id))]);
     return rows.map(r => ({
       id: r.id,
       kind: r.kind,
       accountId: r.account_id,
       accountName: igns.get(r.account_id) ?? null,
-      counterAccountId: r.counter_account_id,
-      counterAccountName: r.counter_account_id ? (igns.get(r.counter_account_id) ?? null) : null,
       initiator: r.initiator,
       initiatorName: names.get(r.initiator) ?? null,
       counterparty: r.counterparty,
       counterpartyName: names.get(r.counterparty) ?? null,
+      beneficiary: r.beneficiary,
+      beneficiaryName: names.get(r.beneficiary) ?? null,
       status: r.status,
       createdAt: r.created_at,
     }));

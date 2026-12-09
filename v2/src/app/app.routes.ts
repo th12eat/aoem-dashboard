@@ -64,9 +64,11 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/profile/profile.page').then(m => m.ProfilePage),
   },
   {
-    // Viewing another member's profile (read-only) — the clickable Members link.
+    // Viewing another member's profile. Any signed-in member may open it (to use
+    // the Co-pilot/Transfer pills); the page shows a LIMITED read-only card to
+    // non-admins and the full read-only view to admins (gated in-component).
     path: 'profile/:userId',
-    canActivate: [requireAuth, requireCapability('manage-members')],
+    canActivate: [requireAuth],
     loadComponent: () => import('@pages/profile/profile.page').then(m => m.ProfilePage),
   },
   {
