@@ -6,15 +6,21 @@ import { z } from 'zod';
  * are the rows. Tier floor = the previous tier's ceiling; Mythic ceiling = null (∞).
  */
 
-export const RECRUIT_STATUSES = ['confirmed', 'hopeful', 'doubtful', 'declined'] as const;
+export const RECRUIT_STATUSES = ['declined', 'doubtful', 'hopeful', 'confirmed', 'invited', 'migrated'] as const;
 export type RecruitStatus = (typeof RECRUIT_STATUSES)[number];
 
-/** Status → dot colour + label (green/yellow/orange/red per the brief). */
-export const STATUS_META: Record<RecruitStatus, { color: string; label: string }> = {
-  confirmed: { color: '#22c55e', label: 'Confirmed' },
-  hopeful: { color: '#f5d02f', label: 'Hopeful' },
-  doubtful: { color: '#f08a2d', label: 'Doubtful' },
-  declined: { color: '#ef4444', label: 'Declined' },
+/**
+ * Status → stoplight swatch: a coloured dot for the pipeline states, and a
+ * coloured ✓ for the two "action taken" states (yellow check = invite sent,
+ * green check = successfully migrated). Ordered worst→best for the picker.
+ */
+export const STATUS_META: Record<RecruitStatus, { color: string; label: string; shape: 'dot' | 'check' }> = {
+  declined: { color: '#ef4444', label: 'Declined', shape: 'dot' },
+  doubtful: { color: '#f08a2d', label: 'Doubtful', shape: 'dot' },
+  hopeful: { color: '#f5d02f', label: 'Hopeful', shape: 'dot' },
+  confirmed: { color: '#22c55e', label: 'Confirmed', shape: 'dot' },
+  invited: { color: '#f5d02f', label: 'Invite sent', shape: 'check' },
+  migrated: { color: '#22c55e', label: 'Migrated', shape: 'check' },
 };
 
 export const TierSchema = z.object({
