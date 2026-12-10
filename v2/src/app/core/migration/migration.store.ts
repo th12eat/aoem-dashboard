@@ -107,8 +107,11 @@ export class MigrationStore {
     if (error) throw new Error(error.message);
   }
 
-  async import(migrationId: string, rows: RecruitImportRow[]): Promise<{ success: boolean; error?: string; inserted?: number }> {
-    if (!rows.length) return { success: true, inserted: 0 };
+  async import(
+    migrationId: string,
+    rows: RecruitImportRow[],
+  ): Promise<{ success: boolean; error?: string; inserted?: number; updated?: number }> {
+    if (!rows.length) return { success: true, inserted: 0, updated: 0 };
     const { data, error } = await this.supabase.client.rpc('migration_recruits_import', {
       p_migration_id: migrationId,
       p_rows: rows,
@@ -116,7 +119,7 @@ export class MigrationStore {
     if (error) throw new Error(error.message);
     const d = (data ?? {}) as Record<string, unknown>;
     if (d['error']) return { success: false, error: String(d['error']) };
-    return { success: true, inserted: Number(d['inserted'] ?? 0) };
+    return { success: true, inserted: Number(d['inserted'] ?? 0), updated: Number(d['updated'] ?? 0) };
   }
 }
 

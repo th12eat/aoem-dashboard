@@ -45,8 +45,8 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
             </label>
             <app-import-info title="Governors" templateName="governors-template" [columns]="importColumns" />
             <span class="gv-hint">
-              CSV import is additive (upsert on server # + name). KvK rosters &amp; our accounts sync in
-              automatically{{ syncing() ? ' — syncing…' : '' }}.
+              CSV import is additive (upsert on server # + name). KvK rosters, our accounts &amp; migration
+              recruits sync in automatically{{ syncing() ? ' — syncing…' : '' }}.
             </span>
           </div>
 
