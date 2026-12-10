@@ -1,0 +1,500 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ACCESS } from '@core/access/access.service';
+import { GovernorStore } from '@core/governor/governor.store';
+import { meritPowerPct, type Governor, type GovernorUpsertRow } from '@core/governor/governor.schema';
+import { parseCsv, pick, coerceNumber } from '@shared/utils/csv';
+import { fuzzyDuplicatePairs, pairKey, type DuplicatePair } from '@shared/utils/fuzzy-name';
+import { formatRoster } from '@shared/utils/numeric';
+
+type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
+
+/**
+ * Governor Database (strategist+ view, server_admin+ manage) — a searchable,
+ * sortable, filterable master list of every player we have data on. Fed by CSV
+ * import + a "sync from KvK" that flattens all event-doc rosters + our roster.
+ * server_admin+ can edit/delete rows, merge a rename pair (keep newer), and
+ * review a fuzzy "possible duplicates" surface.
+ */
+@Component({
+  selector: 'app-admin-governors',
+  imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <header class="kvk-header" data-kvk="generic">
+      <div class="kvk-tag"><a class="gv-back" routerLink="/admin">← Admin</a> · Governors</div>
+      <h1 class="kvk-title">GOVERNOR DATABASE</h1>
+      <div class="kvk-subtitle">Every player we have data on — searchable across all KvKs</div>
+    </header>
+
+    <main class="gv">
+      @if (loading()) {
+        <p class="gv-muted">Loading…</p>
+      } @else if (error()) {
+        <p class="gv-err">{{ error() }}</p>
+      } @else {
+        @if (msg()) { <p class="gv-msg" [class.err]="msgErr()">{{ msg() }}</p> }
+
+        @if (canManage()) {
+          <div class="gv-actions">
+            <label class="gv-import">
+              📄 Import CSV
+              <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
+            </label>
+            <button type="button" class="gv-btn" (click)="syncFromKvk()" [disabled]="busy()">
+              {{ busy() ? 'Working…' : '⟳ Sync from KvK + roster' }}
+            </button>
+            <span class="gv-hint">Import is additive (upsert on server # + name).</span>
+          </div>
+
+          @if (dupPairs().length > 0) {
+            <details class="gv-dups">
+              <summary>⚠ Possible duplicates ({{ dupPairs().length }})</summary>
+              <p class="gv-hint">Likely the same player (rename or glyph variant). Merge keeps the first (newer) row.</p>
+              @for (p of dupPairs(); track pairKeyOf(p)) {
+                <div class="gv-dup-row">
+                  <span class="gv-dup-pair">
+                    <strong>{{ p.a.name }}</strong> ↔ <strong>{{ p.b.name }}</strong>
+                    <span class="gv-muted">· #{{ p.a.serverNumber }} · {{ p.reason }}</span>
+                  </span>
+                  <span class="gv-dup-actions">
+                    <button type="button" class="gv-btn sm" (click)="mergePair(p.a.id, p.b.id)" [disabled]="busy()">Keep “{{ p.a.name }}”</button>
+                    <button type="button" class="gv-btn sm" (click)="mergePair(p.b.id, p.a.id)" [disabled]="busy()">Keep “{{ p.b.name }}”</button>
+                    <button type="button" class="gv-btn sm ghost" (click)="dismissPair(p)">Dismiss</button>
+                  </span>
+                </div>
+              }
+            </details>
+          }
+        }
+
+        <div class="gv-toolbar">
+          <input class="gv-search" type="search" [value]="query()" (input)="query.set(val($event))" placeholder="Search name, alliance, server…" />
+          <select class="gv-filter" [value]="serverFilter()" (change)="serverFilter.set(val($event))">
+            <option value="">All servers</option>
+            @for (s of servers(); track s) { <option [value]="s">#{{ s }}</option> }
+          </select>
+          <span class="gv-count">{{ rows().length }} player{{ rows().length === 1 ? '' : 's' }}</span>
+        </div>
+
+        @if (rows().length === 0) {
+          <p class="gv-muted">No governors match. {{ canManage() ? 'Import a CSV or sync from KvK to populate.' : '' }}</p>
+        } @else {
+          <table class="gv-tbl">
+            <thead>
+              <tr>
+                <th (click)="sortBy('name')" class="gv-sortable">Name{{ sortArrow('name') }}</th>
+                <th (click)="sortBy('alliance')" class="gv-sortable">Alliance{{ sortArrow('alliance') }}</th>
+                <th (click)="sortBy('server')" class="gv-sortable">Server{{ sortArrow('server') }}</th>
+                <th (click)="sortBy('power')" class="gv-sortable gv-num">Power{{ sortArrow('power') }}</th>
+                <th (click)="sortBy('merit')" class="gv-sortable gv-num">Merit{{ sortArrow('merit') }}</th>
+                <th (click)="sortBy('mp')" class="gv-sortable gv-num">M:P{{ sortArrow('mp') }}</th>
+                @if (canManage()) { <th></th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (g of paged(); track g.id) {
+                <tr [class.gv-sel]="selected().has(g.id)">
+                  @if (editingId() === g.id) {
+                    <td><input class="gv-in" [value]="eName()" (input)="eName.set(val($event))" /></td>
+                    <td><input class="gv-in" [value]="eAlliance()" (input)="eAlliance.set(val($event))" /></td>
+                    <td><input class="gv-in gv-in-sm" type="number" [value]="eServer()" (input)="eServer.set(val($event))" /></td>
+                    <td class="gv-num"><input class="gv-in gv-in-sm" type="number" [value]="ePower()" (input)="ePower.set(val($event))" /></td>
+                    <td class="gv-num"><input class="gv-in gv-in-sm" type="number" [value]="eMerit()" (input)="eMerit.set(val($event))" /></td>
+                    <td class="gv-num">{{ mp(coerceNum(ePower()), coerceNum(eMerit())) }}</td>
+                    <td class="gv-row-actions">
+                      <button type="button" class="gv-btn sm" (click)="saveEdit(g)" [disabled]="busy()">Save</button>
+                      <button type="button" class="gv-btn sm ghost" (click)="cancelEdit()">Cancel</button>
+                    </td>
+                  } @else {
+                    <td>
+                      @if (canManage()) {
+                        <input type="checkbox" class="gv-check" [checked]="selected().has(g.id)" (change)="toggleSel(g.id)" />
+                      }
+                      {{ g.name }}
+                    </td>
+                    <td class="gv-val">{{ g.alliance || '—' }}</td>
+                    <td class="gv-val">#{{ g.server_number }}</td>
+                    <td class="gv-num">{{ stat(g.power) }}</td>
+                    <td class="gv-num">{{ stat(g.merit) }}</td>
+                    <td class="gv-num" [attr.data-mp]="mpBand(g)">{{ mpText(g) }}</td>
+                    @if (canManage()) {
+                      <td class="gv-row-actions">
+                        <button type="button" class="gv-btn sm ghost" (click)="startEdit(g)">Edit</button>
+                        <button type="button" class="gv-btn sm danger" (click)="remove(g)" [disabled]="busy()">Delete</button>
+                      </td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+
+          @if (canManage() && selected().size === 2) {
+            <div class="gv-mergebar">
+              <span>2 rows selected.</span>
+              <button type="button" class="gv-btn sm" (click)="mergeSelected()" [disabled]="busy()">Merge (keep newer)</button>
+              <button type="button" class="gv-btn sm ghost" (click)="clearSel()">Clear</button>
+            </div>
+          }
+
+          <div class="gv-pager">
+            <span class="gv-pager-count">
+              @if (pageSize() > 0) {
+                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ rows().length }}
+              } @else { {{ rows().length }} of {{ rows().length }} }
+            </span>
+            @if (pageSize() > 0 && pageCount() > 1) {
+              <button type="button" class="gv-btn sm ghost" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
+              <span class="gv-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
+              <button type="button" class="gv-btn sm ghost" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
+            }
+            <label class="gv-pager-size">
+              Show
+              <select [value]="pageSize()" (change)="pageSize.set(+val($event))">
+                <option [value]="25">25</option>
+                <option [value]="50">50</option>
+                <option [value]="100">100</option>
+                <option [value]="0">All</option>
+              </select>
+            </label>
+          </div>
+        }
+      }
+    </main>
+  `,
+  styles: [
+    `
+      :host { display: block; }
+      .gv { max-width: var(--w-content); margin: 0 auto; padding: 16px 20px 48px; }
+      .gv-back { color: var(--text-muted); text-decoration: none; }
+      .gv-muted { color: var(--text-muted); }
+      .gv-err { color: var(--accent-red); }
+      .gv-msg { color: #22c55e; }
+      .gv-msg.err { color: var(--accent-red); }
+      .gv-hint { color: var(--text-muted); font-size: var(--fs-micro); }
+      .gv-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+      .gv-import {
+        cursor: pointer; border: 1px solid var(--border); border-radius: 6px;
+        background: var(--bg-card2); color: var(--text-primary); padding: 6px 12px; font-size: var(--fs-label);
+      }
+      .gv-dups {
+        border: 1px solid var(--kvk-accent); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px;
+        background: color-mix(in srgb, var(--kvk-accent) 6%, transparent);
+      }
+      .gv-dups summary { cursor: pointer; color: var(--kvk-accent); font-weight: 700; }
+      .gv-dup-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 6px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-label);
+      }
+      .gv-dup-row:last-child { border-bottom: none; }
+      .gv-dup-actions { display: flex; gap: 6px; white-space: nowrap; }
+      .gv-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+      .gv-search { flex: 1; min-width: 180px; background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font: inherit; padding: 8px 12px; }
+      .gv-filter { background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font: inherit; padding: 8px 10px; }
+      .gv-count { color: var(--text-muted); font-size: var(--fs-label); white-space: nowrap; }
+      .gv-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
+      .gv-tbl th { text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 6px 10px; border-bottom: 1px solid var(--border); }
+      .gv-tbl td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+      .gv-sortable { cursor: pointer; user-select: none; }
+      .gv-num { text-align: right; font-variant-numeric: tabular-nums; }
+      .gv-val { color: var(--text-secondary); }
+      .gv-sel { background: color-mix(in srgb, var(--kvk-accent) 10%, transparent); }
+      .gv-check { margin-right: 6px; }
+      .gv-num[data-mp='hi'] { color: #22c55e; }
+      .gv-num[data-mp='mid'] { color: #f5b942; }
+      .gv-num[data-mp='lo'] { color: var(--accent-red); }
+      .gv-in { width: 100%; background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: inherit; padding: 4px 6px; }
+      .gv-in-sm { width: 90px; }
+      .gv-row-actions { white-space: nowrap; text-align: right; }
+      .gv-btn { cursor: pointer; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card2); color: var(--text-primary); font: inherit; padding: 5px 11px; }
+      .gv-btn.sm { padding: 3px 9px; font-size: var(--fs-label); margin-left: 6px; }
+      .gv-btn.ghost { background: transparent; color: var(--text-muted); }
+      .gv-btn.danger { color: var(--accent-red); border-color: var(--accent-red-dim); }
+      .gv-btn:disabled { opacity: 0.5; cursor: default; }
+      .gv-mergebar { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-label); color: var(--text-secondary); }
+      .gv-pager { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: var(--fs-label); color: var(--text-muted); }
+      .gv-pager-size { margin-left: auto; }
+    `,
+  ],
+})
+export class AdminGovernorsPage {
+  private readonly store = inject(GovernorStore);
+  private readonly access = inject(ACCESS);
+
+  protected readonly coerceNum = coerceNumber;
+  protected readonly canManage = computed(() => this.access.can('manage-governors'));
+
+  protected readonly loading = signal(true);
+  protected readonly error = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly msg = signal<string | null>(null);
+  protected readonly msgErr = signal(false);
+
+  private readonly all = signal<Governor[]>([]);
+  protected readonly query = signal('');
+  protected readonly serverFilter = signal('');
+  protected readonly sortKey = signal<SortKey>('power');
+  protected readonly sortDir = signal<'asc' | 'desc'>('desc');
+
+  protected readonly servers = computed(() =>
+    [...new Set(this.all().map(g => g.server_number))].sort((a, b) => a - b),
+  );
+
+  protected readonly rows = computed(() => {
+    const q = this.query().trim().toLocaleLowerCase();
+    const srv = this.serverFilter();
+    let list = this.all();
+    if (srv) list = list.filter(g => String(g.server_number) === srv);
+    if (q) {
+      list = list.filter(
+        g =>
+          g.name.toLocaleLowerCase().includes(q) ||
+          (g.alliance ?? '').toLocaleLowerCase().includes(q) ||
+          String(g.server_number).includes(q),
+      );
+    }
+    const key = this.sortKey();
+    const dir = this.sortDir() === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => dir * this.cmp(a, b, key));
+  });
+
+  // selection (for merge) + dismissed duplicate pairs
+  protected readonly selected = signal<Set<string>>(new Set());
+  private readonly dismissed = signal<Set<string>>(new Set());
+  protected readonly dupPairs = computed<DuplicatePair[]>(() => {
+    if (!this.canManage()) return [];
+    const dis = this.dismissed();
+    return fuzzyDuplicatePairs(
+      this.all().map(g => ({ id: g.id, name: g.name, serverNumber: g.server_number })),
+    ).filter(p => !dis.has(pairKey(p)));
+  });
+
+  // inline edit
+  protected readonly editingId = signal<string | null>(null);
+  protected readonly eName = signal('');
+  protected readonly eAlliance = signal('');
+  protected readonly eServer = signal('');
+  protected readonly ePower = signal('');
+  protected readonly eMerit = signal('');
+
+  // ── pagination (25/50/100/All) ──
+  readonly pageSize = signal<number>(50);
+  readonly page = signal(0);
+  private readonly pageGuard = effect(() => {
+    this.pageSize();
+    this.query();
+    this.serverFilter();
+    this.page.set(0);
+  });
+  readonly pageCount = computed(() => {
+    const size = this.pageSize();
+    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.rows().length / size));
+  });
+  readonly paged = computed(() => {
+    const rows = this.rows();
+    const size = this.pageSize();
+    if (size <= 0) return rows;
+    const start = this.page() * size;
+    return rows.slice(start, start + size);
+  });
+  prevPage(): void { this.page.set(Math.max(0, this.page() - 1)); }
+  nextPage(): void { this.page.set(Math.min(this.pageCount() - 1, this.page() + 1)); }
+
+  constructor() {
+    void this.load();
+  }
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement | HTMLSelectElement).value;
+  }
+  protected stat(n: number | null | undefined): string {
+    return n == null ? '—' : formatRoster(n);
+  }
+  protected mp(power: number | null, merit: number | null): string {
+    const pct = meritPowerPct(power, merit);
+    return pct ? pct.toFixed(0) + '%' : '—';
+  }
+  protected mpText(g: Governor): string {
+    return this.mp(g.power ?? null, g.merit ?? null);
+  }
+  protected mpBand(g: Governor): string {
+    const pct = meritPowerPct(g.power, g.merit);
+    if (!pct) return '';
+    return pct >= 100 ? 'hi' : pct >= 50 ? 'mid' : 'lo';
+  }
+  protected pairKeyOf(p: DuplicatePair): string {
+    return pairKey(p);
+  }
+
+  private cmp(a: Governor, b: Governor, key: SortKey): number {
+    switch (key) {
+      case 'name': return a.name.localeCompare(b.name);
+      case 'alliance': return (a.alliance ?? '').localeCompare(b.alliance ?? '');
+      case 'server': return a.server_number - b.server_number;
+      case 'power': return (a.power ?? 0) - (b.power ?? 0);
+      case 'merit': return (a.merit ?? 0) - (b.merit ?? 0);
+      case 'mp': return meritPowerPct(a.power, a.merit) - meritPowerPct(b.power, b.merit);
+    }
+  }
+  protected sortBy(key: SortKey): void {
+    if (this.sortKey() === key) this.sortDir.set(this.sortDir() === 'asc' ? 'desc' : 'asc');
+    else { this.sortKey.set(key); this.sortDir.set(key === 'name' || key === 'alliance' ? 'asc' : 'desc'); }
+  }
+  protected sortArrow(key: SortKey): string {
+    if (this.sortKey() !== key) return '';
+    return this.sortDir() === 'asc' ? ' ▲' : ' ▼';
+  }
+
+  // ── selection ──
+  protected toggleSel(id: string): void {
+    const next = new Set(this.selected());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.selected.set(next);
+  }
+  protected clearSel(): void {
+    this.selected.set(new Set());
+  }
+
+  // ── mutations ──
+  private async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      this.all.set(await this.store.list());
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : 'Failed to load governors.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected async onCsvPicked(e: Event): Promise<void> {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    (e.target as HTMLInputElement).value = ''; // allow re-picking the same file
+    if (!file) return;
+    this.runBusy(async () => {
+      const raw = await parseCsv(file);
+      const rows: GovernorUpsertRow[] = raw
+        .map(r => {
+          const name = pick(r, ['name', 'player', 'ign', 'in_game_name', 'governor']);
+          const server = coerceNumber(pick(r, ['server', 'server_number', 'server #', 'kingdom']));
+          if (!name || server == null) return null;
+          return {
+            name,
+            server_number: server,
+            alliance: pick(r, ['alliance', 'tag', 'ally']) || null,
+            power: coerceNumber(pick(r, ['power', 'pwr'])),
+            merit: coerceNumber(pick(r, ['merit', 'merits', 'kill points', 'kp'])),
+            as_of: null,
+            source: 'csv',
+          } as GovernorUpsertRow;
+        })
+        .filter((r): r is GovernorUpsertRow => r !== null);
+      if (!rows.length) {
+        this.flash('No valid rows found (need at least a name + server column).', true);
+        return;
+      }
+      const res = await this.store.bulkUpsert(rows);
+      if (!res.success) { this.flash(`Import failed: ${res.error}`, true); return; }
+      await this.load();
+      this.flash(`Imported ${rows.length} row(s).`);
+    });
+  }
+
+  protected async syncFromKvk(): Promise<void> {
+    this.runBusy(async () => {
+      const rows = await this.store.buildKvkSyncRows();
+      if (!rows.length) { this.flash('No KvK roster data found to sync.', true); return; }
+      const res = await this.store.bulkUpsert(rows);
+      if (!res.success) { this.flash(`Sync failed: ${res.error}`, true); return; }
+      await this.load();
+      this.flash(`Synced ${rows.length} roster row(s) from KvKs + our accounts.`);
+    });
+  }
+
+  protected startEdit(g: Governor): void {
+    this.editingId.set(g.id);
+    this.eName.set(g.name);
+    this.eAlliance.set(g.alliance ?? '');
+    this.eServer.set(String(g.server_number));
+    this.ePower.set(g.power != null ? String(g.power) : '');
+    this.eMerit.set(g.merit != null ? String(g.merit) : '');
+  }
+  protected cancelEdit(): void {
+    this.editingId.set(null);
+  }
+  protected async saveEdit(g: Governor): Promise<void> {
+    const server = coerceNumber(this.eServer());
+    if (!this.eName().trim() || server == null) { this.flash('Name and server are required.', true); return; }
+    this.runBusy(async () => {
+      await this.store.update(g.id, {
+        name: this.eName().trim(),
+        alliance: this.eAlliance().trim() || null,
+        server_number: server,
+        power: coerceNumber(this.ePower()),
+        merit: coerceNumber(this.eMerit()),
+      });
+      this.editingId.set(null);
+      await this.load();
+      this.flash('Saved.');
+    });
+  }
+
+  protected async remove(g: Governor): Promise<void> {
+    if (typeof window !== 'undefined' && !window.confirm(`Delete "${g.name}" (#${g.server_number})?`)) return;
+    this.runBusy(async () => {
+      await this.store.remove(g.id);
+      await this.load();
+      this.flash('Deleted.');
+    });
+  }
+
+  protected async mergeSelected(): Promise<void> {
+    const ids = [...this.selected()];
+    if (ids.length !== 2) return;
+    // "newest data wins": keep the row with the more recent as_of (tiebreak: more power).
+    const byId = new Map(this.all().map(g => [g.id, g] as const));
+    const [x, y] = ids.map(id => byId.get(id)!);
+    if (!x || !y) return;
+    const keepX = (x.as_of ?? '') > (y.as_of ?? '') || ((x.as_of ?? '') === (y.as_of ?? '') && (x.power ?? 0) >= (y.power ?? 0));
+    await this.doMerge(keepX ? x.id : y.id, keepX ? y.id : x.id);
+  }
+  protected async mergePair(keep: string, drop: string): Promise<void> {
+    await this.doMerge(keep, drop);
+  }
+  private async doMerge(keep: string, drop: string): Promise<void> {
+    if (typeof window !== 'undefined' && !window.confirm('Merge these two rows? The kept row stays; the other is deleted.')) return;
+    this.runBusy(async () => {
+      const res = await this.store.merge(keep, drop);
+      if (!res.success) { this.flash(`Merge failed: ${res.error}`, true); return; }
+      this.clearSel();
+      await this.load();
+      this.flash('Merged.');
+    });
+  }
+
+  protected dismissPair(p: DuplicatePair): void {
+    const next = new Set(this.dismissed());
+    next.add(pairKey(p));
+    this.dismissed.set(next);
+  }
+
+  private async runBusy(fn: () => Promise<void>): Promise<void> {
+    this.busy.set(true);
+    this.msg.set(null);
+    this.msgErr.set(false);
+    try {
+      await fn();
+    } catch (e) {
+      this.flash(e instanceof Error ? e.message : 'Something went wrong.', true);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  private flash(text: string, isErr = false): void {
+    this.msg.set(text);
+    this.msgErr.set(isErr);
+  }
+}

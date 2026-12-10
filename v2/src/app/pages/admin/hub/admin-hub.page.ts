@@ -58,6 +58,24 @@ import { ACCESS } from '@core/access/access.service';
           </a>
         }
 
+        @if (canMigration()) {
+          <a class="ah-card" routerLink="/admin/migration">
+            <span class="ah-ico">🚚</span>
+            <span class="ah-title">Migration</span>
+            <span class="ah-desc">Recruitment table &amp; power-tier slot planning for incoming players.</span>
+            <span class="ah-badge">{{ canManageMigration() ? 'server admin+' : 'admin+ (view)' }}</span>
+          </a>
+        }
+
+        @if (canGovernors()) {
+          <a class="ah-card" routerLink="/admin/governors">
+            <span class="ah-ico">📇</span>
+            <span class="ah-title">Governors</span>
+            <span class="ah-desc">Master searchable player database across all KvKs &amp; our roster.</span>
+            <span class="ah-badge">{{ canManageGovernors() ? 'server admin+' : 'strategist+ (view)' }}</span>
+          </a>
+        }
+
         @if (canCatherine()) {
           <a class="ah-card" routerLink="/admin/catherine">
             <span class="ah-ico">🤖</span>
@@ -150,6 +168,18 @@ export class AdminHubPage {
   }
   protected canMembers(): boolean {
     return this.access.can('manage-members');
+  }
+  protected canMigration(): boolean {
+    return this.access.can('view-migration');
+  }
+  protected canManageMigration(): boolean {
+    return this.access.can('manage-migration');
+  }
+  protected canGovernors(): boolean {
+    return this.access.can('view-governors');
+  }
+  protected canManageGovernors(): boolean {
+    return this.access.can('manage-governors');
   }
   protected canCatherine(): boolean {
     return this.access.can('manage-catherine');

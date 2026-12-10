@@ -8,26 +8,34 @@ describe('roleHas', () => {
     expect(roleHas('member', 'edit-geometry')).toBe(false);
   });
 
-  it('strategist edits live state AND geometry (geometry dropped from developer), but no admin caps', () => {
+  it('strategist edits live state AND geometry + views governors, but no admin caps', () => {
     expect(roleHas('strategist', 'edit-live-state')).toBe(true);
     expect(roleHas('strategist', 'edit-geometry')).toBe(true);
+    expect(roleHas('strategist', 'view-governors')).toBe(true);
+    expect(roleHas('strategist', 'view-migration')).toBe(false);
     expect(roleHas('strategist', 'manage-members')).toBe(false);
     expect(roleHas('strategist', 'delete-event')).toBe(false);
   });
 
-  it('admin adds member management but NOT event delete / revert / bot / site', () => {
+  it('admin adds member management + migration VIEW but NOT migration/governor MANAGE, event delete, revert, bot, site', () => {
     expect(roleHas('admin', 'edit-geometry')).toBe(true);
     expect(roleHas('admin', 'manage-members')).toBe(true);
+    expect(roleHas('admin', 'view-migration')).toBe(true);
+    expect(roleHas('admin', 'view-governors')).toBe(true);
+    expect(roleHas('admin', 'manage-migration')).toBe(false);
+    expect(roleHas('admin', 'manage-governors')).toBe(false);
     expect(roleHas('admin', 'delete-event')).toBe(false);
     expect(roleHas('admin', 'revert-tx')).toBe(false);
     expect(roleHas('admin', 'manage-catherine')).toBe(false);
     expect(roleHas('admin', 'manage-site')).toBe(false);
   });
 
-  it('server_admin adds event delete + revert, but NOT Catherine / site', () => {
+  it('server_admin adds event delete + revert + manage migration/governors, but NOT Catherine / site', () => {
     expect(roleHas('server_admin', 'manage-members')).toBe(true);
     expect(roleHas('server_admin', 'delete-event')).toBe(true);
     expect(roleHas('server_admin', 'revert-tx')).toBe(true);
+    expect(roleHas('server_admin', 'manage-migration')).toBe(true);
+    expect(roleHas('server_admin', 'manage-governors')).toBe(true);
     expect(roleHas('server_admin', 'manage-catherine')).toBe(false);
     expect(roleHas('server_admin', 'manage-site')).toBe(false);
   });
