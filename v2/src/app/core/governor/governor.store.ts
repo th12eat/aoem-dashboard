@@ -95,8 +95,8 @@ export class GovernorStore {
               name,
               server_number: server,
               alliance: p.alliance?.trim() || null,
-              power: p.power?.value || null,
-              merit: p.merits?.value || null,
+              power: intOrNull(p.power?.value),
+              merit: intOrNull(p.merits?.value),
               as_of: asOf,
               source: 'kvk',
             });
@@ -120,8 +120,8 @@ export class GovernorStore {
         name,
         server_number: a.server_number,
         alliance: a.alliance_id,
-        power: a.power,
-        merit: a.merit,
+        power: intOrNull(a.power),
+        merit: intOrNull(a.merit),
         as_of: null,
         source: 'roster',
       });
@@ -143,8 +143,8 @@ export class GovernorStore {
         name,
         server_number: r.server_number,
         alliance: r.alliance?.trim() || null,
-        power: r.power,
-        merit: r.merit,
+        power: intOrNull(r.power),
+        merit: intOrNull(r.merit),
         as_of: null,
         source: 'migration',
       });
@@ -152,4 +152,11 @@ export class GovernorStore {
 
     return rows;
   }
+}
+
+/** Coerce a possibly-fractional stat to a whole number (governors.power/merit
+ * are bigint). KvK-normalized values can carry float noise like
+ * 263100000.00000003 — round to avoid an "invalid input syntax for bigint". */
+function intOrNull(n: number | null | undefined): number | null {
+  return n == null || !Number.isFinite(n) ? null : Math.round(n);
 }
