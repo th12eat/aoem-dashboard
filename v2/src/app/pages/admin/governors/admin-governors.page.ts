@@ -3,9 +3,10 @@ import { RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
 import { GovernorStore } from '@core/governor/governor.store';
 import { meritPowerPct, type Governor, type GovernorUpsertRow } from '@core/governor/governor.schema';
-import { parseCsv, pick, coerceNumber } from '@shared/utils/csv';
+import { parseCsv, pick, coerceNumber, parseServerLabel } from '@shared/utils/csv';
 import { fuzzyDuplicatePairs, pairKey, type DuplicatePair } from '@shared/utils/fuzzy-name';
 import { formatRoster } from '@shared/utils/numeric';
+import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
 
 type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
 
@@ -18,7 +19,7 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
  */
 @Component({
   selector: 'app-admin-governors',
-  imports: [RouterLink],
+  imports: [RouterLink, ImportInfoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -41,10 +42,11 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
               📄 Import CSV
               <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
             </label>
-            <button type="button" class="gv-btn" (click)="syncFromKvk()" [disabled]="busy()">
-              {{ busy() ? 'Working…' : '⟳ Sync from KvK + roster' }}
-            </button>
-            <span class="gv-hint">Import is additive (upsert on server # + name).</span>
+            <app-import-info title="Governors" templateName="governors-template" [columns]="importColumns" />
+            <span class="gv-hint">
+              CSV import is additive (upsert on server # + name). KvK rosters &amp; our accounts sync in
+              automatically{{ syncing() ? ' — syncing…' : '' }}.
+            </span>
           </div>
 
           @if (dupPairs().length > 0) {
@@ -225,9 +227,19 @@ export class AdminGovernorsPage {
   protected readonly coerceNum = coerceNumber;
   protected readonly canManage = computed(() => this.access.can('manage-governors'));
 
+  /** CSV import spec — drives the ℹ popover + the downloadable template. */
+  protected readonly importColumns: ImportColumn[] = [
+    { key: 'name', required: true, aliases: ['player', 'ign', 'in_game_name', 'governor'], example: 'Collin6666' },
+    { key: 'server', required: true, aliases: ['server_number', 'server #', 'kingdom'], example: 'Era #38', help: 'Era #, E#, or just the number (e.g. "Era #38", "E38", "038")' },
+    { key: 'alliance', aliases: ['tag', 'ally'], example: 'eRa' },
+    { key: 'power', aliases: ['pwr'], example: '337000000', help: 'accepts 1.2B or 337,000,000' },
+    { key: 'merit', aliases: ['merits', 'kill points', 'kp'], example: '68000000', help: 'accepts 1.2B or commas' },
+  ];
+
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  protected readonly syncing = signal(false);
   protected readonly msg = signal<string | null>(null);
   protected readonly msgErr = signal(false);
 
@@ -302,7 +314,14 @@ export class AdminGovernorsPage {
   nextPage(): void { this.page.set(Math.min(this.pageCount() - 1, this.page() + 1)); }
 
   constructor() {
-    void this.load();
+    void this.init();
+  }
+
+  /** Load the list, then (server_admin+) fold in the latest KvK + roster data in
+   * the background so the DB stays current without a manual button. */
+  private async init(): Promise<void> {
+    await this.load();
+    if (this.canManage()) void this.autoSync();
   }
 
   protected val(e: Event): string {
@@ -379,7 +398,7 @@ export class AdminGovernorsPage {
       const rows: GovernorUpsertRow[] = raw
         .map(r => {
           const name = pick(r, ['name', 'player', 'ign', 'in_game_name', 'governor']);
-          const server = coerceNumber(pick(r, ['server', 'server_number', 'server #', 'kingdom']));
+          const server = parseServerLabel(pick(r, ['server', 'server_number', 'server #', 'kingdom']));
           if (!name || server == null) return null;
           return {
             name,
@@ -403,15 +422,25 @@ export class AdminGovernorsPage {
     });
   }
 
-  protected async syncFromKvk(): Promise<void> {
-    this.runBusy(async () => {
+  /** Background auto-sync (server_admin+): flatten KvK rosters + our accounts and
+   * upsert them. Non-blocking + quiet — failures surface softly, successes just
+   * refresh the list. The RPC dedups the batch (newest snapshot wins). */
+  private async autoSync(): Promise<void> {
+    this.syncing.set(true);
+    try {
       const rows = await this.store.buildKvkSyncRows();
-      if (!rows.length) { this.flash('No KvK roster data found to sync.', true); return; }
+      if (!rows.length) return;
       const res = await this.store.bulkUpsert(rows);
-      if (!res.success) { this.flash(`Sync failed: ${res.error}`, true); return; }
+      if (!res.success) {
+        this.flash(`Auto-sync skipped: ${res.error}`, true);
+        return;
+      }
       await this.load();
-      this.flash(`Synced ${rows.length} roster row(s) from KvKs + our accounts.`);
-    });
+    } catch (e) {
+      this.flash(e instanceof Error ? `Auto-sync skipped: ${e.message}` : 'Auto-sync skipped.', true);
+    } finally {
+      this.syncing.set(false);
+    }
   }
 
   protected startEdit(g: Governor): void {
@@ -426,8 +455,8 @@ export class AdminGovernorsPage {
     this.editingId.set(null);
   }
   protected async saveEdit(g: Governor): Promise<void> {
-    const server = coerceNumber(this.eServer());
-    if (!this.eName().trim() || server == null) { this.flash('Name and server are required.', true); return; }
+    const server = parseServerLabel(this.eServer());
+    if (!this.eName().trim() || server == null) { this.flash('Name and a valid server (e.g. "Era #8" or "8") are required.', true); return; }
     this.runBusy(async () => {
       await this.store.update(g.id, {
         name: this.eName().trim(),

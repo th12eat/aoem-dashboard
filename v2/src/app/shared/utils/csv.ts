@@ -57,3 +57,19 @@ export function coerceNumber(input: string | null | undefined): number | null {
   const factor = m[2] ? mult[m[2]] : 1;
   return Math.round(base * factor);
 }
+
+/**
+ * Parse a SERVER label into its number. Accepts the Era-server spellings only:
+ * an optional `Era`/`E` prefix, optional space, an optional literal `#`, then
+ * 1–3 digits (leading zeros allowed). So "Era #8", "Era #008", "E#8", "#008",
+ * "8", "008" all → 8. Rejects anything else — no decimals, no k/m/b suffix, no
+ * 4+ digit numbers ("Era #0004"), and no Kingdom/Empire-style labels (we never
+ * take transfers from those). Returns null when it doesn't match.
+ */
+export function parseServerLabel(input: string | null | undefined): number | null {
+  if (input == null) return null;
+  const raw = String(input).trim();
+  if (raw === '') return null;
+  const m = /^(?:era|e)?\s*#?(\d{1,3})$/i.exec(raw);
+  return m ? Number(m[1]) : null;
+}
