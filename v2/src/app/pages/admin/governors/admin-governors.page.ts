@@ -6,6 +6,7 @@ import { meritPowerPct, type Governor, type GovernorUpsertRow } from '@core/gove
 import { parseCsv, pick, coerceNumber } from '@shared/utils/csv';
 import { fuzzyDuplicatePairs, pairKey, type DuplicatePair } from '@shared/utils/fuzzy-name';
 import { formatRoster } from '@shared/utils/numeric';
+import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
 
 type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
 
@@ -18,7 +19,7 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
  */
 @Component({
   selector: 'app-admin-governors',
-  imports: [RouterLink],
+  imports: [RouterLink, ImportInfoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -41,6 +42,7 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
               📄 Import CSV
               <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
             </label>
+            <app-import-info title="Governors" templateName="governors-template" [columns]="importColumns" />
             <span class="gv-hint">
               CSV import is additive (upsert on server # + name). KvK rosters &amp; our accounts sync in
               automatically{{ syncing() ? ' — syncing…' : '' }}.
@@ -224,6 +226,15 @@ export class AdminGovernorsPage {
 
   protected readonly coerceNum = coerceNumber;
   protected readonly canManage = computed(() => this.access.can('manage-governors'));
+
+  /** CSV import spec — drives the ℹ popover + the downloadable template. */
+  protected readonly importColumns: ImportColumn[] = [
+    { key: 'name', required: true, aliases: ['player', 'ign', 'in_game_name', 'governor'], example: 'Collin6666' },
+    { key: 'server', required: true, aliases: ['server_number', 'server #', 'kingdom'], example: '38', help: 'number' },
+    { key: 'alliance', aliases: ['tag', 'ally'], example: 'eRa' },
+    { key: 'power', aliases: ['pwr'], example: '337000000', help: 'accepts 1.2B or 337,000,000' },
+    { key: 'merit', aliases: ['merits', 'kill points', 'kp'], example: '68000000', help: 'accepts 1.2B or commas' },
+  ];
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
