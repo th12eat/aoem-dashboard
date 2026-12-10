@@ -41,10 +41,10 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
               📄 Import CSV
               <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
             </label>
-            <button type="button" class="gv-btn" (click)="syncFromKvk()" [disabled]="busy()">
-              {{ busy() ? 'Working…' : '⟳ Sync from KvK + roster' }}
-            </button>
-            <span class="gv-hint">Import is additive (upsert on server # + name).</span>
+            <span class="gv-hint">
+              CSV import is additive (upsert on server # + name). KvK rosters &amp; our accounts sync in
+              automatically{{ syncing() ? ' — syncing…' : '' }}.
+            </span>
           </div>
 
           @if (dupPairs().length > 0) {
@@ -228,6 +228,7 @@ export class AdminGovernorsPage {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  protected readonly syncing = signal(false);
   protected readonly msg = signal<string | null>(null);
   protected readonly msgErr = signal(false);
 
@@ -302,7 +303,14 @@ export class AdminGovernorsPage {
   nextPage(): void { this.page.set(Math.min(this.pageCount() - 1, this.page() + 1)); }
 
   constructor() {
-    void this.load();
+    void this.init();
+  }
+
+  /** Load the list, then (server_admin+) fold in the latest KvK + roster data in
+   * the background so the DB stays current without a manual button. */
+  private async init(): Promise<void> {
+    await this.load();
+    if (this.canManage()) void this.autoSync();
   }
 
   protected val(e: Event): string {
@@ -403,15 +411,25 @@ export class AdminGovernorsPage {
     });
   }
 
-  protected async syncFromKvk(): Promise<void> {
-    this.runBusy(async () => {
+  /** Background auto-sync (server_admin+): flatten KvK rosters + our accounts and
+   * upsert them. Non-blocking + quiet — failures surface softly, successes just
+   * refresh the list. The RPC dedups the batch (newest snapshot wins). */
+  private async autoSync(): Promise<void> {
+    this.syncing.set(true);
+    try {
       const rows = await this.store.buildKvkSyncRows();
-      if (!rows.length) { this.flash('No KvK roster data found to sync.', true); return; }
+      if (!rows.length) return;
       const res = await this.store.bulkUpsert(rows);
-      if (!res.success) { this.flash(`Sync failed: ${res.error}`, true); return; }
+      if (!res.success) {
+        this.flash(`Auto-sync skipped: ${res.error}`, true);
+        return;
+      }
       await this.load();
-      this.flash(`Synced ${rows.length} roster row(s) from KvKs + our accounts.`);
-    });
+    } catch (e) {
+      this.flash(e instanceof Error ? `Auto-sync skipped: ${e.message}` : 'Auto-sync skipped.', true);
+    } finally {
+      this.syncing.set(false);
+    }
   }
 
   protected startEdit(g: Governor): void {
