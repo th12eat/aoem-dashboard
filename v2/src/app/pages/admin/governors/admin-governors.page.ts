@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
 import { GovernorStore } from '@core/governor/governor.store';
 import { meritPowerPct, type Governor, type GovernorUpsertRow } from '@core/governor/governor.schema';
-import { parseCsv, pick, coerceNumber } from '@shared/utils/csv';
+import { parseCsv, pick, coerceNumber, parseServerLabel } from '@shared/utils/csv';
 import { fuzzyDuplicatePairs, pairKey, type DuplicatePair } from '@shared/utils/fuzzy-name';
 import { formatRoster } from '@shared/utils/numeric';
 import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
@@ -230,7 +230,7 @@ export class AdminGovernorsPage {
   /** CSV import spec — drives the ℹ popover + the downloadable template. */
   protected readonly importColumns: ImportColumn[] = [
     { key: 'name', required: true, aliases: ['player', 'ign', 'in_game_name', 'governor'], example: 'Collin6666' },
-    { key: 'server', required: true, aliases: ['server_number', 'server #', 'kingdom'], example: '38', help: 'number' },
+    { key: 'server', required: true, aliases: ['server_number', 'server #', 'kingdom'], example: 'Era #38', help: 'Era #, E#, or just the number (e.g. "Era #38", "E38", "038")' },
     { key: 'alliance', aliases: ['tag', 'ally'], example: 'eRa' },
     { key: 'power', aliases: ['pwr'], example: '337000000', help: 'accepts 1.2B or 337,000,000' },
     { key: 'merit', aliases: ['merits', 'kill points', 'kp'], example: '68000000', help: 'accepts 1.2B or commas' },
@@ -398,7 +398,7 @@ export class AdminGovernorsPage {
       const rows: GovernorUpsertRow[] = raw
         .map(r => {
           const name = pick(r, ['name', 'player', 'ign', 'in_game_name', 'governor']);
-          const server = coerceNumber(pick(r, ['server', 'server_number', 'server #', 'kingdom']));
+          const server = parseServerLabel(pick(r, ['server', 'server_number', 'server #', 'kingdom']));
           if (!name || server == null) return null;
           return {
             name,
@@ -455,8 +455,8 @@ export class AdminGovernorsPage {
     this.editingId.set(null);
   }
   protected async saveEdit(g: Governor): Promise<void> {
-    const server = coerceNumber(this.eServer());
-    if (!this.eName().trim() || server == null) { this.flash('Name and server are required.', true); return; }
+    const server = parseServerLabel(this.eServer());
+    if (!this.eName().trim() || server == null) { this.flash('Name and a valid server (e.g. "Era #8" or "8") are required.', true); return; }
     this.runBusy(async () => {
       await this.store.update(g.id, {
         name: this.eName().trim(),
