@@ -25,22 +25,30 @@ export type Capability =
   | 'view-dashboard'
   | 'edit-live-state'
   | 'edit-geometry'
+  | 'view-governors'
   | 'delete-event'
   | 'revert-tx'
   | 'manage-members'
+  | 'view-migration'
+  | 'manage-migration'
+  | 'manage-governors'
   | 'manage-catherine'
   | 'manage-site';
 
 /** Capabilities granted by each role (cumulative). */
 const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
   member: ['view-dashboard'],
-  strategist: ['view-dashboard', 'edit-live-state', 'edit-geometry'],
-  admin: ['view-dashboard', 'edit-live-state', 'edit-geometry', 'manage-members'],
+  strategist: ['view-dashboard', 'edit-live-state', 'edit-geometry', 'view-governors'],
+  admin: ['view-dashboard', 'edit-live-state', 'edit-geometry', 'view-governors', 'manage-members', 'view-migration'],
   server_admin: [
     'view-dashboard',
     'edit-live-state',
     'edit-geometry',
+    'view-governors',
     'manage-members',
+    'view-migration',
+    'manage-migration',
+    'manage-governors',
     'delete-event',
     'revert-tx',
   ],
@@ -48,7 +56,11 @@ const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'view-dashboard',
     'edit-live-state',
     'edit-geometry',
+    'view-governors',
     'manage-members',
+    'view-migration',
+    'manage-migration',
+    'manage-governors',
     'delete-event',
     'revert-tx',
     'manage-catherine',

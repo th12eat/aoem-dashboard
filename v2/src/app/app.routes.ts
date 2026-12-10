@@ -105,6 +105,21 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/admin/catherine/admin-catherine.page').then(m => m.AdminCatherinePage),
   },
   {
+    path: 'admin/migration',
+    canActivate: [requireAuth, requireCapability('view-migration')],
+    loadComponent: () => import('@pages/admin/migration/admin-migration.page').then(m => m.AdminMigrationPage),
+  },
+  {
+    path: 'admin/migration/:id',
+    canActivate: [requireAuth, requireCapability('view-migration')],
+    loadComponent: () => import('@pages/admin/migration/migration-detail.page').then(m => m.MigrationDetailPage),
+  },
+  {
+    path: 'admin/governors',
+    canActivate: [requireAuth, requireCapability('view-governors')],
+    loadComponent: () => import('@pages/admin/governors/admin-governors.page').then(m => m.AdminGovernorsPage),
+  },
+  {
     path: 'admin/:slug/data/:date',
     canActivate: [requireAuth, requireCapability('edit-live-state')],
     loadComponent: () => import('@pages/admin/events/event-data-editor.page').then(m => m.EventDataEditorPage),
