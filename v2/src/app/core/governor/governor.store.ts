@@ -127,6 +127,29 @@ export class GovernorStore {
       });
     }
 
+    // 3) migration recruits — the same name/server/power/merit we collect while
+    // recruiting incoming players. Rows missing server are skipped by the upsert.
+    const { data: recruits, error: rErr } = await this.supabase
+      .from('migration_recruits')
+      .select('name, server_number, power, merit, alliance')
+      .not('name', 'is', null);
+    if (rErr) throw new Error(rErr.message);
+    for (const r of (recruits ?? []) as {
+      name: string | null; server_number: number | null; power: number | null; merit: number | null; alliance: string | null;
+    }[]) {
+      const name = (r.name ?? '').trim();
+      if (!name || r.server_number == null) continue;
+      rows.push({
+        name,
+        server_number: r.server_number,
+        alliance: r.alliance?.trim() || null,
+        power: r.power,
+        merit: r.merit,
+        as_of: null,
+        source: 'migration',
+      });
+    }
+
     return rows;
   }
 }
