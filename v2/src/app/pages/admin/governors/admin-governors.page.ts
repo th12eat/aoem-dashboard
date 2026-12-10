@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
 import { GovernorStore } from '@core/governor/governor.store';
 import { meritPowerPct, type Governor, type GovernorUpsertRow } from '@core/governor/governor.schema';
-import { parseCsv, pick, coerceNumber, parseServerLabel } from '@shared/utils/csv';
+import { parseCsv, pick, parseServerLabel } from '@shared/utils/csv';
+import { parseStat } from '@shared/utils/stat-input';
 import { fuzzyDuplicatePairs, pairKey, type DuplicatePair } from '@shared/utils/fuzzy-name';
 import { formatRoster } from '@shared/utils/numeric';
 import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
@@ -100,10 +101,10 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
                   @if (editingId() === g.id) {
                     <td><input class="gv-in" [value]="eName()" (input)="eName.set(val($event))" /></td>
                     <td><input class="gv-in" [value]="eAlliance()" (input)="eAlliance.set(val($event))" /></td>
-                    <td><input class="gv-in gv-in-sm" type="number" [value]="eServer()" (input)="eServer.set(val($event))" /></td>
-                    <td class="gv-num"><input class="gv-in gv-in-sm" type="number" [value]="ePower()" (input)="ePower.set(val($event))" /></td>
-                    <td class="gv-num"><input class="gv-in gv-in-sm" type="number" [value]="eMerit()" (input)="eMerit.set(val($event))" /></td>
-                    <td class="gv-num">{{ mp(coerceNum(ePower()), coerceNum(eMerit())) }}</td>
+                    <td><input class="gv-in gv-in-sm" type="text" [value]="eServer()" (input)="eServer.set(val($event))" placeholder="Era #8" /></td>
+                    <td class="gv-num"><input class="gv-in gv-in-sm" type="text" [value]="ePower()" (input)="ePower.set(val($event))" placeholder="1.2B · 442" /></td>
+                    <td class="gv-num"><input class="gv-in gv-in-sm" type="text" [value]="eMerit()" (input)="eMerit.set(val($event))" placeholder="442 · 1,000" /></td>
+                    <td class="gv-num">{{ mpPreview(ePower(), eMerit()) }}</td>
                     <td class="gv-row-actions">
                       <button type="button" class="gv-btn sm" (click)="saveEdit(g)" [disabled]="busy()">Save</button>
                       <button type="button" class="gv-btn sm ghost" (click)="cancelEdit()">Cancel</button>
@@ -224,7 +225,10 @@ export class AdminGovernorsPage {
   private readonly store = inject(GovernorStore);
   private readonly access = inject(ACCESS);
 
-  protected readonly coerceNum = coerceNumber;
+  /** Preview the M:P a typed power/merit pair will store (smart-parsed). */
+  protected mpPreview(power: string, merit: string): string {
+    return this.mp(parseStat(power, 'power'), parseStat(merit, 'merit'));
+  }
   protected readonly canManage = computed(() => this.access.can('manage-governors'));
 
   /** CSV import spec — drives the ℹ popover + the downloadable template. */
@@ -232,8 +236,8 @@ export class AdminGovernorsPage {
     { key: 'name', required: true, aliases: ['player', 'ign', 'in_game_name', 'governor'], example: 'Collin6666' },
     { key: 'server', required: true, aliases: ['server_number', 'server #', 'kingdom'], example: 'Era #38', help: 'Era #, E#, or just the number (e.g. "Era #38", "E38", "038")' },
     { key: 'alliance', aliases: ['tag', 'ally'], example: 'eRa' },
-    { key: 'power', aliases: ['pwr'], example: '337000000', help: 'accepts 1.2B or 337,000,000' },
-    { key: 'merit', aliases: ['merits', 'kill points', 'kp'], example: '68000000', help: 'accepts 1.2B or commas' },
+    { key: 'power', aliases: ['pwr'], example: '1.2B', help: 'B/M/K, or bare: 1 digit = billions, 2–3 = millions (e.g. 442 = 442M)' },
+    { key: 'merit', aliases: ['merits', 'kill points', 'kp'], example: '442', help: 'B/M/K, or bare = millions; "1,000"/"1000" = literal thousands' },
   ];
 
   protected readonly loading = signal(true);
@@ -404,8 +408,8 @@ export class AdminGovernorsPage {
             name,
             server_number: server,
             alliance: pick(r, ['alliance', 'tag', 'ally']) || null,
-            power: coerceNumber(pick(r, ['power', 'pwr'])),
-            merit: coerceNumber(pick(r, ['merit', 'merits', 'kill points', 'kp'])),
+            power: parseStat(pick(r, ['power', 'pwr']), 'power'),
+            merit: parseStat(pick(r, ['merit', 'merits', 'kill points', 'kp']), 'merit'),
             as_of: null,
             source: 'csv',
           } as GovernorUpsertRow;
@@ -462,8 +466,8 @@ export class AdminGovernorsPage {
         name: this.eName().trim(),
         alliance: this.eAlliance().trim() || null,
         server_number: server,
-        power: coerceNumber(this.ePower()),
-        merit: coerceNumber(this.eMerit()),
+        power: parseStat(this.ePower(), 'power'),
+        merit: parseStat(this.eMerit(), 'merit'),
       });
       this.editingId.set(null);
       await this.load();
