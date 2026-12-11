@@ -1,13 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
 import { GovernorStore } from '@core/governor/governor.store';
 import { meritPowerPct, type Governor, type GovernorUpsertRow } from '@core/governor/governor.schema';
 import { parseCsv, pick, parseServerLabel } from '@shared/utils/csv';
 import { parseStat } from '@shared/utils/stat-input';
+import { paginate } from '@shared/utils/paginate';
 import { fuzzyDuplicatePairs, pairKey, type DuplicatePair } from '@shared/utils/fuzzy-name';
 import { formatRoster } from '@shared/utils/numeric';
 import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
+import { PagerComponent } from '@shared/components/pager/pager.component';
 
 type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
 
@@ -20,7 +22,7 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
  */
 @Component({
   selector: 'app-admin-governors',
-  imports: [RouterLink, ImportInfoComponent],
+  imports: [RouterLink, ImportInfoComponent, PagerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -31,23 +33,23 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
 
     <main class="gv">
       @if (loading()) {
-        <p class="gv-muted">Loading…</p>
+        <p class="ui-muted">Loading…</p>
       } @else if (error()) {
         <p class="gv-err">{{ error() }}</p>
       } @else {
-        @if (msg()) { <p class="gv-msg" [class.err]="msgErr()">{{ msg() }}</p> }
+        @if (msg()) { <p class="ui-msg" [class.ui-msg--err]="msgErr()">{{ msg() }}</p> }
 
         @if (canManage()) {
-          <div class="gv-actions">
-            <label class="gv-import">
+          <div class="ui-toolbar">
+            <label class="ui-btn ui-btn--sm">
               📄 Import CSV
               <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
             </label>
             <app-import-info title="Governors" templateName="governors-template" [columns]="importColumns" />
             @if (mergeMode()) {
-              <button type="button" class="gv-btn sm on" (click)="exitMergeMode()">✕ Cancel merge</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--on" (click)="exitMergeMode()">✕ Cancel merge</button>
             } @else {
-              <button type="button" class="gv-btn sm" (click)="startMergeMode()">Merge rows</button>
+              <button type="button" class="ui-btn ui-btn--sm" (click)="startMergeMode()">Merge rows</button>
             }
             <span class="gv-hint">
               @if (mergeMode()) {
@@ -67,12 +69,12 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
                 <div class="gv-dup-row">
                   <span class="gv-dup-pair">
                     <strong>{{ p.a.name }}</strong> ↔ <strong>{{ p.b.name }}</strong>
-                    <span class="gv-muted">· #{{ p.a.serverNumber }} · {{ p.reason }}</span>
+                    <span class="ui-muted">· #{{ p.a.serverNumber }} · {{ p.reason }}</span>
                   </span>
                   <span class="gv-dup-actions">
-                    <button type="button" class="gv-btn sm" (click)="mergePair(p.a.id, p.b.id)" [disabled]="busy()">Keep “{{ p.a.name }}”</button>
-                    <button type="button" class="gv-btn sm" (click)="mergePair(p.b.id, p.a.id)" [disabled]="busy()">Keep “{{ p.b.name }}”</button>
-                    <button type="button" class="gv-btn sm ghost" (click)="dismissPair(p)">Dismiss</button>
+                    <button type="button" class="ui-btn ui-btn--sm" (click)="mergePair(p.a.id, p.b.id)" [disabled]="busy()">Keep “{{ p.a.name }}”</button>
+                    <button type="button" class="ui-btn ui-btn--sm" (click)="mergePair(p.b.id, p.a.id)" [disabled]="busy()">Keep “{{ p.b.name }}”</button>
+                    <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="dismissPair(p)">Dismiss</button>
                   </span>
                 </div>
               }
@@ -80,43 +82,43 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
           }
         }
 
-        <div class="gv-toolbar">
-          <input class="gv-search" type="search" [value]="query()" (input)="query.set(val($event))" placeholder="Search name, alliance, server…" />
-          <select class="gv-filter" [value]="serverFilter()" (change)="serverFilter.set(val($event))">
+        <div class="ui-toolbar">
+          <input class="ui-search gv-grow" type="search" [value]="query()" (input)="query.set(val($event))" placeholder="Search name, alliance, server…" />
+          <select class="ui-select" [value]="serverFilter()" (change)="serverFilter.set(val($event))">
             <option value="">All servers</option>
             @for (s of servers(); track s) { <option [value]="s">#{{ s }}</option> }
           </select>
-          <span class="gv-count">{{ rows().length }} player{{ rows().length === 1 ? '' : 's' }}</span>
+          <span class="ui-muted">{{ rows().length }} player{{ rows().length === 1 ? '' : 's' }}</span>
         </div>
 
         @if (rows().length === 0) {
-          <p class="gv-muted">No governors match. {{ canManage() ? 'Import a CSV or sync from KvK to populate.' : '' }}</p>
+          <p class="ui-muted">No governors match. {{ canManage() ? 'Import a CSV or sync from KvK to populate.' : '' }}</p>
         } @else {
-          <table class="gv-tbl">
+          <table class="ui-table">
             <thead>
               <tr>
-                <th (click)="sortBy('name')" class="gv-sortable">Name{{ sortArrow('name') }}</th>
-                <th (click)="sortBy('alliance')" class="gv-sortable">Alliance{{ sortArrow('alliance') }}</th>
-                <th (click)="sortBy('server')" class="gv-sortable">Server{{ sortArrow('server') }}</th>
-                <th (click)="sortBy('power')" class="gv-sortable gv-num">Power{{ sortArrow('power') }}</th>
-                <th (click)="sortBy('merit')" class="gv-sortable gv-num">Merit{{ sortArrow('merit') }}</th>
-                <th (click)="sortBy('mp')" class="gv-sortable gv-num">M:P{{ sortArrow('mp') }}</th>
+                <th (click)="sortBy('name')" class="ui-th-sort">Name{{ sortArrow('name') }}</th>
+                <th (click)="sortBy('alliance')" class="ui-th-sort">Alliance{{ sortArrow('alliance') }}</th>
+                <th (click)="sortBy('server')" class="ui-th-sort">Server{{ sortArrow('server') }}</th>
+                <th (click)="sortBy('power')" class="ui-th-sort ui-num">Power{{ sortArrow('power') }}</th>
+                <th (click)="sortBy('merit')" class="ui-th-sort ui-num">Merit{{ sortArrow('merit') }}</th>
+                <th (click)="sortBy('mp')" class="ui-th-sort ui-num">M:P{{ sortArrow('mp') }}</th>
                 @if (canManage()) { <th></th> }
               </tr>
             </thead>
             <tbody>
-              @for (g of paged(); track g.id) {
+              @for (g of pager.paged(); track g.id) {
                 <tr [class.gv-sel]="selected().has(g.id)">
                   @if (editingId() === g.id) {
-                    <td><input class="gv-in" [value]="eName()" (input)="eName.set(val($event))" /></td>
-                    <td><input class="gv-in" [value]="eAlliance()" (input)="eAlliance.set(val($event))" /></td>
-                    <td><input class="gv-in gv-in-sm" type="text" [value]="eServer()" (input)="eServer.set(val($event))" placeholder="Era #8" /></td>
-                    <td class="gv-num"><input class="gv-in gv-in-sm" type="text" [value]="ePower()" (input)="ePower.set(val($event))" placeholder="1.2B · 442" /></td>
-                    <td class="gv-num"><input class="gv-in gv-in-sm" type="text" [value]="eMerit()" (input)="eMerit.set(val($event))" placeholder="442 · 1,000" /></td>
-                    <td class="gv-num">{{ mpPreview(ePower(), eMerit()) }}</td>
+                    <td><input class="ui-input gv-wide" [value]="eName()" (input)="eName.set(val($event))" /></td>
+                    <td><input class="ui-input gv-wide" [value]="eAlliance()" (input)="eAlliance.set(val($event))" /></td>
+                    <td><input class="ui-input ui-input--sm" type="text" [value]="eServer()" (input)="eServer.set(val($event))" placeholder="Era #8" /></td>
+                    <td class="ui-num"><input class="ui-input ui-input--sm" type="text" [value]="ePower()" (input)="ePower.set(val($event))" placeholder="1.2B · 442" /></td>
+                    <td class="ui-num"><input class="ui-input ui-input--sm" type="text" [value]="eMerit()" (input)="eMerit.set(val($event))" placeholder="442 · 1,000" /></td>
+                    <td class="ui-num">{{ mpPreview(ePower(), eMerit()) }}</td>
                     <td class="gv-row-actions">
-                      <button type="button" class="gv-btn sm" (click)="saveEdit(g)" [disabled]="busy()">Save</button>
-                      <button type="button" class="gv-btn sm ghost" (click)="cancelEdit()">Cancel</button>
+                      <button type="button" class="ui-btn ui-btn--sm" (click)="saveEdit(g)" [disabled]="busy()">Save</button>
+                      <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="cancelEdit()">Cancel</button>
                     </td>
                   } @else {
                     <td>
@@ -129,14 +131,14 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
                     </td>
                     <td class="gv-val">{{ g.alliance || '—' }}</td>
                     <td class="gv-val">#{{ g.server_number }}</td>
-                    <td class="gv-num">{{ stat(g.power) }}</td>
-                    <td class="gv-num">{{ stat(g.merit) }}</td>
-                    <td class="gv-num" [attr.data-mp]="mpBand(g)">{{ mpText(g) }}</td>
+                    <td class="ui-num">{{ stat(g.power) }}</td>
+                    <td class="ui-num">{{ stat(g.merit) }}</td>
+                    <td class="ui-num" [attr.data-mp]="mpBand(g)">{{ mpText(g) }}</td>
                     @if (canManage()) {
                       <td class="gv-row-actions">
                         @if (!mergeMode()) {
-                          <button type="button" class="gv-btn sm ghost" (click)="startEdit(g)">Edit</button>
-                          <button type="button" class="gv-btn sm danger" (click)="remove(g)" [disabled]="busy()">Delete</button>
+                          <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="startEdit(g)">Edit</button>
+                          <button type="button" class="ui-btn ui-btn--sm ui-btn--danger" (click)="remove(g)" [disabled]="busy()">Delete</button>
                         }
                       </td>
                     }
@@ -149,32 +151,19 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
           @if (canManage() && mergeMode()) {
             <div class="gv-mergebar">
               <span>{{ selected().size }} of 2 rows selected{{ selected().size === 2 ? '' : ' — pick ' + (2 - selected().size) + ' more' }}.</span>
-              <button type="button" class="gv-btn sm" (click)="mergeSelected()" [disabled]="busy() || selected().size !== 2">Merge (keep newer)</button>
-              <button type="button" class="gv-btn sm ghost" (click)="exitMergeMode()">Cancel</button>
+              <button type="button" class="ui-btn ui-btn--sm" (click)="mergeSelected()" [disabled]="busy() || selected().size !== 2">Merge (keep newer)</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="exitMergeMode()">Cancel</button>
             </div>
           }
 
-          <div class="gv-pager">
-            <span class="gv-pager-count">
-              @if (pageSize() > 0) {
-                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ rows().length }}
-              } @else { {{ rows().length }} of {{ rows().length }} }
-            </span>
-            @if (pageSize() > 0 && pageCount() > 1) {
-              <button type="button" class="gv-btn sm ghost" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
-              <span class="gv-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
-              <button type="button" class="gv-btn sm ghost" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
-            }
-            <label class="gv-pager-size">
-              Show
-              <select class="gv-select" [value]="pageSize()" (change)="pageSize.set(+val($event))">
-                <option [value]="25">25</option>
-                <option [value]="50">50</option>
-                <option [value]="100">100</option>
-                <option [value]="0">All</option>
-              </select>
-            </label>
-          </div>
+          <app-pager
+            [(page)]="pager.page"
+            [(pageSize)]="pager.pageSize"
+            [pageCount]="pager.pageCount()"
+            [total]="rows().length"
+            [shown]="pager.paged().length"
+            [sizes]="[25, 50, 100, 0]"
+          />
         }
       }
     </main>
@@ -184,16 +173,10 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
       :host { display: block; }
       .gv { max-width: var(--w-content); margin: 0 auto; padding: 16px 20px 48px; }
       .gv-back { color: var(--text-muted); text-decoration: none; }
-      .gv-muted { color: var(--text-muted); }
       .gv-err { color: var(--accent-red); }
-      .gv-msg { color: #22c55e; }
-      .gv-msg.err { color: var(--accent-red); }
       .gv-hint { color: var(--text-muted); font-size: var(--fs-micro); }
-      .gv-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-      .gv-import {
-        cursor: pointer; border: 1px solid var(--border); border-radius: 6px;
-        background: var(--bg-card2); color: var(--text-primary); padding: 6px 12px; font-size: var(--fs-label);
-      }
+      .gv-grow { flex: 1; min-width: 180px; }
+      .gv-wide { width: 100%; }
       .gv-dups {
         border: 1px solid var(--kvk-accent); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px;
         background: color-mix(in srgb, var(--kvk-accent) 6%, transparent);
@@ -205,47 +188,16 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
       }
       .gv-dup-row:last-child { border-bottom: none; }
       .gv-dup-actions { display: flex; gap: 6px; white-space: nowrap; }
-      .gv-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-      .gv-search { flex: 1; min-width: 180px; background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font: inherit; padding: 8px 12px; }
-      .gv-filter { background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font: inherit; padding: 8px 10px; }
-      .gv-filter, .gv-select {
-        appearance: none; -webkit-appearance: none;
-        background-color: var(--bg-card2);
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/></svg>");
-        background-repeat: no-repeat;
-        background-position: right 8px center;
-        padding-right: 24px;
-      }
-      .gv-select {
-        border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: inherit; padding: 4px 8px;
-      }
-      .gv-filter option, .gv-select option { background: var(--bg-card2); color: var(--text-primary); }
-      .gv-count { color: var(--text-muted); font-size: var(--fs-label); white-space: nowrap; }
-      .gv-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
-      .gv-tbl th { text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 6px 10px; border-bottom: 1px solid var(--border); }
-      .gv-tbl td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
-      .gv-sortable { cursor: pointer; user-select: none; }
-      .gv-num { text-align: right; font-variant-numeric: tabular-nums; }
       .gv-val { color: var(--text-secondary); }
       .gv-sel { background: color-mix(in srgb, var(--kvk-accent) 10%, transparent); }
       .gv-check { margin-right: 6px; }
       .gv-namelink { color: var(--text-primary); text-decoration: none; border-bottom: 1px dotted var(--border); }
       .gv-namelink:hover { color: var(--kvk-accent); border-bottom-color: var(--kvk-accent); }
-      .gv-num[data-mp='hi'] { color: #22c55e; }
-      .gv-num[data-mp='mid'] { color: #f5b942; }
-      .gv-num[data-mp='lo'] { color: var(--accent-red); }
-      .gv-in { width: 100%; background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: inherit; padding: 4px 6px; }
-      .gv-in-sm { width: 90px; }
+      .ui-num[data-mp='hi'] { color: #22c55e; }
+      .ui-num[data-mp='mid'] { color: #f5b942; }
+      .ui-num[data-mp='lo'] { color: var(--accent-red); }
       .gv-row-actions { white-space: nowrap; text-align: right; }
-      .gv-btn { cursor: pointer; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card2); color: var(--text-primary); font: inherit; padding: 5px 11px; }
-      .gv-btn.on { border-color: var(--kvk-accent); color: var(--kvk-accent); }
-      .gv-btn.sm { padding: 3px 9px; font-size: var(--fs-label); margin-left: 6px; }
-      .gv-btn.ghost { background: transparent; color: var(--text-muted); }
-      .gv-btn.danger { color: var(--accent-red); border-color: var(--accent-red-dim); }
-      .gv-btn:disabled { opacity: 0.5; cursor: default; }
       .gv-mergebar { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-label); color: var(--text-secondary); }
-      .gv-pager { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: var(--fs-label); color: var(--text-muted); }
-      .gv-pager-size { margin-left: auto; }
     `,
   ],
 })
@@ -324,28 +276,8 @@ export class AdminGovernorsPage {
   protected readonly ePower = signal('');
   protected readonly eMerit = signal('');
 
-  // ── pagination (25/50/100/All) ──
-  readonly pageSize = signal<number>(50);
-  readonly page = signal(0);
-  private readonly pageGuard = effect(() => {
-    this.pageSize();
-    this.query();
-    this.serverFilter();
-    this.page.set(0);
-  });
-  readonly pageCount = computed(() => {
-    const size = this.pageSize();
-    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.rows().length / size));
-  });
-  readonly paged = computed(() => {
-    const rows = this.rows();
-    const size = this.pageSize();
-    if (size <= 0) return rows;
-    const start = this.page() * size;
-    return rows.slice(start, start + size);
-  });
-  prevPage(): void { this.page.set(Math.max(0, this.page() - 1)); }
-  nextPage(): void { this.page.set(Math.min(this.pageCount() - 1, this.page() + 1)); }
+  // ── pagination (shared helper; default 50, options 25/50/100/All) ──
+  protected readonly pager = paginate(this.rows, 50);
 
   constructor() {
     void this.init();

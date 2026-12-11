@@ -1,0 +1,211 @@
+// ============================================================================
+// Shared UI primitives — the admin/table design language in ONE place.
+// Global (imported by styles.scss), token-based (src/styles/_kvk-tokens.scss).
+// Compose admin pages from these instead of re-styling buttons/tables/pagers
+// per page. Page-SPECIFIC visuals (status swatches, tier blink, maps, etc.)
+// stay inline in the component. All classes are `ui-` prefixed. See
+// src/app/shared/ui/README.md for the "new admin page" recipe.
+// ============================================================================
+
+// ── Buttons ────────────────────────────────────────────────────────────────
+.ui-btn {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card2);
+  color: var(--text-primary);
+  font: inherit;
+  padding: 5px 11px;
+  text-decoration: none; // so <a class="ui-btn"> matches <button>
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+.ui-btn--sm {
+  padding: 3px 9px;
+  font-size: var(--fs-label);
+}
+.ui-btn--ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+.ui-btn--primary,
+.ui-btn--on {
+  border-color: var(--kvk-accent);
+  color: var(--kvk-accent);
+}
+.ui-btn--danger {
+  color: var(--accent-red);
+  border-color: var(--accent-red-dim);
+}
+.ui-btn--ok {
+  color: #22c55e;
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+// ── Text inputs + search ─────────────────────────────────────────────────────
+.ui-input,
+.ui-search {
+  background: var(--bg-input, rgba(0, 0, 0, 0.2));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font: inherit;
+  padding: 6px 8px;
+}
+.ui-input--sm {
+  width: 90px;
+}
+.ui-search {
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+// ── Native <select> — normalized appearance + inline chevron + dark options ──
+.ui-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--bg-card2);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font: inherit;
+  padding: 6px 24px 6px 8px;
+
+  option {
+    background: var(--bg-card2);
+    color: var(--text-primary);
+  }
+}
+
+// ── Tables ───────────────────────────────────────────────────────────────────
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+
+  th {
+    text-align: left;
+    font-size: var(--fs-micro);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+}
+// right-aligned, tabular-numeric cell/header
+.ui-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+// a clickable sortable header
+.ui-th-sort {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--text-secondary);
+  }
+}
+
+// ── Pager (markup lives in app-pager; layout here) ──────────────────────────
+.ui-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+  font-size: var(--fs-label);
+  color: var(--text-muted);
+}
+.ui-pager__size {
+  margin-left: auto;
+}
+
+// ── Cards + panels ───────────────────────────────────────────────────────────
+.ui-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card);
+  padding: 14px 18px;
+}
+// lighter inset block (key/slot tables, sub-panels)
+.ui-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  padding: 10px 14px;
+}
+
+// ── Chips / badges / dots ────────────────────────────────────────────────────
+// solid-fill colored tag — set the colour inline (style.background)
+.ui-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  color: #0b0b0f;
+  font-weight: 700;
+  font-size: var(--fs-micro);
+}
+// outlined pill — semantic colour set inline (style.color/border-color or data-*)
+.ui-badge {
+  display: inline-block;
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: var(--text-muted);
+}
+.ui-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+// ── Messages (flash lines) ───────────────────────────────────────────────────
+.ui-msg {
+  color: #22c55e;
+
+  &.ui-msg--err {
+    color: var(--accent-red);
+  }
+}
+
+// ── Section heading + toolbar + action row ───────────────────────────────────
+.ui-h3 {
+  margin: 0 0 8px;
+  color: var(--kvk-accent);
+}
+.ui-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ui-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ui-muted {
+  color: var(--text-muted);
+}

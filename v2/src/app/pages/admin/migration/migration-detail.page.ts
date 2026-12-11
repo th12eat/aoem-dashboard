@@ -47,36 +47,36 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
 
     <main class="md">
       @if (loading()) {
-        <p class="md-muted">Loading…</p>
+        <p class="ui-muted">Loading…</p>
       } @else if (error()) {
         <p class="md-err">{{ error() }}</p>
       } @else if (migration(); as m) {
-        @if (msg()) { <p class="md-msg" [class.err]="msgErr()">{{ msg() }}</p> }
+        @if (msg()) { <p class="ui-msg" [class.ui-msg--err]="msgErr()">{{ msg() }}</p> }
 
         <!-- KEY + slots over/under, side by side -->
         <div class="md-tables">
-          <section class="md-panel">
+          <section class="ui-panel">
             <div class="md-panel-head">
-              <h3 class="md-h3">Power tiers</h3>
+              <h3 class="ui-h3">Power tiers</h3>
               @if (canManage()) {
-                <button type="button" class="md-btn sm ghost" (click)="toggleTierEdit()">{{ editingTiers() ? 'Done' : 'Edit' }}</button>
+                <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="toggleTierEdit()">{{ editingTiers() ? 'Done' : 'Edit' }}</button>
               }
             </div>
             <table class="md-key">
-              <thead><tr><th class="md-num">Slots</th><th>Tier</th><th>Floor</th><th class="md-num">Ceiling</th></tr></thead>
+              <thead><tr><th class="ui-num">Slots</th><th>Tier</th><th>Floor</th><th class="ui-num">Ceiling</th></tr></thead>
               <tbody>
                 @for (t of tiers(); track t.key) {
                   <tr>
-                    <td class="md-num">
+                    <td class="ui-num">
                       @if (editingTiers()) {
-                        <input class="md-in md-in-sm" type="number" min="0" [value]="slotDraft()[t.key] ?? ''" (input)="setSlots(t.key, val($event))" />
+                        <input class="ui-input ui-input--sm" type="number" min="0" [value]="slotDraft()[t.key] ?? ''" (input)="setSlots(t.key, val($event))" />
                       } @else { {{ t.slots }} }
                     </td>
-                    <td><span class="md-chip" [style.background]="t.color">{{ t.label }}</span></td>
-                    <td class="md-muted">{{ floorOf(t) }}</td>
-                    <td class="md-num">
+                    <td><span class="ui-chip" [style.background]="t.color">{{ t.label }}</span></td>
+                    <td class="ui-muted">{{ floorOf(t) }}</td>
+                    <td class="ui-num">
                       @if (editingTiers() && t.ceiling !== null) {
-                        <input class="md-in md-in-sm" type="number" [value]="ceilDraft()[t.key] ?? ''" (input)="setCeil(t.key, val($event))" />
+                        <input class="ui-input ui-input--sm" type="number" [value]="ceilDraft()[t.key] ?? ''" (input)="setCeil(t.key, val($event))" />
                       } @else { {{ t.ceiling === null ? '∞' : fmt(t.ceiling) }} }
                     </td>
                   </tr>
@@ -84,25 +84,25 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
               </tbody>
             </table>
             @if (editingTiers()) {
-              <div class="md-actions">
-                <button type="button" class="md-btn sm" (click)="saveTiers()" [disabled]="busy()">Save tiers</button>
-                <button type="button" class="md-btn sm ghost" (click)="cancelTierEdit()">Cancel</button>
+              <div class="ui-actions">
+                <button type="button" class="ui-btn ui-btn--sm" (click)="saveTiers()" [disabled]="busy()">Save tiers</button>
+                <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="cancelTierEdit()">Cancel</button>
               </div>
             }
           </section>
 
-          <section class="md-panel">
-            <h3 class="md-h3">Slots (selected set)</h3>
+          <section class="ui-panel">
+            <h3 class="ui-h3">Slots (selected set)</h3>
             <table class="md-key">
-              <thead><tr><th class="md-num">Slots</th><th>Tier</th><th class="md-num">All</th><th class="md-num">Selected</th><th class="md-num">+/-</th></tr></thead>
+              <thead><tr><th class="ui-num">Slots</th><th>Tier</th><th class="ui-num">All</th><th class="ui-num">Selected</th><th class="ui-num">+/-</th></tr></thead>
               <tbody>
                 @for (t of tiers(); track t.key) {
                   <tr [class.md-over]="overBy()[t.key] < 0">
-                    <td class="md-num">{{ t.slots }}</td>
-                    <td><span class="md-chip" [style.background]="t.color">{{ t.label }}</span></td>
-                    <td class="md-num md-muted">{{ allBy()[t.key] }}</td>
-                    <td class="md-num">{{ usedBy()[t.key] }}</td>
-                    <td class="md-num" [class.md-neg]="overBy()[t.key] < 0" [class.md-pos]="overBy()[t.key] > 0">
+                    <td class="ui-num">{{ t.slots }}</td>
+                    <td><span class="ui-chip" [style.background]="t.color">{{ t.label }}</span></td>
+                    <td class="ui-num ui-muted">{{ allBy()[t.key] }}</td>
+                    <td class="ui-num">{{ usedBy()[t.key] }}</td>
+                    <td class="ui-num" [class.md-neg]="overBy()[t.key] < 0" [class.md-pos]="overBy()[t.key] > 0">
                       {{ overBy()[t.key] > 0 ? '+' : '' }}{{ overBy()[t.key] }}{{ overBy()[t.key] < 0 ? ' ⚠' : '' }}
                     </td>
                   </tr>
@@ -115,7 +115,7 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
         <!-- Selection: which rows count toward the slots table above. Selected
              rows are tinted in the list; pick whole groups or individual rows. -->
         <section class="md-groupsel">
-          <span class="md-muted">Counting toward slots: <strong>{{ selectedCount() }}</strong> selected</span>
+          <span class="ui-muted">Counting toward slots: <strong>{{ selectedCount() }}</strong> selected</span>
           @for (g of groups(); track g.id) {
             <span class="md-grouppill-wrap">
               <button type="button" class="md-grouppill" [class.on]="groupFullySelected(g.id)" [style.border-color]="g.color || null" (click)="toggleGroup(g.id)">
@@ -127,10 +127,10 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
             </span>
           }
           @if (canManage()) {
-            <button type="button" class="md-btn sm ghost" (click)="selectAll()">Select all</button>
+            <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="selectAll()">Select all</button>
           }
           @if (selectedCount() > 0) {
-            <button type="button" class="md-btn sm ghost" (click)="clearSelection()">Clear</button>
+            <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="clearSelection()">Clear</button>
           }
         </section>
 
@@ -139,14 +139,14 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
           <section class="md-groupmgr">
             <div class="md-groupmgr-row">
               <span class="md-f-lbl">Group</span>
-              <input class="md-in md-in-grp" [value]="gmName()" (input)="gmName.set(val($event))" />
+              <input class="ui-input md-in-grp" [value]="gmName()" (input)="gmName.set(val($event))" />
               <input class="md-color" type="color" [value]="gmColor()" (change)="gmColor.set(val($event))" />
-              <button type="button" class="md-btn sm" (click)="saveGroupMeta()" [disabled]="busy()">Rename / recolor</button>
-              <button type="button" class="md-btn sm ghost" (click)="selectGroupMembers(mgId)">Select members</button>
-              <button type="button" class="md-btn sm danger" (click)="disbandGroup(mgId)" [disabled]="busy()">Disband</button>
-              <button type="button" class="md-btn sm ghost" (click)="closeGroupManager()">Close</button>
+              <button type="button" class="ui-btn ui-btn--sm" (click)="saveGroupMeta()" [disabled]="busy()">Rename / recolor</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="selectGroupMembers(mgId)">Select members</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--danger" (click)="disbandGroup(mgId)" [disabled]="busy()">Disband</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="closeGroupManager()">Close</button>
             </div>
-            <p class="md-muted md-groupmgr-hint">
+            <p class="ui-muted md-groupmgr-hint">
               Add people: select rows &amp; click Group. Remove one: select the row &amp; click Ungroup (or edit the row).
             </p>
           </section>
@@ -154,19 +154,19 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
 
         <!-- Toolbar: import + bulk actions -->
         @if (canManage()) {
-          <div class="md-toolbar">
-            <label class="md-import">
+          <div class="ui-toolbar">
+            <label class="ui-btn ui-btn--sm">
               📄 Import CSV
               <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
             </label>
             <app-import-info title="Migration recruits" templateName="migration-recruits-template" [columns]="importColumns" />
-            <button type="button" class="md-btn sm" (click)="addBlankRow()" [disabled]="busy()">+ Add row</button>
+            <button type="button" class="ui-btn ui-btn--sm" (click)="addBlankRow()" [disabled]="busy()">+ Add row</button>
             @if (selectedCount() > 0) {
               <span class="md-sel-n">{{ selectedCount() }} selected — edit:</span>
-              <input class="md-in md-in-grp" [value]="bulkGroup()" (input)="bulkGroup.set(val($event))" placeholder="group name" />
+              <input class="ui-input md-in-grp" [value]="bulkGroup()" (input)="bulkGroup.set(val($event))" placeholder="group name" />
               <input class="md-color" type="color" [value]="bulkColor()" (change)="bulkColor.set(val($event))" />
-              <button type="button" class="md-btn sm" (click)="applyGroup()" [disabled]="busy()">Group</button>
-              <button type="button" class="md-btn sm" (click)="ungroupSelected()" [disabled]="busy()">Ungroup</button>
+              <button type="button" class="ui-btn ui-btn--sm" (click)="applyGroup()" [disabled]="busy()">Group</button>
+              <button type="button" class="ui-btn ui-btn--sm" (click)="ungroupSelected()" [disabled]="busy()">Ungroup</button>
               <span class="md-swatches" title="Set status">
                 @for (s of statuses; track s) {
                   <button type="button" class="md-swatch" [class.on]="bulkStatus() === s" (click)="bulkStatus.set(s)" [title]="statusLabel(s)">
@@ -178,32 +178,32 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                   </button>
                 }
               </span>
-              <button type="button" class="md-btn sm" (click)="applyStatus()" [disabled]="busy()">Set status</button>
-              <button type="button" class="md-btn sm danger" (click)="deleteSelected()" [disabled]="busy()">Delete</button>
+              <button type="button" class="ui-btn ui-btn--sm" (click)="applyStatus()" [disabled]="busy()">Set status</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--danger" (click)="deleteSelected()" [disabled]="busy()">Delete</button>
             }
             @if (migration()!.status === 'live') {
-              <button type="button" class="md-btn sm ghost md-complete" (click)="complete()" [disabled]="busy()">Mark complete</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost md-complete" (click)="complete()" [disabled]="busy()">Mark complete</button>
             }
           </div>
         }
 
         <!-- Recruits table (per-row Edit opens an inline panel just below the row) -->
         @if (recruits().length === 0) {
-          <p class="md-muted">No recruits yet. {{ canManage() ? 'Add a row or import a CSV.' : '' }}</p>
+          <p class="ui-muted">No recruits yet. {{ canManage() ? 'Add a row or import a CSV.' : '' }}</p>
         } @else {
-          <table class="md-tbl">
+          <table class="ui-table">
             <thead>
               <tr>
                 @if (canManage()) { <th></th> }
-                <th class="md-sortable" (click)="sortBy('name')">Name{{ sortArrow('name') }}</th>
-                <th class="md-sortable" (click)="sortBy('server')">Server{{ sortArrow('server') }}</th>
-                <th class="md-num md-sortable" (click)="sortBy('power')">Power{{ sortArrow('power') }}</th>
-                <th class="md-num md-sortable" (click)="sortBy('merit')">Merit{{ sortArrow('merit') }}</th>
-                <th class="md-num md-sortable" (click)="sortBy('mp')">M:P{{ sortArrow('mp') }}</th>
-                <th class="md-sortable" (click)="sortBy('tier')">Tier{{ sortArrow('tier') }}</th>
-                <th class="md-sortable" (click)="sortBy('projected')">Projected{{ sortArrow('projected') }}</th>
-                <th class="md-sortable" (click)="sortBy('group')">Group{{ sortArrow('group') }}</th>
-                <th class="md-sortable" (click)="sortBy('status')">Status{{ sortArrow('status') }}</th>
+                <th class="ui-th-sort" (click)="sortBy('name')">Name{{ sortArrow('name') }}</th>
+                <th class="ui-th-sort" (click)="sortBy('server')">Server{{ sortArrow('server') }}</th>
+                <th class="ui-num ui-th-sort" (click)="sortBy('power')">Power{{ sortArrow('power') }}</th>
+                <th class="ui-num ui-th-sort" (click)="sortBy('merit')">Merit{{ sortArrow('merit') }}</th>
+                <th class="ui-num ui-th-sort" (click)="sortBy('mp')">M:P{{ sortArrow('mp') }}</th>
+                <th class="ui-th-sort" (click)="sortBy('tier')">Tier{{ sortArrow('tier') }}</th>
+                <th class="ui-th-sort" (click)="sortBy('projected')">Projected{{ sortArrow('projected') }}</th>
+                <th class="ui-th-sort" (click)="sortBy('group')">Group{{ sortArrow('group') }}</th>
+                <th class="ui-th-sort" (click)="sortBy('status')">Status{{ sortArrow('status') }}</th>
                 <th>Note</th>
                 @if (canManage()) { <th></th> }
               </tr>
@@ -216,17 +216,17 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                   }
                   <td>{{ r.name }}</td>
                   <td class="md-val">{{ r.server_number !== null && r.server_number !== undefined ? '#' + r.server_number : '—' }}</td>
-                  <td class="md-num">{{ stat(r.power) }}</td>
-                  <td class="md-num">{{ stat(r.merit) }}</td>
-                  <td class="md-num">{{ mp(r) }}</td>
+                  <td class="ui-num">{{ stat(r.power) }}</td>
+                  <td class="ui-num">{{ stat(r.merit) }}</td>
+                  <td class="ui-num">{{ mp(r) }}</td>
                   <td>
-                    @if (tierOf(r); as tk) { <span class="md-chip sm" [style.background]="tierColor(tk)">{{ tierLabel(tk) }}</span> }
-                    @else { <span class="md-muted">—</span> }
+                    @if (tierOf(r); as tk) { <span class="ui-chip md-chip-sm" [style.background]="tierColor(tk)">{{ tierLabel(tk) }}</span> }
+                    @else { <span class="ui-muted">—</span> }
                   </td>
                   <td class="md-val">{{ r.projected_alliance || '—' }}</td>
                   <td>
-                    @if (r.group_name) { <span class="md-chip sm" [style.background]="r.group_color || '#555'">{{ r.group_name }}</span> }
-                    @else { <span class="md-muted">—</span> }
+                    @if (r.group_name) { <span class="ui-chip md-chip-sm" [style.background]="r.group_color || '#555'">{{ r.group_name }}</span> }
+                    @else { <span class="ui-muted">—</span> }
                   </td>
                   <td>
                     <span class="md-status" [title]="statusLabel(r.status)">
@@ -240,11 +240,11 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                   <td class="md-note">
                     @if (r.note) {
                       <button type="button" class="md-notebtn" (click)="toggleNote(r.id)">{{ expandedNote() === r.id ? 'hide' : 'note' }}</button>
-                    } @else { <span class="md-muted">—</span> }
+                    } @else { <span class="ui-muted">—</span> }
                   </td>
                   @if (canManage()) {
                     <td class="md-row-actions">
-                      <button type="button" class="md-btn sm ghost" (click)="editingRow()?.id === r.id ? cancelRowEdit() : startRowEdit(r)">
+                      <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="editingRow()?.id === r.id ? cancelRowEdit() : startRowEdit(r)">
                         {{ editingRow()?.id === r.id ? 'Close' : 'Edit' }}
                       </button>
                     </td>
@@ -258,36 +258,36 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                     <td [attr.colspan]="canManage() ? 12 : 10">
                       <div class="md-editpanel">
                         <div class="md-editgrid">
-                          <label class="md-f"><span>Name</span><input class="md-in" [value]="eName()" (input)="eName.set(val($event))" /></label>
-                          <label class="md-f"><span>Alliance</span><input class="md-in" [value]="eAlliance()" (input)="eAlliance.set(val($event))" /></label>
-                          <label class="md-f"><span>Server</span><input class="md-in" [value]="eServer()" (input)="eServer.set(val($event))" placeholder="Era #8" /></label>
+                          <label class="md-f"><span>Name</span><input class="ui-input" [value]="eName()" (input)="eName.set(val($event))" /></label>
+                          <label class="md-f"><span>Alliance</span><input class="ui-input" [value]="eAlliance()" (input)="eAlliance.set(val($event))" /></label>
+                          <label class="md-f"><span>Server</span><input class="ui-input" [value]="eServer()" (input)="eServer.set(val($event))" placeholder="Era #8" /></label>
                           <label class="md-f">
                             <span>Power {{ ePowerPreview() ? '→ ' + ePowerPreview() : '' }}</span>
-                            <input class="md-in" [value]="ePower()" (input)="ePower.set(val($event))" placeholder="1.2B · 442 · 450,000,000" />
+                            <input class="ui-input" [value]="ePower()" (input)="ePower.set(val($event))" placeholder="1.2B · 442 · 450,000,000" />
                           </label>
                           <label class="md-f">
                             <span>Merit {{ eMeritPreview() ? '→ ' + eMeritPreview() : '' }}</span>
-                            <input class="md-in" [value]="eMerit()" (input)="eMerit.set(val($event))" placeholder="100 · 1.2B · 1,000" />
+                            <input class="ui-input" [value]="eMerit()" (input)="eMerit.set(val($event))" placeholder="100 · 1.2B · 1,000" />
                           </label>
                           <label class="md-f">
                             <span>Projected alliance</span>
-                            <select class="md-in" [value]="projectedSelect()" (change)="setProjected(val($event))">
+                            <select class="ui-select" [value]="projectedSelect()" (change)="setProjected(val($event))">
                               <option value="">—</option>
                               @for (a of alliances(); track a.id) { <option [value]="a.tag">{{ a.tag }} · {{ a.name }}</option> }
                               <option value="__other__">Other…</option>
                             </select>
                           </label>
                           @if (projectedSelect() === '__other__') {
-                            <label class="md-f"><span>Projected (other)</span><input class="md-in" [value]="eProjected()" (input)="eProjected.set(val($event))" placeholder="alliance" /></label>
+                            <label class="md-f"><span>Projected (other)</span><input class="ui-input" [value]="eProjected()" (input)="eProjected.set(val($event))" placeholder="alliance" /></label>
                           }
                           <label class="md-f">
                             <span>Group</span>
                             <span class="md-f-row">
-                              <input class="md-in" [value]="eGroup()" (input)="eGroup.set(val($event))" placeholder="group name" />
+                              <input class="ui-input" [value]="eGroup()" (input)="eGroup.set(val($event))" placeholder="group name" />
                               <input class="md-color" type="color" [value]="eGroupColor()" (change)="eGroupColor.set(val($event))" />
                             </span>
                           </label>
-                          <label class="md-f md-f-wide"><span>Note</span><textarea class="md-in md-ta" [value]="eNote()" (input)="eNote.set(val($event))" rows="2"></textarea></label>
+                          <label class="md-f md-f-wide"><span>Note</span><textarea class="ui-input md-ta" [value]="eNote()" (input)="eNote.set(val($event))" rows="2"></textarea></label>
                           <div class="md-f md-f-wide">
                             <span class="md-f-lbl">Status</span>
                             <span class="md-swatches">
@@ -301,9 +301,9 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                             </span>
                           </div>
                         </div>
-                        <div class="md-actions">
-                          <button type="button" class="md-btn sm" (click)="saveRowEdit()" [disabled]="busy()">Save</button>
-                          <button type="button" class="md-btn sm ghost" (click)="cancelRowEdit()">Cancel</button>
+                        <div class="ui-actions">
+                          <button type="button" class="ui-btn ui-btn--sm" (click)="saveRowEdit()" [disabled]="busy()">Save</button>
+                          <button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" (click)="cancelRowEdit()">Cancel</button>
                         </div>
                       </div>
                     </td>
@@ -321,24 +321,20 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
       :host { display: block; }
       .md { max-width: var(--w-content); margin: 0 auto; padding: 16px 20px 48px; }
       .md-back { color: var(--text-muted); text-decoration: none; }
-      .md-muted { color: var(--text-muted); }
       .md-err { color: var(--accent-red); }
-      .md-msg { color: #22c55e; }
-      .md-msg.err { color: var(--accent-red); }
       .md-live { color: #22c55e; }
-      .md-h3 { margin: 0 0 6px; color: var(--kvk-accent); }
       .md-tables { display: flex; gap: 16px; flex-wrap: wrap; }
-      .md-panel { flex: 1; min-width: 280px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); padding: 10px 14px; }
+      .ui-panel { flex: 1; min-width: 280px; }
       .md-panel-head { display: flex; align-items: center; justify-content: space-between; }
+      /* compact key/slot tables (denser than the shared .ui-table) */
       .md-key { width: 100%; border-collapse: collapse; font-size: var(--fs-label); }
       .md-key th { text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
       .md-key td { padding: 4px 6px; border-bottom: 1px solid var(--border); }
-      .md-num { text-align: right; font-variant-numeric: tabular-nums; }
+      .md-key .ui-num { text-align: right; font-variant-numeric: tabular-nums; }
       .md-neg { color: var(--accent-red); font-weight: 700; }
       .md-pos { color: #22c55e; }
       .md-over { background: color-mix(in srgb, var(--accent-red) 8%, transparent); }
-      .md-chip { display: inline-block; padding: 1px 8px; border-radius: 6px; color: #0b0b0f; font-weight: 700; font-size: var(--fs-micro); }
-      .md-chip.sm { font-size: 10px; padding: 1px 6px; }
+      .md-chip-sm { font-size: 10px; padding: 1px 6px; }
       .md-groupsel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
       .md-grouppill { cursor: pointer; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card2); color: var(--text-secondary); font: inherit; font-size: var(--fs-label); padding: 3px 11px; }
       .md-grouppill.on { background: color-mix(in srgb, var(--kvk-accent) 14%, transparent); color: var(--text-primary); border-color: var(--kvk-accent); }
@@ -348,36 +344,15 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
       .md-groupmgr { border: 1px solid var(--kvk-accent); border-radius: 10px; background: color-mix(in srgb, var(--kvk-accent) 5%, transparent); padding: 10px 12px; margin-bottom: 12px; }
       .md-groupmgr-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       .md-groupmgr-hint { margin: 8px 0 0; font-size: var(--fs-micro); }
-      .md-sep { margin-left: 4px; }
-      .md-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-      .md-import { cursor: pointer; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card2); color: var(--text-primary); padding: 5px 11px; font-size: var(--fs-label); }
       .md-sel-n { color: var(--text-secondary); font-size: var(--fs-label); margin-left: 6px; }
       .md-complete { margin-left: auto; }
-      .md-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-label); }
-      .md-tbl th { text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 5px 8px; border-bottom: 1px solid var(--border); }
-      .md-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
-      .md-sortable:hover { color: var(--text-secondary); }
-      .md-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); }
       .md-val { color: var(--text-secondary); }
       .md-sel { background: color-mix(in srgb, var(--kvk-accent) 10%, transparent); }
       .md-dot { display: inline-block; width: 9px; height: 9px; border-radius: 999px; margin-right: 5px; vertical-align: middle; }
       .md-note { text-align: center; }
-      .md-notebtn, .md-notebox { font: inherit; }
-      .md-notebtn { cursor: pointer; background: var(--bg-card2); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 2px 8px; font-size: var(--fs-micro); }
+      .md-notebtn { cursor: pointer; background: var(--bg-card2); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 2px 8px; font: inherit; font-size: var(--fs-micro); }
       .md-noterow td { background: var(--bg-card); }
-      .md-notebox { padding: 6px 8px; white-space: pre-wrap; color: var(--text-secondary); }
-      .md-in { background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: inherit; padding: 4px 6px; }
-      select.md-in {
-        appearance: none; -webkit-appearance: none;
-        background-color: var(--bg-card2);
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/></svg>");
-        background-repeat: no-repeat;
-        background-position: right 8px center;
-        padding-right: 24px;
-      }
-      select.md-in option { background: var(--bg-card2); color: var(--text-primary); }
-      .md-in-sm { width: 90px; }
-      .md-in-xs { width: 110px; }
+      .md-notebox { padding: 6px 8px; white-space: pre-wrap; color: var(--text-secondary); font: inherit; }
       .md-in-grp { width: 120px; }
       .md-color { width: 36px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; padding: 0; }
       .md-check { font-weight: 900; font-size: 13px; line-height: 1; }
@@ -394,15 +369,9 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
       .md-f > span, .md-f-lbl { color: var(--text-muted); font-size: var(--fs-micro); }
       .md-f-wide { grid-column: 1 / -1; }
       .md-f-row { display: flex; gap: 6px; }
-      .md-f-row .md-in { flex: 1; }
-      .md-ta { resize: vertical; }
+      .md-f-row .ui-input { flex: 1; }
+      .md-ta { resize: vertical; width: 100%; }
       .md-row-actions { white-space: nowrap; text-align: right; }
-      .md-actions { display: flex; gap: 8px; margin-top: 8px; }
-      .md-btn { cursor: pointer; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card2); color: var(--text-primary); font: inherit; padding: 5px 11px; }
-      .md-btn.sm { padding: 3px 9px; font-size: var(--fs-label); }
-      .md-btn.ghost { background: transparent; color: var(--text-muted); }
-      .md-btn.danger { color: var(--accent-red); border-color: var(--accent-red-dim); }
-      .md-btn:disabled { opacity: 0.5; cursor: default; }
       @keyframes md-blink { 0%, 100% { background: color-mix(in srgb, var(--accent-red) 22%, transparent); } 50% { background: transparent; } }
       .md-blink { animation: md-blink 1.1s ease-in-out infinite; }
       @media (prefers-reduced-motion: reduce) { .md-blink { animation: none; background: color-mix(in srgb, var(--accent-red) 16%, transparent); } }
