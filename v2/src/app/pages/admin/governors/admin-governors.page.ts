@@ -122,8 +122,10 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
                     <td>
                       @if (canManage() && mergeMode()) {
                         <input type="checkbox" class="gv-check" [checked]="selected().has(g.id)" (change)="toggleSel(g.id)" />
+                        {{ g.name }}
+                      } @else {
+                        <a class="gv-namelink" [routerLink]="['/admin/governors', g.id]">{{ g.name }}</a>
                       }
-                      {{ g.name }}
                     </td>
                     <td class="gv-val">{{ g.alliance || '—' }}</td>
                     <td class="gv-val">#{{ g.server_number }}</td>
@@ -215,6 +217,8 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
       .gv-val { color: var(--text-secondary); }
       .gv-sel { background: color-mix(in srgb, var(--kvk-accent) 10%, transparent); }
       .gv-check { margin-right: 6px; }
+      .gv-namelink { color: var(--text-primary); text-decoration: none; border-bottom: 1px dotted var(--border); }
+      .gv-namelink:hover { color: var(--kvk-accent); border-bottom-color: var(--kvk-accent); }
       .gv-num[data-mp='hi'] { color: #22c55e; }
       .gv-num[data-mp='mid'] { color: #f5b942; }
       .gv-num[data-mp='lo'] { color: var(--accent-red); }
