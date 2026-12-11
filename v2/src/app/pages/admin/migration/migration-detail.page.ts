@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ACCESS } from '@core/access/access.service';
 import { MigrationStore } from '@core/migration/migration.store';
+import { MemberProfileStore } from '@core/member/member-profile.store';
+import { type Alliance } from '@core/member/member-profile.schema';
 import {
   orderedTiers,
   tierForPower,
@@ -18,8 +20,8 @@ import { parseStat } from '@shared/utils/stat-input';
 import { formatRoster } from '@shared/utils/numeric';
 import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
 
-const UNGROUPED = '__ungrouped__';
-type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' | 'tier' | 'projected' | 'group' | 'status'; // sentinel group id for rows with no group
+const UNGROUPED = '__ungrouped__'; // sentinel group id for rows with no group
+type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' | 'tier' | 'projected' | 'group' | 'status';
 
 /**
  * Migration detail — the working surface for one migration:
@@ -92,14 +94,14 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
           <section class="md-panel">
             <h3 class="md-h3">Slots (selected set)</h3>
             <table class="md-key">
-              <thead><tr><th>Tier</th><th class="md-num">All</th><th class="md-num">Selected</th><th class="md-num">Slots</th><th class="md-num">+/-</th></tr></thead>
+              <thead><tr><th class="md-num">Slots</th><th>Tier</th><th class="md-num">All</th><th class="md-num">Selected</th><th class="md-num">+/-</th></tr></thead>
               <tbody>
                 @for (t of tiers(); track t.key) {
                   <tr [class.md-over]="overBy()[t.key] < 0">
+                    <td class="md-num">{{ t.slots }}</td>
                     <td><span class="md-chip" [style.background]="t.color">{{ t.label }}</span></td>
                     <td class="md-num md-muted">{{ allBy()[t.key] }}</td>
                     <td class="md-num">{{ usedBy()[t.key] }}</td>
-                    <td class="md-num">{{ t.slots }}</td>
                     <td class="md-num" [class.md-neg]="overBy()[t.key] < 0" [class.md-pos]="overBy()[t.key] > 0">
                       {{ overBy()[t.key] > 0 ? '+' : '' }}{{ overBy()[t.key] }}{{ overBy()[t.key] < 0 ? ' ⚠' : '' }}
                     </td>
@@ -194,7 +196,6 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
               <tr>
                 @if (canManage()) { <th></th> }
                 <th class="md-sortable" (click)="sortBy('name')">Name{{ sortArrow('name') }}</th>
-                <th class="md-sortable" (click)="sortBy('alliance')">Alliance{{ sortArrow('alliance') }}</th>
                 <th class="md-sortable" (click)="sortBy('server')">Server{{ sortArrow('server') }}</th>
                 <th class="md-num md-sortable" (click)="sortBy('power')">Power{{ sortArrow('power') }}</th>
                 <th class="md-num md-sortable" (click)="sortBy('merit')">Merit{{ sortArrow('merit') }}</th>
@@ -214,7 +215,6 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                     <td><input type="checkbox" [checked]="isSelected(r)" (change)="toggleRow(r.id)" title="Select (counts toward slots + bulk-edit target)" /></td>
                   }
                   <td>{{ r.name }}</td>
-                  <td class="md-val">{{ r.alliance || '—' }}</td>
                   <td class="md-val">{{ r.server_number !== null && r.server_number !== undefined ? '#' + r.server_number : '—' }}</td>
                   <td class="md-num">{{ stat(r.power) }}</td>
                   <td class="md-num">{{ stat(r.merit) }}</td>
@@ -251,11 +251,11 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                   }
                 </tr>
                 @if (expandedNote() === r.id && r.note) {
-                  <tr class="md-noterow"><td [attr.colspan]="canManage() ? 13 : 11"><div class="md-notebox">{{ r.note }}</div></td></tr>
+                  <tr class="md-noterow"><td [attr.colspan]="canManage() ? 12 : 10"><div class="md-notebox">{{ r.note }}</div></td></tr>
                 }
                 @if (editingRow()?.id === r.id) {
                   <tr class="md-editrow">
-                    <td [attr.colspan]="canManage() ? 13 : 11">
+                    <td [attr.colspan]="canManage() ? 12 : 10">
                       <div class="md-editpanel">
                         <div class="md-editgrid">
                           <label class="md-f"><span>Name</span><input class="md-in" [value]="eName()" (input)="eName.set(val($event))" /></label>
@@ -269,7 +269,17 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
                             <span>Merit {{ eMeritPreview() ? '→ ' + eMeritPreview() : '' }}</span>
                             <input class="md-in" [value]="eMerit()" (input)="eMerit.set(val($event))" placeholder="100 · 1.2B · 1,000" />
                           </label>
-                          <label class="md-f"><span>Projected alliance</span><input class="md-in" [value]="eProjected()" (input)="eProjected.set(val($event))" /></label>
+                          <label class="md-f">
+                            <span>Projected alliance</span>
+                            <select class="md-in" [value]="projectedSelect()" (change)="setProjected(val($event))">
+                              <option value="">—</option>
+                              @for (a of alliances(); track a.id) { <option [value]="a.tag">{{ a.tag }} · {{ a.name }}</option> }
+                              <option value="__other__">Other…</option>
+                            </select>
+                          </label>
+                          @if (projectedSelect() === '__other__') {
+                            <label class="md-f"><span>Projected (other)</span><input class="md-in" [value]="eProjected()" (input)="eProjected.set(val($event))" placeholder="alliance" /></label>
+                          }
                           <label class="md-f">
                             <span>Group</span>
                             <span class="md-f-row">
@@ -392,8 +402,12 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
 })
 export class MigrationDetailPage {
   private readonly store = inject(MigrationStore);
+  private readonly members = inject(MemberProfileStore);
   private readonly access = inject(ACCESS);
   private readonly route = inject(ActivatedRoute);
+
+  /** Curated server/super_admin alliance list (for the Projected dropdown). */
+  protected readonly alliances = signal<Alliance[]>([]);
 
   protected readonly statuses = RECRUIT_STATUSES;
   protected readonly canManage = computed(() => this.access.can('manage-migration'));
@@ -455,6 +469,13 @@ export class MigrationDetailPage {
   protected readonly ePower = signal('');
   protected readonly eMerit = signal('');
   protected readonly eProjected = signal('');
+  /** Which option the Projected <select> shows: a curated tag, '' (none), or
+   * '__other__' when the stored value isn't one of the curated alliances. */
+  protected readonly projectedSelect = computed(() => {
+    const v = this.eProjected().trim();
+    if (!v) return '';
+    return this.alliances().some(a => a.tag === v) ? v : '__other__';
+  });
   protected readonly eGroup = signal('');
   protected readonly eGroupColor = signal('#8b5cf6');
   protected readonly eStatus = signal<RecruitStatus>('hopeful');
@@ -533,6 +554,12 @@ export class MigrationDetailPage {
 
   protected val(e: Event): string {
     return (e.target as HTMLInputElement | HTMLSelectElement).value;
+  }
+  /** Projected <select> → stored value: a tag is stored verbatim; 'Other' clears
+   * so the free-text input takes over; '' clears. */
+  protected setProjected(v: string): void {
+    if (v === '__other__') this.eProjected.set('');
+    else this.eProjected.set(v);
   }
   protected fmt(n: number): string {
     return formatRoster(n);
@@ -711,6 +738,11 @@ export class MigrationDetailPage {
       if (!m) { this.error.set('Migration not found.'); return; }
       this.migration.set(m);
       this.recruits.set(await this.store.listRecruits(this.id));
+      try {
+        this.alliances.set(await this.members.listAlliances());
+      } catch {
+        /* non-fatal — the Projected field falls back to free text */
+      }
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Failed to load migration.');
     } finally {

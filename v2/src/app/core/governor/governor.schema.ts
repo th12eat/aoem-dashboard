@@ -28,6 +28,17 @@ export interface GovernorUpsertRow {
   source?: string | null;
 }
 
+/** One appearance of a player in a past KvK roster (for the detail view). */
+export interface GovernorAppearance {
+  eventSlug: string;
+  eventTitle: string;
+  date: string | null;
+  rank: number | null;
+  alliance: string | null;
+  power: number | null;
+  merit: number | null;
+}
+
 /** Merit:Power ratio as a percentage (0 when power missing/zero). */
 export function meritPowerPct(power: number | null | undefined, merit: number | null | undefined): number {
   if (!power || !merit) return 0;

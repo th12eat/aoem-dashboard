@@ -1,7 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '@core/services/supabase.service';
 import { normalizeEventData } from '@core/services/normalize-event-data';
-import { GovernorSchema, parseServerNumber, type Governor, type GovernorUpsertRow } from './governor.schema';
+import {
+  GovernorSchema,
+  parseServerNumber,
+  type Governor,
+  type GovernorAppearance,
+  type GovernorUpsertRow,
+} from './governor.schema';
 
 /**
  * Governor Database store. Reads the flat `governors` table (strategist+ RLS)
@@ -13,6 +19,72 @@ import { GovernorSchema, parseServerNumber, type Governor, type GovernorUpsertRo
 @Injectable({ providedIn: 'root' })
 export class GovernorStore {
   private readonly supabase = inject(SupabaseService);
+
+  /** Load one governor by id (for the detail view). */
+  async get(id: string): Promise<Governor | null> {
+    const { data, error } = await this.supabase
+      .from('governors')
+      .select('id, name, server_number, alliance, power, merit, as_of, source')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? GovernorSchema.parse(data) : null;
+  }
+
+  /**
+   * A player's appearances across past KvKs — scans every event doc's rosters
+   * (ours + opponents) for a matching name on the given server. Read-only; this
+   * is the "stats over time" the detail view shows, since KvK docs are the only
+   * place historical snapshots live.
+   */
+  async listAppearances(name: string, serverNumber: number): Promise<GovernorAppearance[]> {
+    const target = name.trim().toLocaleLowerCase();
+    if (!target) return [];
+    const { data: events, error: evErr } = await this.supabase
+      .from('events')
+      .select('id, type_slug, start_date');
+    if (evErr) throw new Error(evErr.message);
+    const evList = (events ?? []) as { id: string; type_slug: string; start_date: string | null }[];
+    if (!evList.length) return [];
+
+    const { data: docs, error: dErr } = await this.supabase
+      .from('event_data')
+      .select('event_id, doc')
+      .in('event_id', evList.map(e => e.id));
+    if (dErr) throw new Error(dErr.message);
+    const metaBy = new Map(evList.map(e => [e.id, e] as const));
+
+    const out: GovernorAppearance[] = [];
+    for (const d of (docs ?? []) as { event_id: string; doc: unknown }[]) {
+      if (!d.doc) continue;
+      const ev = metaBy.get(d.event_id);
+      if (!ev) continue;
+      let data;
+      try {
+        data = normalizeEventData(d.doc);
+      } catch {
+        continue;
+      }
+      const rosters = [data.research?.ours, ...(data.research?.opponents ?? [])].filter(Boolean);
+      for (const roster of rosters) {
+        if (parseServerNumber(roster!.server) !== serverNumber) continue;
+        for (const p of roster!.players ?? []) {
+          if ((p.name ?? '').trim().toLocaleLowerCase() !== target) continue;
+          out.push({
+            eventSlug: ev.type_slug,
+            eventTitle: ev.type_slug,
+            date: ev.start_date,
+            rank: p.rank ?? null,
+            alliance: p.alliance?.trim() || null,
+            power: p.power?.value != null ? Math.round(p.power.value) : null,
+            merit: p.merits?.value != null ? Math.round(p.merits.value) : null,
+          });
+        }
+      }
+    }
+    // newest first
+    return out.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  }
 
   /** The full master list (parsed). Filtering/sorting/paging happen in the page. */
   async list(): Promise<Governor[]> {

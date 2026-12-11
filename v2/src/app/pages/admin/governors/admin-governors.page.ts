@@ -44,9 +44,18 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
               <input type="file" accept=".csv,text/csv" (change)="onCsvPicked($event)" hidden />
             </label>
             <app-import-info title="Governors" templateName="governors-template" [columns]="importColumns" />
+            @if (mergeMode()) {
+              <button type="button" class="gv-btn sm on" (click)="exitMergeMode()">✕ Cancel merge</button>
+            } @else {
+              <button type="button" class="gv-btn sm" (click)="startMergeMode()">Merge rows</button>
+            }
             <span class="gv-hint">
-              CSV import is additive (upsert on server # + name). KvK rosters, our accounts &amp; migration
-              recruits sync in automatically{{ syncing() ? ' — syncing…' : '' }}.
+              @if (mergeMode()) {
+                Pick two rows that are the same player — the newer one is kept, the other removed.
+              } @else {
+                CSV import is additive (upsert on server # + name). KvK rosters, our accounts &amp; migration
+                recruits sync in automatically{{ syncing() ? ' — syncing…' : '' }}.
+              }
             </span>
           </div>
 
@@ -111,10 +120,12 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
                     </td>
                   } @else {
                     <td>
-                      @if (canManage()) {
+                      @if (canManage() && mergeMode()) {
                         <input type="checkbox" class="gv-check" [checked]="selected().has(g.id)" (change)="toggleSel(g.id)" />
+                        {{ g.name }}
+                      } @else {
+                        <a class="gv-namelink" [routerLink]="['/admin/governors', g.id]">{{ g.name }}</a>
                       }
-                      {{ g.name }}
                     </td>
                     <td class="gv-val">{{ g.alliance || '—' }}</td>
                     <td class="gv-val">#{{ g.server_number }}</td>
@@ -123,8 +134,10 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
                     <td class="gv-num" [attr.data-mp]="mpBand(g)">{{ mpText(g) }}</td>
                     @if (canManage()) {
                       <td class="gv-row-actions">
-                        <button type="button" class="gv-btn sm ghost" (click)="startEdit(g)">Edit</button>
-                        <button type="button" class="gv-btn sm danger" (click)="remove(g)" [disabled]="busy()">Delete</button>
+                        @if (!mergeMode()) {
+                          <button type="button" class="gv-btn sm ghost" (click)="startEdit(g)">Edit</button>
+                          <button type="button" class="gv-btn sm danger" (click)="remove(g)" [disabled]="busy()">Delete</button>
+                        }
                       </td>
                     }
                   }
@@ -133,11 +146,11 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
             </tbody>
           </table>
 
-          @if (canManage() && selected().size === 2) {
+          @if (canManage() && mergeMode()) {
             <div class="gv-mergebar">
-              <span>2 rows selected.</span>
-              <button type="button" class="gv-btn sm" (click)="mergeSelected()" [disabled]="busy()">Merge (keep newer)</button>
-              <button type="button" class="gv-btn sm ghost" (click)="clearSel()">Clear</button>
+              <span>{{ selected().size }} of 2 rows selected{{ selected().size === 2 ? '' : ' — pick ' + (2 - selected().size) + ' more' }}.</span>
+              <button type="button" class="gv-btn sm" (click)="mergeSelected()" [disabled]="busy() || selected().size !== 2">Merge (keep newer)</button>
+              <button type="button" class="gv-btn sm ghost" (click)="exitMergeMode()">Cancel</button>
             </div>
           }
 
@@ -204,6 +217,8 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
       .gv-val { color: var(--text-secondary); }
       .gv-sel { background: color-mix(in srgb, var(--kvk-accent) 10%, transparent); }
       .gv-check { margin-right: 6px; }
+      .gv-namelink { color: var(--text-primary); text-decoration: none; border-bottom: 1px dotted var(--border); }
+      .gv-namelink:hover { color: var(--kvk-accent); border-bottom-color: var(--kvk-accent); }
       .gv-num[data-mp='hi'] { color: #22c55e; }
       .gv-num[data-mp='mid'] { color: #f5b942; }
       .gv-num[data-mp='lo'] { color: var(--accent-red); }
@@ -211,6 +226,7 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
       .gv-in-sm { width: 90px; }
       .gv-row-actions { white-space: nowrap; text-align: right; }
       .gv-btn { cursor: pointer; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card2); color: var(--text-primary); font: inherit; padding: 5px 11px; }
+      .gv-btn.on { border-color: var(--kvk-accent); color: var(--kvk-accent); }
       .gv-btn.sm { padding: 3px 9px; font-size: var(--fs-label); margin-left: 6px; }
       .gv-btn.ghost { background: transparent; color: var(--text-muted); }
       .gv-btn.danger { color: var(--accent-red); border-color: var(--accent-red-dim); }
@@ -275,6 +291,8 @@ export class AdminGovernorsPage {
     return [...list].sort((a, b) => dir * this.cmp(a, b, key));
   });
 
+  // merge mode: checkboxes only appear once the user opts into merging two rows
+  protected readonly mergeMode = signal(false);
   // selection (for merge) + dismissed duplicate pairs
   protected readonly selected = signal<Set<string>>(new Set());
   private readonly dismissed = signal<Set<string>>(new Set());
@@ -369,15 +387,22 @@ export class AdminGovernorsPage {
     return this.sortDir() === 'asc' ? ' ▲' : ' ▼';
   }
 
-  // ── selection ──
+  // ── merge mode + selection ──
+  /** Enter merge mode: reveals row checkboxes to pick two rows to merge. */
+  protected startMergeMode(): void {
+    this.mergeMode.set(true);
+    this.selected.set(new Set());
+  }
+  /** Leave merge mode (also clears any selection). */
+  protected exitMergeMode(): void {
+    this.mergeMode.set(false);
+    this.selected.set(new Set());
+  }
   protected toggleSel(id: string): void {
     const next = new Set(this.selected());
     if (next.has(id)) next.delete(id);
     else next.add(id);
     this.selected.set(next);
-  }
-  protected clearSel(): void {
-    this.selected.set(new Set());
   }
 
   // ── mutations ──
@@ -502,7 +527,7 @@ export class AdminGovernorsPage {
     this.runBusy(async () => {
       const res = await this.store.merge(keep, drop);
       if (!res.success) { this.flash(`Merge failed: ${res.error}`, true); return; }
-      this.clearSel();
+      this.exitMergeMode();
       await this.load();
       this.flash('Merged.');
     });

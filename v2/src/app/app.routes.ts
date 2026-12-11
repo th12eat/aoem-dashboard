@@ -120,6 +120,11 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/admin/governors/admin-governors.page').then(m => m.AdminGovernorsPage),
   },
   {
+    path: 'admin/governors/:id',
+    canActivate: [requireAuth, requireCapability('view-governors')],
+    loadComponent: () => import('@pages/admin/governors/governor-detail.page').then(m => m.GovernorDetailPage),
+  },
+  {
     path: 'admin/:slug/data/:date',
     canActivate: [requireAuth, requireCapability('edit-live-state')],
     loadComponent: () => import('@pages/admin/events/event-data-editor.page').then(m => m.EventDataEditorPage),

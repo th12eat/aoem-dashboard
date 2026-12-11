@@ -136,7 +136,7 @@ interface SetupServer {
               <p class="de-hint">
                 Draw the battle plan. Our half is <strong>blue</strong>, the enemy's <strong>red</strong> — this flips with the
                 attack/defence side. Pick a tool, pick an alliance, then act on the map:
-                place a <strong>rally</strong> 🚩 or <strong>siege</strong> 💥 leader (click), draw their march line with
+                place a <strong>Rally</strong> 🚩, <strong>Tower</strong> 🗼, or <strong>Siege</strong> 💥 manager (click), draw their march line with
                 <strong>Arrow</strong> (drag from a leader to a node or open point — a march on the Imperial City auto-routes
                 through the nearest gate), drop a <strong>Hazard</strong> ⚠️, or paint a <strong>Teleport</strong> quarter of our
                 tile. <strong>Erase</strong> removes a leader (and its line) or a hazard.
@@ -157,10 +157,11 @@ interface SetupServer {
               <!-- tool palette -->
               <div class="de-ic-tools">
                 <button type="button" [class.on]="icTool() === 'none'" (click)="icPickTool('none')">🖐 View</button>
-                <button type="button" [class.on]="icTool() === 'rally'" (click)="icPickTool('rally')">🚩 Rally lead</button>
+                <button type="button" [class.on]="icTool() === 'rally'" (click)="icPickTool('rally')">🚩 Rally Manager</button>
+                <button type="button" [class.on]="icTool() === 'tower'" (click)="icPickTool('tower')">🗼 Tower Manager</button>
                 <!-- Siege is a DEFENSE-only tool — hidden when we're attacking. -->
                 @if (icSide() === 'defend') {
-                  <button type="button" [class.on]="icTool() === 'siege'" (click)="icPickTool('siege')">💥 Siege lead</button>
+                  <button type="button" [class.on]="icTool() === 'siege'" (click)="icPickTool('siege')">💥 Siege Manager</button>
                 }
                 <button type="button" [class.on]="icTool() === 'arrow'" (click)="icPickTool('arrow')">➴ Arrow</button>
                 <button type="button" [class.on]="icTool() === 'hazard'" (click)="icPickTool('hazard')">⚠️ Hazard</button>
@@ -170,7 +171,7 @@ interface SetupServer {
               </div>
 
               <!-- armed alliance (for place/arrow/teleport) -->
-              @if (icTool() === 'rally' || icTool() === 'siege' || icTool() === 'arrow' || icTool() === 'teleport') {
+              @if (icTool() === 'rally' || icTool() === 'siege' || icTool() === 'tower' || icTool() === 'arrow' || icTool() === 'teleport') {
                 <div class="de-ic-arm">
                   <span class="de-ic-k">Alliance</span>
                   @for (a of icAlliances(); track a.tag) {
@@ -506,7 +507,7 @@ export class EventDataEditorPage {
   }
 
   // ── Invasion plan (TME Imperial City map) ──────────────────────────────────
-  /** Active editor tool for the IC map (place rally/siege leaders, draw arrows,
+  /** Active editor tool for the IC map (place rally/tower/siege managers, draw arrows,
    * mark hazards, paint teleport quarters, erase). */
   readonly icTool = signal<IcTool>('none');
   /** Siege is a DEFENSE-only tool — if the side is (or becomes) attack while the
@@ -561,7 +562,7 @@ export class EventDataEditorPage {
   icPickTool(t: IcTool): void {
     if (t === 'siege' && this.icSide() === 'attack') return;
     this.icTool.set(t);
-    if ((t === 'rally' || t === 'siege' || t === 'arrow' || t === 'teleport') && !this.icArmed()) {
+    if ((t === 'rally' || t === 'siege' || t === 'tower' || t === 'arrow' || t === 'teleport') && !this.icArmed()) {
       this.icArmed.set(this.icAlliances()[0]?.tag ?? null);
     }
   }
