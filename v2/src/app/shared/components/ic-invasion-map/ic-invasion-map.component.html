@@ -13,7 +13,7 @@
     [attr.viewBox]="geo.viewBox"
     [class.editable]="editable()"
     [class.tool-arrow]="editable() && tool() === 'arrow'"
-    [class.tool-place]="editable() && (tool() === 'rally' || tool() === 'siege' || tool() === 'hazard' || tool() === 'teleport')"
+    [class.tool-place]="editable() && (tool() === 'rally' || tool() === 'siege' || tool() === 'tower' || tool() === 'hazard' || tool() === 'teleport')"
     [class.tool-erase]="editable() && tool() === 'erase'"
     (wheel)="onWheel($event)"
     (pointerdown)="recordDown($event); onPointerDown($event)"
@@ -182,8 +182,9 @@
   <div class="icm-legend">
     <span class="icm-leg-item"><span class="icm-leg-sw us"></span> Us ({{ side() === 'attack' ? 'attacking' : 'defending' }})</span>
     <span class="icm-leg-item"><span class="icm-leg-sw them"></span> Them</span>
-    <span class="icm-leg-item"><span class="icm-leg-line"></span> Rally</span>
-    <span class="icm-leg-item"><span class="icm-leg-line dash"></span> Siege</span>
+    <span class="icm-leg-item">🚩 Rally</span>
+    <span class="icm-leg-item">💥 Siege</span>
+    <span class="icm-leg-item">🗼 Tower</span>
     <span class="icm-leg-item">⚠️ Hazard</span>
     @for (a of alliances(); track a.tag) {
       <span class="icm-leg-item"><span class="icm-leg-sw" [style.background]="a.color"></span> {{ a.tag }}</span>

@@ -18,8 +18,11 @@
  * leader attacks) but can be pinned explicitly on the plan. */
 export type InvasionSide = 'attack' | 'defend';
 
-/** A leader marker — one rally lead and/or one siege lead per alliance. */
-export type LeaderRole = 'rally' | 'siege';
+/** A leader marker per alliance. 'rally' and 'tower' are managers whose march
+ * lines render solid (tower = a rally specifically coordinating a Tower); 'siege'
+ * is the defense-only manager whose line renders dashed. Labelled in the UI as
+ * Rally/Siege/Tower Manager. */
+export type LeaderRole = 'rally' | 'siege' | 'tower';
 
 export interface InvasionLeader {
   /** Alliance tag this leader belongs to. */

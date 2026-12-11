@@ -17,7 +17,7 @@ import {
 } from '@shared/models/invasion-plan.model';
 
 /** Editor tool (editable mode only). `none` = read/hover. */
-export type IcTool = 'none' | 'rally' | 'siege' | 'arrow' | 'hazard' | 'teleport' | 'erase';
+export type IcTool = 'none' | 'rally' | 'siege' | 'tower' | 'arrow' | 'hazard' | 'teleport' | 'erase';
 
 /** An alliance with its assigned marker colour (from the editor legend). */
 export interface IcAlliance {
@@ -135,7 +135,7 @@ function quarterWedge(poly: number[][], c: { x: number; y: number }, wantWest: b
 /**
  * Imperial City invasion-PLAN map. A pure-vector battlefield (two halves, the
  * walled courtyard with four gate roads, nine nodes) that re-colours + flips by
- * attack side, and overlays a strategist's plan: rally/siege leaders, their
+ * attack side, and overlays a strategist's plan: rally/tower/siege managers, their
  * march lines (rally solid, siege dashed + animated, IC routed through the
  * nearest gate), siege-hazard markers, and teleport-quarter tints.
  *
@@ -471,7 +471,7 @@ export class IcInvasionMapComponent {
     const u = this.toUser(ev);
     if (!u) return;
     const t = this.tool();
-    if (t === 'rally' || t === 'siege') this.placeLeader(t, u);
+    if (t === 'rally' || t === 'siege' || t === 'tower') this.placeLeader(t, u);
     else if (t === 'hazard') this.placeHazard(u);
     else if (t === 'teleport') this.paintTeleport(u);
     else if (t === 'erase') this.eraseAt(u);
@@ -648,6 +648,8 @@ export class IcInvasionMapComponent {
 
   /** Marker glyph for a leader role. */
   roleGlyph(role: LeaderRole): string {
-    return role === 'rally' ? '🚩' : '💥';
+    if (role === 'siege') return '💥';
+    if (role === 'tower') return '🗼';
+    return '🚩';
   }
 }
