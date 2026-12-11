@@ -63,21 +63,21 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
               }
             </div>
             <table class="md-key">
-              <thead><tr><th>Tier</th><th>Floor</th><th class="md-num">Ceiling</th><th class="md-num">Slots</th></tr></thead>
+              <thead><tr><th class="md-num">Slots</th><th>Tier</th><th>Floor</th><th class="md-num">Ceiling</th></tr></thead>
               <tbody>
                 @for (t of tiers(); track t.key) {
                   <tr>
+                    <td class="md-num">
+                      @if (editingTiers()) {
+                        <input class="md-in md-in-sm" type="number" min="0" [value]="slotDraft()[t.key] ?? ''" (input)="setSlots(t.key, val($event))" />
+                      } @else { {{ t.slots }} }
+                    </td>
                     <td><span class="md-chip" [style.background]="t.color">{{ t.label }}</span></td>
                     <td class="md-muted">{{ floorOf(t) }}</td>
                     <td class="md-num">
                       @if (editingTiers() && t.ceiling !== null) {
                         <input class="md-in md-in-sm" type="number" [value]="ceilDraft()[t.key] ?? ''" (input)="setCeil(t.key, val($event))" />
                       } @else { {{ t.ceiling === null ? '∞' : fmt(t.ceiling) }} }
-                    </td>
-                    <td class="md-num">
-                      @if (editingTiers()) {
-                        <input class="md-in md-in-sm" type="number" min="0" [value]="slotDraft()[t.key] ?? ''" (input)="setSlots(t.key, val($event))" />
-                      } @else { {{ t.slots }} }
                     </td>
                   </tr>
                 }
@@ -367,6 +367,15 @@ type RecruitSortKey = 'name' | 'alliance' | 'server' | 'power' | 'merit' | 'mp' 
       .md-noterow td { background: var(--bg-card); }
       .md-notebox { padding: 6px 8px; white-space: pre-wrap; color: var(--text-secondary); }
       .md-in { background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: inherit; padding: 4px 6px; }
+      select.md-in {
+        appearance: none; -webkit-appearance: none;
+        background-color: var(--bg-card2);
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/></svg>");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+        padding-right: 24px;
+      }
+      select.md-in option { background: var(--bg-card2); color: var(--text-primary); }
       .md-in-sm { width: 90px; }
       .md-in-xs { width: 110px; }
       .md-in-grp { width: 120px; }

@@ -167,7 +167,7 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
             }
             <label class="gv-pager-size">
               Show
-              <select [value]="pageSize()" (change)="pageSize.set(+val($event))">
+              <select class="gv-select" [value]="pageSize()" (change)="pageSize.set(+val($event))">
                 <option [value]="25">25</option>
                 <option [value]="50">50</option>
                 <option [value]="100">100</option>
@@ -208,6 +208,18 @@ type SortKey = 'name' | 'server' | 'alliance' | 'power' | 'merit' | 'mp';
       .gv-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
       .gv-search { flex: 1; min-width: 180px; background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font: inherit; padding: 8px 12px; }
       .gv-filter { background: var(--bg-input, rgba(0,0,0,0.2)); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font: inherit; padding: 8px 10px; }
+      .gv-filter, .gv-select {
+        appearance: none; -webkit-appearance: none;
+        background-color: var(--bg-card2);
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/></svg>");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+        padding-right: 24px;
+      }
+      .gv-select {
+        border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font: inherit; padding: 4px 8px;
+      }
+      .gv-filter option, .gv-select option { background: var(--bg-card2); color: var(--text-primary); }
       .gv-count { color: var(--text-muted); font-size: var(--fs-label); white-space: nowrap; }
       .gv-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
       .gv-tbl th { text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 6px 10px; border-bottom: 1px solid var(--border); }
