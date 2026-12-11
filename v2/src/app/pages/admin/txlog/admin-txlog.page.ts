@@ -24,16 +24,16 @@ import { TxLogStore, type TxLogEntry } from '@core/admin/tx-log.store';
 
     <main class="tl">
       @if (loading()) {
-        <p class="tl-muted">Loading…</p>
+        <p class="ui-muted">Loading…</p>
       } @else if (error()) {
         <p class="tl-err">{{ error() }}</p>
       } @else if (entries().length === 0) {
-        <p class="tl-muted">No admin activity recorded yet.</p>
+        <p class="ui-muted">No admin activity recorded yet.</p>
       } @else {
         @if (actionMsg()) {
-          <p class="tl-msg" [class.err]="actionErr()">{{ actionMsg() }}</p>
+          <p class="ui-msg" [class.ui-msg--err]="actionErr()">{{ actionMsg() }}</p>
         }
-        <table class="tl-tbl">
+        <table class="ui-table">
           <thead>
             <tr><th>When</th><th>Who</th><th>Action</th><th>Table</th><th></th><th></th></tr>
           </thead>
@@ -42,16 +42,16 @@ import { TxLogStore, type TxLogEntry } from '@core/admin/tx-log.store';
               <tr [class.tl-revert]="e.action === 'REVERT'">
                 <td class="tl-when">{{ fmtWhen(e.createdAt) }}</td>
                 <td>{{ e.actorName ?? '—' }}</td>
-                <td><span class="tl-act" [attr.data-a]="e.action">{{ e.action }}</span></td>
+                <td><span class="ui-badge tl-act" [attr.data-a]="e.action">{{ e.action }}</span></td>
                 <td class="tl-tbln">{{ e.tableName }}</td>
                 <td>
-                  <button type="button" class="tl-link" (click)="toggle(e.id)">
+                  <button type="button" class="ui-btn ui-btn--sm" (click)="toggle(e.id)">
                     {{ expanded() === e.id ? 'hide' : 'diff' }}
                   </button>
                 </td>
                 <td class="tl-actions">
                   @if (canRevert() && e.action !== 'REVERT' && isRevertible(e.tableName)) {
-                    <button type="button" class="tl-revert-btn" (click)="revert(e)" [disabled]="busyId() === e.id">
+                    <button type="button" class="ui-btn ui-btn--sm ui-btn--danger" (click)="revert(e)" [disabled]="busyId() === e.id">
                       {{ busyId() === e.id ? '…' : 'Revert' }}
                     </button>
                   } @else if (canRevert() && e.action !== 'REVERT' && !isRevertible(e.tableName)) {
@@ -96,35 +96,8 @@ import { TxLogStore, type TxLogEntry } from '@core/admin/tx-log.store';
         color: var(--text-muted);
         text-decoration: none;
       }
-      .tl-muted {
-        color: var(--text-muted);
-      }
       .tl-err {
         color: var(--accent-red);
-      }
-      .tl-msg {
-        color: #22c55e;
-      }
-      .tl-msg.err {
-        color: var(--accent-red);
-      }
-      .tl-tbl {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: var(--fs-body);
-      }
-      .tl-tbl th {
-        text-align: left;
-        font-size: var(--fs-micro);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--text-muted);
-        padding: 6px 10px;
-        border-bottom: 1px solid var(--border);
-      }
-      .tl-tbl td {
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--border);
       }
       .tl-when {
         font-variant-numeric: tabular-nums;
@@ -134,14 +107,6 @@ import { TxLogStore, type TxLogEntry } from '@core/admin/tx-log.store';
       .tl-tbln {
         font-family: var(--font-mono, monospace);
         color: var(--text-secondary);
-      }
-      .tl-act {
-        font-size: var(--fs-micro);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        padding: 1px 8px;
       }
       .tl-act[data-a='DELETE'] {
         color: var(--accent-red);
@@ -157,24 +122,6 @@ import { TxLogStore, type TxLogEntry } from '@core/admin/tx-log.store';
       }
       .tl-revert {
         background: color-mix(in srgb, var(--kvk-accent) 6%, transparent);
-      }
-      .tl-link,
-      .tl-revert-btn {
-        cursor: pointer;
-        background: var(--bg-card);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        color: var(--text-primary);
-        font: inherit;
-        padding: 3px 9px;
-      }
-      .tl-revert-btn {
-        color: var(--accent-red);
-        border-color: var(--accent-red-dim);
-      }
-      .tl-revert-btn:disabled {
-        opacity: 0.5;
-        cursor: default;
       }
       .tl-actions {
         white-space: nowrap;

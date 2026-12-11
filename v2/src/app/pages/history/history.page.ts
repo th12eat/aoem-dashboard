@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { HistoryService } from '@core/services/history.service';
 import { fmtB, mpClass, mpPct, type HistoryEvent } from '@core/services/history.model';
 import { TrendChartComponent } from '@shared/components/trend-chart/trend-chart.component';
 import type { TrendSeries } from '@shared/components/trend-chart/trend-chart.geometry';
+import { paginate } from '@shared/utils/paginate';
+import { PagerComponent } from '@shared/components/pager/pager.component';
 
 type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo' | 'tme' | 'desolate' | 'behemoth' | 'primordial' | 'stormlands';
 
@@ -16,7 +18,7 @@ type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo' | 'tme' | 'desolate' |
  */
 @Component({
   selector: 'app-history',
-  imports: [RouterLink, TranslateModule, TrendChartComponent],
+  imports: [RouterLink, TranslateModule, TrendChartComponent, PagerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -64,7 +66,7 @@ type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo' | 'tme' | 'desolate' |
               </tr>
             </thead>
             <tbody>
-              @for (e of paged(); track e.type + e.date) {
+              @for (e of pager.paged(); track e.type + e.date) {
                 <tr [attr.data-kvk]="e.kvkTheme" [class.hx-clickable]="e.multi" (click)="e.multi && toggle(e)">
                   <td class="l hx-event">
                     <span class="hx-caret" [class.hx-caret-hidden]="!e.multi">{{ isOpen(e) ? '▾' : '▸' }}</span>
@@ -115,28 +117,14 @@ type Filter = 'all' | 'wins' | 'losses' | 'multi' | 'duo' | 'tme' | 'desolate' |
 
         <!-- pagination -->
         @if (filtered().length > 0) {
-          <div class="hx-pager">
-            <span class="hx-pager-count">
-              @if (pageSize() > 0) {
-                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ filtered().length }}
-              } @else {
-                {{ filtered().length }} of {{ filtered().length }}
-              }
-            </span>
-            @if (pageSize() > 0 && pageCount() > 1) {
-              <button type="button" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
-              <span class="hx-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
-              <button type="button" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
-            }
-            <label class="hx-pager-size">
-              Show
-              <select [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value)">
-                <option [value]="10">10</option>
-                <option [value]="25">25</option>
-                <option [value]="0">All</option>
-              </select>
-            </label>
-          </div>
+          <app-pager
+            [(page)]="pager.page"
+            [(pageSize)]="pager.pageSize"
+            [pageCount]="pager.pageCount()"
+            [total]="filtered().length"
+            [shown]="pager.paged().length"
+            [sizes]="[10, 25, 0]"
+          />
         }
 
         <!-- trend charts -->
@@ -229,34 +217,8 @@ export class HistoryPage {
     });
   });
 
-  // ── pagination ───────────────────────────────────────────────────────────────
-  /** Rows per page; "all" shows everything. Default keeps the DOM light. */
-  readonly pageSize = signal<number>(10);
-  readonly page = signal(0);
-  /** Reset to the first page whenever the filter or page size changes. */
-  private readonly pageGuard = effect(() => {
-    this.filter();
-    this.pageSize();
-    this.page.set(0);
-  });
-  readonly pageCount = computed(() => {
-    const size = this.pageSize();
-    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.filtered().length / size));
-  });
-  /** The current page's rows (or all when pageSize is 0 = "Show all"). */
-  readonly paged = computed(() => {
-    const rows = this.filtered();
-    const size = this.pageSize();
-    if (size <= 0) return rows;
-    const start = this.page() * size;
-    return rows.slice(start, start + size);
-  });
-  prevPage(): void {
-    this.page.set(Math.max(0, this.page() - 1));
-  }
-  nextPage(): void {
-    this.page.set(Math.min(this.pageCount() - 1, this.page() + 1));
-  }
+  // ── pagination (shared helper): default 10, options 10/25/All ──
+  protected readonly pager = paginate(this.filtered, 10);
 
   /** Chart source: events with real figures, oldest→newest. */
   private readonly charted = computed(() =>
