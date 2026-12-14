@@ -310,7 +310,29 @@ export function normalizeEventData(input: unknown): EventData {
       };
     }),
     invasionPlan: normalizeInvasionPlan(asObject(raw['invasionPlan'])),
+    achievementsManual: normalizeAchievementsManual(raw['achievementsManual']),
   };
+}
+
+/** Pass through the manual achievement grid (name → tag → number|boolean),
+ * coercing loosely-typed JSON into the typed shape. Empty when absent. */
+function normalizeAchievementsManual(raw: unknown): Record<string, Record<string, number | boolean>> {
+  const out: Record<string, Record<string, number | boolean>> = {};
+  const top = asObject(raw);
+  for (const [name, byTag] of Object.entries(top)) {
+    const row = asObject(byTag);
+    const cells: Record<string, number | boolean> = {};
+    for (const [tag, v] of Object.entries(row)) {
+      if (typeof v === 'boolean') cells[tag] = v;
+      else if (typeof v === 'number' && Number.isFinite(v)) cells[tag] = v;
+      else if (typeof v === 'string' && v.trim() !== '') {
+        const n = Number(v.replace(/[, ]/g, ''));
+        if (Number.isFinite(n)) cells[tag] = n;
+      }
+    }
+    if (Object.keys(cells).length) out[name] = cells;
+  }
+  return out;
 }
 
 /** Normalize the TME Invasion plan (leaders/arrows/hazards/teleport). Pure +
