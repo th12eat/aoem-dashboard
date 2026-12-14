@@ -24,7 +24,7 @@ import { MemberProfileStore, type MemberLite } from '@core/member/member-profile
   template: `
     <div class="mp">
       <input
-        class="mp-input"
+        class="ui-input mp-input"
         type="search"
         [value]="query()"
         (input)="query.set(val($event)); open.set(true)"
@@ -44,15 +44,7 @@ import { MemberProfileStore, type MemberLite } from '@core/member/member-profile
   styles: [
     `
       .mp { position: relative; }
-      .mp-input {
-        width: 100%;
-        background: var(--bg-input, rgba(0, 0, 0, 0.2));
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        color: var(--text-primary);
-        font: inherit;
-        padding: 8px 10px;
-      }
+      .mp-input { width: 100%; padding: 8px 10px; }
       .mp-list {
         position: absolute;
         z-index: 5;

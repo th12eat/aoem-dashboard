@@ -13,7 +13,7 @@ import { isSectionMissing, type DataSection } from '@core/services/event-data-st
 import { deriveEndDate, kingdomCount } from '@shared/utils/kvk-schedule';
 import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } from '@shared/utils/corners';
 import { rankByDesc } from '@shared/utils/derive-ranks';
-import { buildTemplate, applyCsv } from '@shared/utils/event-csv';
+import { mergeScoutingCsv, type ScoutServer } from '@shared/utils/scouting-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
 import { parseGameNumber, parseToMillions, parseToBillions, parseToUnit, formatMillions } from '@shared/utils/numeric';
 import type { AllianceHoldings } from '@shared/models/map.model';
@@ -21,6 +21,7 @@ import type { Kingdom } from '@shared/models/event-data.model';
 import { EditableGridComponent, type GridColumn, type GridRow } from './sections/editable-grid.component';
 import { MapEditorPage } from '../map-editor/map-editor.page';
 import { IcInvasionMapComponent, type IcAlliance, type IcTool } from '@shared/components/ic-invasion-map/ic-invasion-map.component';
+import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
 import { emptyInvasionPlan, invasionAllianceColor, type InvasionPlan, type InvasionSide } from '@shared/models/invasion-plan.model';
 import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
 import { blessStepTree, blessSetNode } from '@shared/models/behemoth-blessings';
@@ -55,18 +56,13 @@ interface SetupServer {
  */
 @Component({
   selector: 'app-event-data-editor',
-  imports: [RouterLink, EditableGridComponent, MapEditorPage, IcInvasionMapComponent],
+  imports: [RouterLink, EditableGridComponent, MapEditorPage, IcInvasionMapComponent, ImportInfoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="de-bar">
       <a routerLink="/admin" class="de-back">← Admin</a>
       <strong class="de-title">Edit data — {{ fmtServer(ourNum, 'full') }} · {{ slug() }} · {{ date() }}</strong>
       <span class="de-spacer"></span>
-      <button type="button" class="de-ghost" (click)="downloadCsv()" [disabled]="!occId()" title="Download a CSV skeleton of the bulk data to fill in a spreadsheet">⬇ CSV template</button>
-      <label class="de-ghost de-upload" title="Upload a filled CSV to populate the bulk sections">
-        ⬆ Import CSV
-        <input type="file" accept=".csv,text/csv" (change)="uploadCsv($event)" hidden />
-      </label>
       <button type="button" class="de-save" (click)="save()" [disabled]="!occId() || saving()">
         {{ saving() ? 'Saving…' : '☁ Save' }}
       </button>
@@ -386,7 +382,22 @@ interface SetupServer {
             }
             @case ('scouting') {
               <h3>Scouting</h3>
-              <p class="de-hint">Enter each server's Stellar Dynasty rank, top-4 alliances and top-15 players. For bulk entry, use the <strong>⬇ CSV template / ⬆ Import CSV</strong> buttons up top (they cover scouting, points and tiers/depth) — handy for pasting a CSV built from screenshots.</p>
+              <p class="de-hint">Enter each server's Stellar Dynasty rank, top-4 alliances and top-15 players. For bulk entry, import a scouting CSV below — it fills every server's alliance &amp; player tables at once (blank cells keep what's already there).</p>
+              <div class="de-scout-import">
+                <label class="de-ghost de-upload" title="Import a scouting CSV (alliances + players, all servers)">
+                  ⬆ Import scouting CSV
+                  <input type="file" accept=".csv,text/csv" (change)="importScoutingCsv($event)" hidden />
+                </label>
+                <app-import-info title="Scouting" templateName="scouting-template" [columns]="scoutImportColumns" />
+                @if (scoutImportMsg()) { <span class="de-scout-import-msg">{{ scoutImportMsg() }}</span> }
+              </div>
+              @if (scoutWarnings().length) {
+                <div class="de-scout-warn">
+                  <strong>⚠ {{ scoutWarnings().length }} note{{ scoutWarnings().length === 1 ? '' : 's' }}:</strong>
+                  <button type="button" class="de-scout-warn-x" (click)="scoutWarnings.set([])" title="Dismiss">×</button>
+                  <ul>@for (w of scoutWarnings(); track w) { <li>{{ w }}</li> }</ul>
+                </div>
+              }
               @for (srv of scoutServers(); track srv.key) {
                 <div class="de-scout">
                   <h4><span class="de-swatch" [style.background]="srv.color"></span> {{ srv.name }}</h4>
@@ -1643,35 +1654,43 @@ export class EventDataEditorPage {
     this.patch('placerGold', { ...p, alliances });
   }
 
-  // ── CSV template import/export ──────────────────────────────────────────────
-  downloadCsv(): void {
-    const text = buildTemplate(this.doc());
-    const blob = new Blob([text], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${this.slug()}-${this.date()}-data.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
+  // ── Scouting CSV import ───────────────────────────────────────────────────────
+  /** Columns for the scouting importer's ℹ popover + downloadable template. */
+  readonly scoutImportColumns: ImportColumn[] = [
+    { key: 'type', required: true, example: 'player', help: 'alliance | player' },
+    { key: 'server', required: true, aliases: ['kingdom'], example: 'Era #38', help: 'Era #, E#, or just the number' },
+    { key: 'name', required: true, aliases: ['player', 'ign'], example: 'Collin', help: 'player name, or alliance name for an alliance row' },
+    { key: 'alliance', aliases: ['tag'], example: 'eRa', help: 'the tag; on player rows it must match that server’s known tags or it’s left blank' },
+    { key: 'power', aliases: ['pwr'], example: '337M', help: 'accepts 1.2B / 337M / 278,136,398' },
+    { key: 'merits', aliases: ['merit', 'kp'], example: '68M', help: 'accepts 1.2B / 68M / commas' },
+  ];
+  readonly scoutWarnings = signal<string[]>([]);
+  readonly scoutImportMsg = signal<string | null>(null);
 
-  uploadCsv(ev: Event): void {
+  importScoutingCsv(ev: Event): void {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = ''; // allow re-uploading the same file
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        this.doc.set(applyCsv(this.doc(), String(reader.result ?? '')));
-        this.saveErr.set(false);
-        this.saveMsg.set('✓ CSV imported into the form — review, then Save to persist.');
+        const servers: ScoutServer[] = this.scoutServers().map(s => ({ num: serverNumber(s.name), key: s.key, tags: s.tags }));
+        const res = mergeScoutingCsv(this.doc(), String(reader.result ?? ''), servers);
+        this.doc.set(res.doc);
+        this.scoutWarnings.set(res.warnings);
+        const touched = res.alliancesTouched + res.playersTouched;
+        this.scoutImportMsg.set(
+          touched > 0
+            ? `✓ Imported ${res.playersTouched} player + ${res.alliancesTouched} alliance row(s) — review, then Save.`
+            : 'No rows imported.',
+        );
       } catch {
-        this.saveErr.set(true);
-        this.saveMsg.set('Could not parse that CSV.');
+        this.scoutWarnings.set([]);
+        this.scoutImportMsg.set('Could not parse that CSV.');
       }
     };
     reader.readAsText(file);
-    input.value = ''; // allow re-uploading the same file
   }
 
   // ── save ─────────────────────────────────────────────────────────────────────

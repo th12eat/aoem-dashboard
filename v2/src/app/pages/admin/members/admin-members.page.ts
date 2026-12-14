@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SupabaseService } from '@core/services/supabase.service';
 import { ACCESS } from '@core/access/access.service';
@@ -13,6 +13,8 @@ import {
 } from '@core/member/member-profile.schema';
 import { MemberPickerComponent } from '@shared/components/member-picker/member-picker.component';
 import { AccountPickerComponent } from '@shared/components/account-picker/account-picker.component';
+import { PagerComponent } from '@shared/components/pager/pager.component';
+import { paginate } from '@shared/utils/paginate';
 import type { Role } from '@core/access/access.model';
 
 /** An orphaned account (no owner) — server_admin+ can reassign it. */
@@ -52,7 +54,7 @@ interface MemberRow {
  */
 @Component({
   selector: 'app-admin-members',
-  imports: [RouterLink, MemberPickerComponent, AccountPickerComponent],
+  imports: [RouterLink, MemberPickerComponent, AccountPickerComponent, PagerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -63,7 +65,7 @@ interface MemberRow {
 
     <main class="am">
       @if (loading()) {
-        <p class="am-muted">Loading members…</p>
+        <p class="ui-muted">Loading members…</p>
       } @else if (error()) {
         <p class="am-err">{{ error() }}</p>
       } @else {
@@ -71,18 +73,18 @@ interface MemberRow {
         @if (isServerAdmin()) {
           <div class="am-actionbar">
             <span class="am-actionbar-lbl">Account actions</span>
-            <button type="button" class="am-btn" [class.on]="adminAction() === 'copilot'" (click)="openAdminAction('copilot')">+ Co-pilot</button>
-            <button type="button" class="am-btn" [class.on]="adminAction() === 'transfer'" (click)="openAdminAction('transfer')">⇄ Transfer</button>
+            <button type="button" class="ui-btn" [class.on]="adminAction() === 'copilot'" (click)="openAdminAction('copilot')">+ Co-pilot</button>
+            <button type="button" class="ui-btn" [class.on]="adminAction() === 'transfer'" (click)="openAdminAction('transfer')">⇄ Transfer</button>
             <span class="am-spacer"></span>
-            <button type="button" class="am-btn ghost" [class.on]="orphanLookup()" (click)="toggleOrphanLookup()">
+            <button type="button" class="ui-btn ui-btn--ghost" [class.on]="orphanLookup()" (click)="toggleOrphanLookup()">
               {{ orphanLookup() ? 'Close orphan lookup' : 'Orphan lookup' }}
             </button>
           </div>
 
           @if (adminAction(); as act) {
             <div class="am-actionpanel">
-              <h3 class="am-orphan-h">{{ act === 'copilot' ? 'Add a co-pilot' : 'Transfer ownership' }} — no handshake</h3>
-              <p class="am-note">
+              <h3 class="ui-h3 am-orphan-h">{{ act === 'copilot' ? 'Add a co-pilot' : 'Transfer ownership' }} — no handshake</h3>
+              <p class="ui-note">
                 This is a direct admin override: no acceptance or approval is required.
                 {{ act === 'copilot'
                   ? 'The chosen member becomes a co-pilot (view access) of the chosen account.'
@@ -107,40 +109,40 @@ interface MemberRow {
                 </div>
               </div>
               <div class="am-actionpanel-foot">
-                <button type="button" class="am-btn" (click)="submitAdminAction()" [disabled]="!actionMember() || !actionAccount() || busyId() === 'admin'">
+                <button type="button" class="ui-btn" (click)="submitAdminAction()" [disabled]="!actionMember() || !actionAccount() || busyId() === 'admin'">
                   {{ busyId() === 'admin' ? '…' : (act === 'copilot' ? 'Add co-pilot' : 'Transfer ownership') }}
                 </button>
-                <button type="button" class="am-btn ghost" (click)="closeAdminAction()">Cancel</button>
+                <button type="button" class="ui-btn ui-btn--ghost" (click)="closeAdminAction()">Cancel</button>
               </div>
             </div>
           }
 
           @if (orphanLookup()) {
             <div class="am-actionpanel">
-              <h3 class="am-orphan-h">Orphan lookup</h3>
-              <p class="am-note">Search accounts with no current owner. Use the Transfer action above to reassign one.</p>
+              <h3 class="ui-h3 am-orphan-h">Orphan lookup</h3>
+              <p class="ui-note">Search accounts with no current owner. Use the Transfer action above to reassign one.</p>
               <app-account-picker placeholder="Search orphaned accounts…" [orphansOnly]="true" (picked)="pickOrphanToAssign($event)" />
             </div>
           }
         }
 
-        <div class="am-toolbar">
+        <div class="ui-toolbar">
           <input
-            class="am-search"
+            class="ui-search am-grow"
             type="search"
             [value]="query()"
             (input)="query.set(val($event))"
             placeholder="Search name, in-game name, alliance, rank, role…"
           />
-          <span class="am-count">{{ rows().length }} member{{ rows().length === 1 ? '' : 's' }}</span>
+          <span class="ui-muted">{{ rows().length }} member{{ rows().length === 1 ? '' : 's' }}</span>
         </div>
-        @if (msg()) { <p class="am-msg" [class.err]="msgErr()">{{ msg() }}</p> }
+        @if (msg()) { <p class="ui-msg" [class.ui-msg--err]="msgErr()">{{ msg() }}</p> }
 
         @if (rows().length === 0) {
-          <p class="am-muted">No members match.</p>
+          <p class="ui-muted">No members match.</p>
         } @else {
           <ul class="am-list">
-            @for (m of paged(); track m.memberUserId) {
+            @for (m of pager.paged(); track m.memberUserId) {
               <li class="am-member">
                 <button type="button" class="am-row" (click)="toggle(m.memberUserId)">
                   <span class="am-chev" [class.open]="isOpen(m.memberUserId)">▸</span>
@@ -158,7 +160,7 @@ interface MemberRow {
                     @if (roleOptions().length > 0) {
                       <div class="am-floor">
                         <span class="am-floor-lbl">Dashboard role</span>
-                        <select class="am-rank" [value]="m.role" (change)="setRole(m, $any($event.target).value)" [disabled]="busyId() === 'r' + m.memberUserId">
+                        <select class="ui-select am-rank" [value]="m.role" (change)="setRole(m, $any($event.target).value)" [disabled]="busyId() === 'r' + m.memberUserId">
                           @for (opt of roleOptions(); track opt) {
                             <option [value]="opt">{{ opt }}</option>
                           }
@@ -170,23 +172,23 @@ interface MemberRow {
                       <div class="am-acct">
                         <span class="am-acct-ign">{{ a.inGameName || '(unnamed)' }}</span>
                         @if (editingId() === a.accountId) {
-                          <select class="am-rank" [value]="a.rank ?? ''" (change)="pendingRank.set($any($event.target).value)" title="In-game rank">
+                          <select class="ui-select am-rank" [value]="a.rank ?? ''" (change)="pendingRank.set($any($event.target).value)" title="In-game rank">
                             <option value="">— rank</option>
                             @for (r of ranks; track r) {
                               <option [value]="r" [disabled]="isRankDisabled(r)">{{ r }}</option>
                             }
                           </select>
-                          <select class="am-rank" [value]="pendingAlliance()" (change)="pendingAlliance.set($any($event.target).value)" title="Alliance">
+                          <select class="ui-select am-rank" [value]="pendingAlliance()" (change)="pendingAlliance.set($any($event.target).value)" title="Alliance">
                             <option [value]="noneValue">No alliance</option>
                             @for (al of alliances(); track al.id) {
                               <option [value]="al.id">{{ al.tag }}</option>
                             }
                             <option [value]="otherValue">Other</option>
                           </select>
-                          <button type="button" class="am-btn" (click)="saveAccount(a)" [disabled]="busyId() === a.accountId">
+                          <button type="button" class="ui-btn" (click)="saveAccount(a)" [disabled]="busyId() === a.accountId">
                             {{ busyId() === a.accountId ? '…' : 'Save' }}
                           </button>
-                          <button type="button" class="am-btn ghost" (click)="cancelEdit()">Cancel</button>
+                          <button type="button" class="ui-btn ui-btn--ghost" (click)="cancelEdit()">Cancel</button>
                         } @else {
                           @if (a.allianceTag) {
                             <span class="am-acct-tag" [style.color]="a.allianceColor || null" [style.border-color]="a.allianceColor || null">{{ a.allianceTag }}</span>
@@ -194,7 +196,7 @@ interface MemberRow {
                             <span class="am-acct-tag">—</span>
                           }
                           <span class="am-acct-rank" [attr.data-rank]="a.rank" [class.none]="!a.rank">{{ a.rank ?? 'no rank' }}</span>
-                          <button type="button" class="am-btn ghost" (click)="startEdit(a)">Edit rank / alliance</button>
+                          <button type="button" class="ui-btn ui-btn--ghost" (click)="startEdit(a)">Edit rank / alliance</button>
                         }
                       </div>
                     }
@@ -204,32 +206,16 @@ interface MemberRow {
             }
           </ul>
 
-          <div class="am-pager">
-            <span class="am-pager-count">
-              @if (pageSize() > 0) {
-                {{ page() * pageSize() + 1 }}–{{ page() * pageSize() + paged().length }} of {{ rows().length }}
-              } @else {
-                {{ rows().length }} of {{ rows().length }}
-              }
-            </span>
-            @if (pageSize() > 0 && pageCount() > 1) {
-              <button type="button" class="am-btn ghost" (click)="prevPage()" [disabled]="page() === 0">‹ Prev</button>
-              <span class="am-pager-pos">Page {{ page() + 1 }} / {{ pageCount() }}</span>
-              <button type="button" class="am-btn ghost" (click)="nextPage()" [disabled]="page() >= pageCount() - 1">Next ›</button>
-            }
-            <label class="am-pager-size">
-              Show
-              <select class="am-rank" [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value)">
-                <option [value]="10">10</option>
-                <option [value]="50">50</option>
-                <option [value]="100">100</option>
-                <option [value]="0">All</option>
-              </select>
-            </label>
-          </div>
+          <app-pager
+            [(page)]="pager.page"
+            [(pageSize)]="pager.pageSize"
+            [pageCount]="pager.pageCount()"
+            [total]="rows().length"
+            [shown]="pager.paged().length"
+          />
         }
 
-        <p class="am-note">
+        <p class="ui-note">
           Rank (in-game) and dashboard role are independent — set each separately. Only a server admin can set
           R4/R5; limits are one R5 and up to eight R4 per alliance. Setting a role is a direct grant
           (super_admin any tier; server_admin up to admin).
@@ -237,7 +223,7 @@ interface MemberRow {
 
         <!-- Alliance colors — super_admin sets each alliance's tag color -->
         @if (isSuperAdmin() && alliances().length > 0) {
-          <h3 class="am-orphan-h">Alliance colors</h3>
+          <h3 class="ui-h3 am-orphan-h">Alliance colors</h3>
           <ul class="am-list">
             @for (al of alliances(); track al.id) {
               <li class="am-member">
@@ -254,8 +240,8 @@ interface MemberRow {
 
         <!-- Orphaned accounts — server_admin+ can reattach one to a member -->
         @if (isServerAdmin() && orphans().length > 0) {
-          <h3 class="am-orphan-h">Orphaned accounts</h3>
-          <p class="am-note">Accounts detached from every member. Assign one to a member to reactivate it (history is preserved).</p>
+          <h3 class="ui-h3 am-orphan-h">Orphaned accounts</h3>
+          <p class="ui-note">Accounts detached from every member. Assign one to a member to reactivate it (history is preserved).</p>
           <ul class="am-list">
             @for (o of orphans(); track o.accountId) {
               <li class="am-member">
@@ -288,37 +274,8 @@ interface MemberRow {
         color: var(--text-muted);
         text-decoration: none;
       }
-      .am-muted {
-        color: var(--text-muted);
-      }
       .am-err {
         color: var(--accent-red);
-      }
-      .am-msg {
-        color: #22c55e;
-      }
-      .am-msg.err {
-        color: var(--accent-red);
-      }
-      .am-toolbar {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-bottom: 12px;
-      }
-      .am-search {
-        flex: 1;
-        background: var(--bg-input, rgba(0, 0, 0, 0.2));
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        color: var(--text-primary);
-        font: inherit;
-        padding: 8px 12px;
-      }
-      .am-count {
-        color: var(--text-muted);
-        font-size: var(--fs-label);
-        white-space: nowrap;
       }
       .am-list {
         list-style: none;
@@ -442,31 +399,7 @@ interface MemberRow {
       .am-acct-rank.none {
         color: var(--text-muted);
       }
-      .am-rank {
-        background: var(--bg-input, rgba(0, 0, 0, 0.2));
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        color: var(--text-primary);
-        font: inherit;
-        padding: 4px 8px;
-      }
-      .am-btn {
-        cursor: pointer;
-        border-radius: 6px;
-        border: 1px solid var(--border);
-        background: var(--bg-card2);
-        color: var(--text-primary);
-        font: inherit;
-        padding: 4px 10px;
-      }
-      .am-btn.ghost {
-        background: transparent;
-        color: var(--text-muted);
-      }
-      .am-btn:disabled {
-        opacity: 0.5;
-        cursor: default;
-      }
+      .am-rank { padding: 4px 24px 4px 8px; }
       .am-role {
         font-size: var(--fs-label);
         border: 1px solid var(--border);
@@ -486,12 +419,6 @@ interface MemberRow {
         color: #5b8def;
         border-color: var(--accent-blue-dim);
       }
-      .am-note {
-        margin-top: 16px;
-        font-size: var(--fs-sub);
-        color: var(--text-muted);
-        line-height: 1.5;
-      }
       .am-orphan-h {
         margin: 24px 0 4px;
         color: var(--kvk-accent);
@@ -508,10 +435,6 @@ interface MemberRow {
         text-transform: uppercase;
         letter-spacing: 0.06em;
         color: var(--text-muted);
-      }
-      .am-btn.on {
-        border-color: var(--kvk-accent);
-        color: var(--kvk-accent);
       }
       .am-actionpanel {
         border: 1px solid var(--border);
@@ -563,17 +486,6 @@ interface MemberRow {
       .am-orphan-pick {
         min-width: 220px;
       }
-      .am-pager {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-top: 14px;
-        font-size: var(--fs-label);
-        color: var(--text-muted);
-      }
-      .am-pager-size {
-        margin-left: auto;
-      }
       .am-color {
         width: 40px;
         height: 28px;
@@ -583,6 +495,8 @@ interface MemberRow {
         cursor: pointer;
         padding: 0;
       }
+      .am-grow { flex: 1; }
+      .ui-note { margin-top: 16px; font-size: var(--fs-sub); color: var(--text-muted); line-height: 1.5; }
     `,
   ],
 })
@@ -645,31 +559,8 @@ export class AdminMembersPage {
     );
   });
 
-  // ── pagination (admin-events pager pattern): 10 / 50 / 100 / All, default 10 ──
-  readonly pageSize = signal<number>(10);
-  readonly page = signal(0);
-  private readonly pageGuard = effect(() => {
-    this.pageSize();
-    this.query();
-    this.page.set(0);
-  });
-  readonly pageCount = computed(() => {
-    const size = this.pageSize();
-    return size <= 0 ? 1 : Math.max(1, Math.ceil(this.rows().length / size));
-  });
-  readonly paged = computed(() => {
-    const rows = this.rows();
-    const size = this.pageSize();
-    if (size <= 0) return rows;
-    const start = this.page() * size;
-    return rows.slice(start, start + size);
-  });
-  prevPage(): void {
-    this.page.set(Math.max(0, this.page() - 1));
-  }
-  nextPage(): void {
-    this.page.set(Math.min(this.pageCount() - 1, this.page() + 1));
-  }
+  // ── pagination (shared helper): 10 / 50 / 100 / All, default 10 ──
+  protected readonly pager = paginate(this.rows, 10);
 
   constructor() {
     void this.load();

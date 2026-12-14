@@ -1,6 +1,8 @@
 /* Global styles. Design tokens live in styles/_kvk-tokens.scss (ported from
-   the 1.0 assets/kvk-theme.css). */
+   the 1.0 assets/kvk-theme.css). Shared UI primitives (buttons/tables/pager/
+   cards/chips/messages) live in styles/_ui.scss — see shared/ui/README.md. */
 @use './styles/kvk-tokens';
+@use './styles/ui';
 
 html,
 body {

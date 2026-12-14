@@ -25,7 +25,7 @@ import { MemberProfileStore, type AdminAccountRow } from '@core/member/member-pr
   template: `
     <div class="ap">
       <input
-        class="ap-input"
+        class="ui-input ap-input"
         type="search"
         [value]="query()"
         (input)="query.set(val($event)); open.set(true)"
@@ -54,15 +54,7 @@ import { MemberProfileStore, type AdminAccountRow } from '@core/member/member-pr
   styles: [
     `
       .ap { position: relative; }
-      .ap-input {
-        width: 100%;
-        background: var(--bg-input, rgba(0, 0, 0, 0.2));
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        color: var(--text-primary);
-        font: inherit;
-        padding: 8px 10px;
-      }
+      .ap-input { width: 100%; padding: 8px 10px; }
       .ap-list {
         position: absolute;
         z-index: 5;
