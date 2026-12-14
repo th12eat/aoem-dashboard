@@ -581,6 +581,11 @@ export class MapEditorPage {
    * static JSON — a fresh occurrence starts with an empty map. Null = legacy /
    * standalone use, which keeps the (slug,kind) row + static-live fallback. */
   readonly eventId = input<string | null>(null);
+  /** The occurrence's LIVE in-memory data doc, passed down by the data editor
+   * when embedded. The alliance legend + kingdoms are derived from THIS (the same
+   * source as Event Setup / scouting), so renames reflect immediately. Null for
+   * legacy standalone route use, which falls back to the static live JSON. */
+  readonly doc = input<Record<string, unknown> | null>(null);
   private readonly routeSlug = toSignal(this.route.paramMap.pipe(map(p => p.get('slug') ?? '')), { initialValue: '' });
   readonly activeSlug = computed(() => this.slug() || this.routeSlug());
   readonly displayTag = displayTag;
@@ -636,7 +641,8 @@ export class MapEditorPage {
   private loadedKey = '';
   constructor() {
     // React to the slug/occurrence resolving (works for both route param + input
-    // binding). Keyed by slug+eventId so switching occurrences reloads the map.
+    // binding). Keyed by slug+eventId so switching occurrences reloads the map
+    // STATE exactly once per occurrence (not on every doc keystroke).
     effect(() => {
       const slug = this.activeSlug();
       const eventId = this.eventId();
@@ -648,48 +654,76 @@ export class MapEditorPage {
       this.geometry.set(structuredClone(cfg.mapGeometry));
       this.loadData(slug, eventId);
     });
+
+    // When embedded with a live in-memory doc, derive the alliance legend +
+    // kingdoms from IT (the same source as Event Setup / scouting) and rebuild
+    // whenever it changes — so renaming an alliance in Event Setup flows straight
+    // through to the map legend. (The static-JSON fetch below is legacy-only.)
+    effect(() => {
+      const slug = this.activeSlug();
+      const doc = this.doc();
+      if (!slug || !doc) return;
+      this.buildLegend(doc);
+    });
   }
 
   // ── load raw data → build legend, then overlay DB state for the kind ─────────
   private loadData(slug: string, eventId: string | null): void {
+    // Embedded (data editor): the live doc drives the legend via the effect
+    // above; here we only overlay this occurrence's saved node state.
+    const doc = this.doc();
+    if (doc) {
+      void this.loadKind(eventId, slug, this.mapKind(), doc);
+      return;
+    }
+    // Legacy standalone route: no live doc, so fall back to the committed static
+    // live JSON for both the legend and the seed map state.
     const url = `${environment.dataBaseUrl}live/${slug}.json`;
     this.http
       .get<Record<string, unknown>>(url)
       .pipe(catchError(() => of(null)))
       .subscribe(raw => {
         if (!raw) return;
-        const ec = (raw['eventConfig'] ?? {}) as Record<string, unknown>;
-        const kingdoms = (ec['kingdoms'] ?? []) as Kingdom[];
-        const research = (raw['research'] ?? {}) as Record<string, unknown>;
-        const allianceServer: Record<string, string> = {};
-        const legend: LegendServer[] = [];
-
-        const addServer = (roster: Record<string, unknown>) => {
-          const server = String(roster['server'] ?? '');
-          if (!server) return;
-          const base = kingdoms.find(k => k.server === server)?.color ?? '#8a90a5';
-          const alliances = ((roster['alliances'] ?? []) as { tag?: string }[])
-            .map(a => String(a.tag ?? ''))
-            .filter(Boolean);
-          for (const t of alliances) allianceServer[t] = server;
-          // distinct shade per alliance + an "Other" chip (base colour) last.
-          const shades = shadeSpread(base, alliances.length);
-          const chips: LegendAlliance[] = alliances.map((tag, i) => ({ tag, label: tag, color: shades[i] }));
-          chips.push({ tag: otherTagFor(server), label: 'Other', color: base });
-          legend.push({ server, label: server.replace('Era ', ''), alliances: chips });
-        };
-        addServer(research['ours'] as Record<string, unknown>);
-        for (const opp of (research['opponents'] ?? []) as Record<string, unknown>[]) addServer(opp);
-
-        this.loaded.set({
-          raw,
-          kingdoms,
-          allianceServer,
-          legend,
-          eventStartMs: Date.parse(String(ec['eventStart'] ?? '')),
-        });
+        this.buildLegend(raw);
         void this.loadKind(eventId, slug, this.mapKind(), raw);
       });
+  }
+
+  /** Derive the per-server alliance legend + kingdoms from a data doc (live
+   * in-memory doc when embedded, or the static live JSON standalone) and publish
+   * it as `loaded`. Pure w.r.t. node state — rebuilding on a rename never touches
+   * the saved map. */
+  private buildLegend(raw: Record<string, unknown>): void {
+    const ec = (raw['eventConfig'] ?? {}) as Record<string, unknown>;
+    const kingdoms = (ec['kingdoms'] ?? []) as Kingdom[];
+    const research = (raw['research'] ?? {}) as Record<string, unknown>;
+    const allianceServer: Record<string, string> = {};
+    const legend: LegendServer[] = [];
+
+    const addServer = (roster: Record<string, unknown>) => {
+      const server = String(roster['server'] ?? '');
+      if (!server) return;
+      const base = kingdoms.find(k => k.server === server)?.color ?? '#8a90a5';
+      const alliances = ((roster['alliances'] ?? []) as { tag?: string }[])
+        .map(a => String(a.tag ?? ''))
+        .filter(Boolean);
+      for (const t of alliances) allianceServer[t] = server;
+      // distinct shade per alliance + an "Other" chip (base colour) last.
+      const shades = shadeSpread(base, alliances.length);
+      const chips: LegendAlliance[] = alliances.map((tag, i) => ({ tag, label: tag, color: shades[i] }));
+      chips.push({ tag: otherTagFor(server), label: 'Other', color: base });
+      legend.push({ server, label: server.replace('Era ', ''), alliances: chips });
+    };
+    addServer(research['ours'] as Record<string, unknown>);
+    for (const opp of (research['opponents'] ?? []) as Record<string, unknown>[]) addServer(opp);
+
+    this.loaded.set({
+      raw,
+      kingdoms,
+      allianceServer,
+      legend,
+      eventStartMs: Date.parse(String(ec['eventStart'] ?? '')),
+    });
   }
 
   /** Load one map kind's state. For a real OCCURRENCE (eventId set) the map is

@@ -125,7 +125,7 @@ interface SetupServer {
               <app-editable-grid [columns]="SETUP_COLS()" [rows]="setupRows()" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setSetupRows($event)" />
             }
             @case ('map') {
-              <app-map-editor [slug]="slug()" [eventId]="occId()" />
+              <app-map-editor [slug]="slug()" [eventId]="occId()" [doc]="doc()" />
             }
             @case ('invasionPlan') {
               <h3>Invasion plan — Imperial City</h3>
