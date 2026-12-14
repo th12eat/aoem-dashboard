@@ -700,13 +700,24 @@ export class MapEditorPage {
     const allianceServer: Record<string, string> = {};
     const legend: LegendServer[] = [];
 
-    const addServer = (roster: Record<string, unknown>) => {
+    // Our server's tags come from Event Setup (ourAlliances / kingdoms[us]), not
+    // scouting — we don't scout ourselves. Use them as the fallback so Era 8
+    // always shows its chips even with no roster entered.
+    const ourServer = String(ec['ourServer'] ?? '');
+    const ourKingdom = kingdoms.find(k => k.us);
+    const ourTags = (
+      (Array.isArray(ec['ourAlliances']) ? ec['ourAlliances'] : (ourKingdom as { alliances?: unknown })?.alliances) ?? []
+    ) as unknown[];
+
+    const addServer = (roster: Record<string, unknown>, fallbackTags: unknown[] = []) => {
       const server = String(roster['server'] ?? '');
       if (!server) return;
       const base = kingdoms.find(k => k.server === server)?.color ?? '#8a90a5';
-      const alliances = ((roster['alliances'] ?? []) as { tag?: string }[])
+      let alliances = ((roster['alliances'] ?? []) as { tag?: string }[])
         .map(a => String(a.tag ?? ''))
         .filter(Boolean);
+      // Fall back to the Event Setup tags when the roster has none (our server).
+      if (!alliances.length) alliances = fallbackTags.map(t => String(t ?? '')).filter(Boolean);
       for (const t of alliances) allianceServer[t] = server;
       // distinct shade per alliance + an "Other" chip (base colour) last.
       const shades = shadeSpread(base, alliances.length);
@@ -714,7 +725,11 @@ export class MapEditorPage {
       chips.push({ tag: otherTagFor(server), label: 'Other', color: base });
       legend.push({ server, label: server.replace('Era ', ''), alliances: chips });
     };
-    addServer(research['ours'] as Record<string, unknown>);
+    // Our roster may omit its server name; fall back to ourServer so it still
+    // matches a kingdom colour and the fallback tags apply to the right row.
+    const oursRoster = { ...((research['ours'] ?? {}) as Record<string, unknown>) };
+    if (!oursRoster['server'] && ourServer) oursRoster['server'] = ourServer;
+    addServer(oursRoster, ourTags);
     for (const opp of (research['opponents'] ?? []) as Record<string, unknown>[]) addServer(opp);
 
     this.loaded.set({
