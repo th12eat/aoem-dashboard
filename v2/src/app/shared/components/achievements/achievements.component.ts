@@ -13,10 +13,10 @@ interface Achievement {
   bool?: boolean;
   /** Verbatim personal-reward text. */
   personal: string;
-  /** How to derive current progress: 'flags' | 'pillars' | 'points'. */
+  /** How to derive current progress: 'flags' | 'pillars' | 'points'. Rows with
+   * NO derive are manual — their per-alliance values are entered per occurrence
+   * in the editor (EventData.achievementsManual), never hard-coded here. */
   derive?: 'flags' | 'pillars' | 'gates' | 'points' | 'stronghold';
-  /** Manual per-alliance override (wins over derive). */
-  cur?: Record<string, number | boolean>;
 }
 
 interface AchievementsOptions {
@@ -154,11 +154,13 @@ export class AchievementsComponent {
    *     max'd with the placerGold high-water peaks so an earned tier never
    *     un-checks when territory is later lost.
    *   • points — parsed from alliancePoints.
-   *   • manual `cur` — only for things the map can't know (Tower Master pts,
-   *     Aaru occupation pts); wins when present.
+   *   • MANUAL — per-occurrence values entered in the editor (data, not config),
+   *     for facts the map/points can't know (occupation points, timed/altar
+   *     feats). Wins when present.
    */
   private achievementCur(a: Achievement, tag: string): number | boolean | null {
-    if (a.cur && a.cur[tag] != null) return a.cur[tag];
+    const manual = this.event()?.achievementsManual?.[a.name]?.[tag];
+    if (manual != null) return manual;
     if (a.derive) {
       const pg = this.event()?.placerGold.find(x => x.tag === tag);
       const h = this.event()?.mapView?.holdings.find(x => x.tag === tag);
@@ -185,7 +187,7 @@ export class AchievementsComponent {
         return ap && Number.isFinite(ap.points.value) ? ap.points.value : null;
       }
     }
-    return a.cur ? (a.cur[tag] ?? null) : null;
+    return null;
   }
 
   private abbr(n: number): string {

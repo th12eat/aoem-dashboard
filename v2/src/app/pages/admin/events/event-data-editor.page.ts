@@ -27,7 +27,7 @@ import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
 import { blessStepTree, blessSetNode } from '@shared/models/behemoth-blessings';
 
 interface SectionDef {
-  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings' | 'atkDef';
+  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings' | 'atkDef' | 'achievements';
   label: string;
   missingKey?: DataSection;
 }
@@ -433,6 +433,11 @@ interface SetupServer {
               <h3>Placer economy</h3>
               <p class="de-hint">Gates (by transition), Pillars and Gen /h are <strong>derived from the live map</strong> (read-only) — occupy nodes on the Map tab to change them. Pillars grant buffs/achievements but no placer gold. Only Flags and the peak columns are entered here.</p>
               <app-editable-grid [columns]="PLACER_COLS" [rows]="placerRows()" [fixedRows]="4" [hideMove]="true" (rowsChange)="setPlacer($event)" />
+            }
+            @case ('achievements') {
+              <h3>Achievements (manual)</h3>
+              <p class="de-hint">Only the achievements the dashboard can't derive from the map or points (occupation-point / timed feats). Columns are our live alliance tags from Event Setup. Enter a number per alliance@if (hasBoolAchievement()) {, or <strong>yes</strong>/<strong>no</strong> for pass/fail rows}. Everything else on the dashboard's achievements table is computed automatically.</p>
+              <app-editable-grid [columns]="achievementCols()" [rows]="achievementRows()" [fixedRows]="manualAchievements().length" [hideMove]="true" (rowsChange)="setAchievements($event)" />
             }
           }
         </section>
@@ -874,6 +879,8 @@ export class EventDataEditorPage {
     base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
     base.push({ id: 'serverDepth', label: 'Server depth', missingKey: 'serverDepth' });
     if (this.slug() === 'desolate') base.push({ id: 'placerGold', label: 'Placer economy', missingKey: 'placerGold' });
+    // Manual achievements: only the rows the dashboard can't derive from map/points.
+    if (this.manualAchievements().length) base.push({ id: 'achievements', label: 'Achievements (manual)' });
     // TME has no zone map but DOES have the Imperial City invasion-plan overlay.
     if (this.slug() === 'tme') base.push({ id: 'invasionPlan', label: 'Invasion plan' });
     // Behemoth: per-side Bloodline Blessings owned-node state + the
@@ -1412,6 +1419,68 @@ export class EventDataEditorPage {
       const prep = this.obj(this.doc()['prep']);
       this.patch('prep', { ...prep, ourRankings: forSide('us'), oppRankings: forSide('opp') });
     }
+  }
+
+  // ── Manual achievements ───────────────────────────────────────────────────────
+  /** The achievement rows a dashboard can't derive from map/points (no `derive`),
+   * pulled from the event's achievements widget config — these need per-occurrence
+   * values entered here. `[]` when the event has no achievements widget. */
+  readonly manualAchievements = computed<{ name: string; req: string; bool: boolean }[]>(() => {
+    const cfg = this.cfg();
+    for (const tab of cfg?.tabs ?? []) {
+      for (const w of tab.widgets ?? []) {
+        if (w.kind === 'achievements') {
+          const list = (w.options as { achievements?: { name: string; req: string; derive?: string; bool?: boolean }[] } | undefined)?.achievements ?? [];
+          return list.filter(a => !a.derive).map(a => ({ name: a.name, req: a.req, bool: !!a.bool }));
+        }
+      }
+    }
+    return [];
+  });
+  readonly hasBoolAchievement = computed(() => this.manualAchievements().some(a => a.bool));
+  /** Live alliance tags (Event Setup) = the manual-achievement grid's columns. */
+  private ourTags(): string[] {
+    return this.ours()?.alliances ?? [];
+  }
+  achievementCols(): GridColumn[] {
+    return [
+      { key: 'name', label: 'Achievement', locked: true },
+      ...this.ourTags().map(tag => ({ key: `tag_${tag}`, label: tag, width: '96px' })),
+    ];
+  }
+  achievementRows(): GridRow[] {
+    const manual = this.obj(this.doc()['achievementsManual']);
+    return this.manualAchievements().map(a => {
+      const stored = this.obj(manual[a.name]);
+      const row: GridRow = { name: a.name };
+      for (const tag of this.ourTags()) {
+        const v = stored[tag];
+        row[`tag_${tag}`] = a.bool ? (v === true ? 'yes' : v === false ? 'no' : '') : v == null ? '' : String(v);
+      }
+      return row;
+    });
+  }
+  setAchievements(rows: GridRow[]): void {
+    const defs = new Map(this.manualAchievements().map(a => [a.name, a]));
+    const out: Record<string, Record<string, number | boolean>> = {};
+    for (const r of rows) {
+      const def = defs.get(String(r['name'] ?? ''));
+      if (!def) continue;
+      const cells: Record<string, number | boolean> = {};
+      for (const tag of this.ourTags()) {
+        const raw = String(r[`tag_${tag}`] ?? '').trim();
+        if (raw === '') continue;
+        if (def.bool) {
+          if (/^(y|yes|true|✓|1)$/i.test(raw)) cells[tag] = true;
+          else if (/^(n|no|false|0)$/i.test(raw)) cells[tag] = false;
+        } else {
+          const n = Number(raw.replace(/[, ]/g, ''));
+          if (Number.isFinite(n)) cells[tag] = n;
+        }
+      }
+      if (Object.keys(cells).length) out[def.name] = cells;
+    }
+    this.patch('achievementsManual', out);
   }
 
   // ── Diplomacy / Rules of Engagement ──────────────────────────────────────────

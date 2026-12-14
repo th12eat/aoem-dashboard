@@ -311,6 +311,10 @@ export interface EventData {
    * `invasionPlan` key; empty-but-present so the map always has something to
    * draw. */
   invasionPlan: import('./invasion-plan.model').InvasionPlan;
+  /** Manually-entered achievement progress for the few rows the map/points can't
+   * derive (e.g. occupation-point or timed/altar facts). Keyed achievement name →
+   * alliance tag → value (number or boolean). Empty until entered in the editor. */
+  achievementsManual: Record<string, Record<string, number | boolean>>;
 }
 
 /** Per-alliance flag/city economy used by achievement progress derives. */
