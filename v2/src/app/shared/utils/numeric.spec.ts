@@ -21,10 +21,15 @@ describe('parseGameNumber', () => {
 });
 
 describe('toNumericValue', () => {
-  it('parses a grouped display string, preserving the original text', () => {
+  it('parses a grouped display string and compacts its display', () => {
     const r = toNumericValue('50,200,000,000');
     expect(r.value).toBe(50200000000);
-    expect(r.display).toBe('50,200,000,000');
+    expect(r.display).toBe('50.2B'); // flat input renders compact
+  });
+
+  it('is idempotent for already-compact shorthand', () => {
+    expect(toNumericValue('1.4B').display).toBe('1.4B');
+    expect(toNumericValue('1,400,000,000').display).toBe('1.4B');
   });
 
   it('parses shorthand with a magnitude suffix', () => {
