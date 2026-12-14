@@ -98,10 +98,10 @@ describe('normalizeEventData', () => {
     expect(noKingdoms.kingdomScoreboard[0].color).toBe('#8a90a5');
   });
 
-  it('preserves display text while parsing alliance points, incl. em-dash', () => {
+  it('parses alliance points to a value + compact display, keeping the em-dash', () => {
     const era = data.alliancePoints.find(a => a.tag === 'eRa')!;
     expect(era.points.value).toBe(21613610877);
-    expect(era.points.display).toBe('21,613,610,877');
+    expect(era.points.display).toBe('21.6B'); // flat input renders compact now
     const aur = data.alliancePoints.find(a => a.tag === 'AuR')!;
     expect(Number.isNaN(aur.points.value)).toBe(true);
     expect(aur.points.display).toBe('—');

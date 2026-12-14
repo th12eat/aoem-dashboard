@@ -12,7 +12,7 @@ import { deriveMapView } from '@core/services/derive-map-view';
 import { isSectionMissing, type DataSection } from '@core/services/event-data-status';
 import { deriveEndDate, kingdomCount } from '@shared/utils/kvk-schedule';
 import { CORNER_NAMES, cornerColor, fmtServer, ourServerNumber, serverNumber } from '@shared/utils/corners';
-import { rankByDesc } from '@shared/utils/derive-ranks';
+import { rankByDesc, relationNote } from '@shared/utils/derive-ranks';
 import { mergeScoutingCsv, type ScoutServer } from '@shared/utils/scouting-csv';
 import { reconcileStage } from '@shared/utils/stage-reconcile';
 import { parseGameNumber, parseToMillions, parseToBillions, parseToUnit, formatMillions } from '@shared/utils/numeric';
@@ -379,6 +379,11 @@ interface SetupServer {
                 <p class="de-hint">Our alliances (blue) and the opponent's (red). Tags auto-populate from Event Setup; enter points only.</p>
               }
               <app-editable-grid [columns]="ALLIANCE_PTS_COLS" [rows]="alliancePtsRows()" [fixedRows]="alliancePtsRowCount()" [hideMove]="true" (rowsChange)="setAlliancePts($event)" />
+            }
+            @case ('diplomacy') {
+              <h3>Diplomacy / Rules of Engagement</h3>
+              <p class="de-hint">One row per opponent server (from Event Setup). Set the <strong>relation</strong> and tick each <strong>front</strong> we fight on — the dashboard ROE table derives each server's stance (Ally / Neutral / Cautious / Aggressive / Hostile) from the fronts. Ally fights no fronts; Hostile fights all.</p>
+              <app-editable-grid [columns]="diplomacyCols()" [rows]="diplomacyRows()" [fixedRows]="oppCount()" [hideMove]="true" (rowsChange)="setDiplomacy($event)" />
             }
             @case ('scouting') {
               <h3>Scouting</h3>
@@ -863,6 +868,8 @@ export class EventDataEditorPage {
     // Prep events show stage points; land-war events show the kingdom scoreboard.
     base.push({ id: 'kingdomPoints', label: this.isBehemoth() ? 'Behemoth points' : prep ? 'Stage points' : 'Kingdom points', missingKey: 'kingdomScoreboard' });
     base.push({ id: 'alliancePoints', label: 'Alliance points', missingKey: 'alliancePoints' });
+    // Rules of Engagement is a land-war surface (no diplomacy on a prep-tug event).
+    if (!prep) base.push({ id: 'diplomacy', label: 'Diplomacy / ROE', missingKey: 'diplomacy' });
     base.push({ id: 'scouting', label: 'Scouting', missingKey: 'scouting' });
     base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
     base.push({ id: 'serverDepth', label: 'Server depth', missingKey: 'serverDepth' });
@@ -1405,6 +1412,99 @@ export class EventDataEditorPage {
       const prep = this.obj(this.doc()['prep']);
       this.patch('prep', { ...prep, ourRankings: forSide('us'), oppRankings: forSide('opp') });
     }
+  }
+
+  // ── Diplomacy / Rules of Engagement ──────────────────────────────────────────
+  /** Opponent-server count = the fixed row count for the ROE grid. */
+  readonly oppCount = computed(() => this.opponents().length);
+
+  /** Front columns (Open Field, Farms, …) come from the event's roeTable widget
+   * config so each KvK's ladder drives the editor; fall back to a sane default. */
+  roeFronts(): { key: string; label: string }[] {
+    const cfg = this.cfg();
+    for (const tab of cfg?.tabs ?? []) {
+      for (const w of tab.widgets ?? []) {
+        if (w.kind === 'roeTable') {
+          const cols = (w.options as { columns?: { key: string; label: string }[] } | undefined)?.columns;
+          if (cols?.length) return cols;
+        }
+      }
+    }
+    return [
+      { key: 'openField', label: 'Open Field' },
+      { key: 'farms', label: 'Farms' },
+      { key: 'citadels', label: 'Citadels' },
+      { key: 'citiesGates', label: 'Cities / Gates' },
+    ];
+  }
+
+  diplomacyCols(): GridColumn[] {
+    const fronts: GridColumn[] = this.roeFronts().map(f => ({
+      key: `front_${f.key}`,
+      label: f.label,
+      type: 'select',
+      options: ['', 'fight'],
+      width: '92px',
+    }));
+    return [
+      { key: 'color', label: '', swatch: true, width: '46px' },
+      { key: 'server', label: 'Server', locked: true },
+      { key: 'alliances', label: 'Alliances', locked: true },
+      { key: 'relation', label: 'Relation', type: 'select', options: ['ally', 'hostile', 'neutral'] },
+      ...fronts,
+    ];
+  }
+
+  diplomacyRows(): GridRow[] {
+    const opps = this.opponents();
+    const fronts = this.roeFronts();
+    const existing = (this.doc()['diplomacy'] as Doc[] | undefined) ?? [];
+    const bySrv = new Map(existing.map(r => [serverNumber(String(r['server'] ?? '')), r]));
+    return opps.map(s => {
+      const prior = bySrv.get(s.num);
+      const relation = String(prior?.['relation'] ?? '');
+      const priorFronts = prior?.['fronts'];
+      const fights = (key: string): boolean => {
+        if (priorFronts === 'all') return true;
+        if (priorFronts === 'none' || priorFronts == null) return false;
+        return Array.isArray(priorFronts) && (priorFronts as string[]).includes(key);
+      };
+      const row: GridRow = {
+        color: cornerColor(s.corner).color,
+        server: fmtServer(s.num, 'full'),
+        alliances: s.alliances.join(', '),
+        relation,
+      };
+      for (const f of fronts) row[`front_${f.key}`] = fights(f.key) ? 'fight' : '';
+      return row;
+    });
+  }
+
+  setDiplomacy(rows: GridRow[]): void {
+    const opps = this.opponents();
+    const fronts = this.roeFronts();
+    this.patch(
+      'diplomacy',
+      rows.map((r, i) => {
+        const s = opps[i];
+        const relation = String(r['relation'] ?? '');
+        const ally = relation.toLowerCase() === 'ally';
+        const checked = fronts.filter(f => r[`front_${f.key}`] === 'fight').map(f => f.key);
+        // ally → everywhere; all checked → 'all'; none → 'none'; else the list.
+        const fightFronts: 'all' | 'none' | string[] =
+          ally || checked.length === fronts.length ? 'all' : checked.length === 0 ? 'none' : checked;
+        return {
+          id: i + 1,
+          server: fmtServer(s?.num ?? 0, 'spaced'),
+          color: cornerColor(s?.corner ?? '').color,
+          alliance: (s?.alliances ?? []).join(', ') || 'TBD',
+          relation,
+          ally,
+          fronts: fightFronts,
+          notes: relationNote(relation),
+        };
+      }),
+    );
   }
 
   // ── Scouting ─────────────────────────────────────────────────────────────────

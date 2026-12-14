@@ -70,17 +70,19 @@ export function parseGameNumber(input: unknown): number {
  *
  * The 1.0 data mixes raw numbers (50200000000) and human strings
  * ("50,200,000,000", "21,613,610,877", "—"), plus admin-pasted shorthand
- * ("300.1M", "0.3B"). We keep the exact `display` text and derive a sortable,
- * suffix-aware `value`. Non-numeric placeholders like "—"/"TBD" yield value NaN
- * so sorts push them last while the UI still shows the original text.
+ * ("300.1M", "0.3B"). We derive a sortable, suffix-aware `value` and a COMPACT
+ * `display` ("1.4B") regardless of how the source was written, so a flat
+ * "1,400,000,000" and a "1.4B" render identically. Non-numeric placeholders
+ * like "—"/"TBD" yield value NaN (sorts last) and keep their original text.
  */
 export function toNumericValue(input: unknown): NumericValue {
   if (typeof input === 'number') {
     return { value: input, display: formatCompact(input) };
   }
   if (typeof input === 'string') {
-    const display = input.trim();
-    return { value: parseGameNumber(display), display: display || '—' };
+    const raw = input.trim();
+    const value = parseGameNumber(raw);
+    return { value, display: Number.isFinite(value) ? formatCompact(value) : raw || '—' };
   }
   return { value: NaN, display: '—' };
 }
