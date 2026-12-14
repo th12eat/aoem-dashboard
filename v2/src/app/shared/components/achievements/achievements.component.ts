@@ -20,7 +20,9 @@ interface Achievement {
 }
 
 interface AchievementsOptions {
-  /** Alliance tags shown as columns, in order (e.g. ['eRa','REU','Myt','AuR']). */
+  /** Legacy/fallback alliance columns. Prefer the LIVE tags from the occurrence
+   * (meta.ourAlliances, set in Event Setup); this is only used when there's no
+   * event data yet (e.g. a static preview). */
   columns?: string[];
   achievements?: Achievement[];
 }
@@ -117,9 +119,15 @@ export class AchievementsComponent {
 
   private readonly opts = computed<AchievementsOptions>(() => (this.config().options as AchievementsOptions) ?? {});
   readonly title = computed(() => this.config().titleKey);
-  readonly columns = computed(() => this.opts().columns ?? []);
-  readonly achievements = computed<Achievement[]>(() => this.opts().achievements ?? []);
   private readonly event = computed(() => this.data() as EventData | undefined);
+  /** Columns = our LIVE alliance tags for this occurrence (from Event Setup via
+   * meta.ourAlliances), so rebranding tags updates the table automatically.
+   * Falls back to the config's legacy `columns` only when there's no live data. */
+  readonly columns = computed(() => {
+    const live = this.event()?.meta?.ourAlliances?.filter(Boolean) ?? [];
+    return live.length ? live : (this.opts().columns ?? []);
+  });
+  readonly achievements = computed<Achievement[]>(() => this.opts().achievements ?? []);
 
   reqLabel(a: Achievement): string {
     if (a.bool || a.target == null) return a.req;
