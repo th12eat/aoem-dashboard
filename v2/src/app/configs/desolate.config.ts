@@ -256,13 +256,13 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           },
         },
         {
-          // Progress derived from the fewest inputs: flags (placer), pillars/
-          // stronghold (live map), points (alliancePoints). Only Tower Master +
-          // Crowned in Aaru need manual `cur` (not knowable from the map).
+          // Alliance columns come from the occurrence's live tags
+          // (meta.ourAlliances, set in Event Setup) — not hard-coded here.
+          // Progress derives from the fewest inputs: flags (placer), pillars/
+          // stronghold (live map), points (alliancePoints).
           kind: 'achievements',
           titleKey: 'desolate.points.achievements',
           options: {
-            columns: ['eRa', 'Myt', 'REU', 'FUN'],
             achievements: [
               { name: 'Desert Roots', req: 'Build alliance stronghold', target: 1, personal: '100K Desert Points', derive: 'stronghold' },
               { name: 'Pioneer the Frontier I', req: 'Build 5 alliance flags', target: 5, personal: '200K Desert Points', derive: 'flags' },
@@ -273,8 +273,8 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
               { name: 'Desert Treasure I', req: 'Alliance Desert Points', target: 160000000, personal: '5M Desert Points', derive: 'points' },
               { name: 'Desert Treasure II', req: 'Alliance Desert Points', target: 320000000, personal: '10M Desert Points', derive: 'points' },
               { name: 'Desert Treasure III', req: 'Alliance Desert Points', target: 640000000, personal: '20M Desert Points', derive: 'points' },
-              { name: 'Tower Master I', req: 'Occupy Tower + Peaceful Riverland pts', target: 4000000, personal: '10M Desert Points', cur: { eRa: 4000000, FUN: 0, Myt: 0, REU: 4000000 } },
-              { name: 'Crowned in Aaru', req: 'Occupy Aaru Palace + occupation pts', target: 8000000, personal: '20M Desert Points', cur: { eRa: 0, FUN: 0, Myt: 0, REU: 0 } },
+              { name: 'Tower Master I', req: 'Occupy Tower + Peaceful Riverland pts', target: 4000000, personal: '10M Desert Points' },
+              { name: 'Crowned in Aaru', req: 'Occupy Aaru Palace + occupation pts', target: 8000000, personal: '20M Desert Points' },
             ],
           },
         },
