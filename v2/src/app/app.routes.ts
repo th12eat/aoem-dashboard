@@ -14,7 +14,13 @@ import { requireCapability } from '@core/access/require-capability.guard';
  * editor via the capability ladder.
  */
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'dashboards' },
+  { path: '', pathMatch: 'full', redirectTo: 'home' },
+  {
+    // Public front door (Rage Dynasty). No auth guard — guests see the recruiting
+    // page; the calendar + decree inside gate themselves to signed-in members.
+    path: 'home',
+    loadComponent: () => import('@pages/home/home.page').then(m => m.HomePage),
+  },
   {
     path: 'dashboards',
     canActivate: [requireAuth],
@@ -129,5 +135,5 @@ export const routes: Routes = [
     canActivate: [requireAuth, requireCapability('edit-live-state')],
     loadComponent: () => import('@pages/admin/events/event-data-editor.page').then(m => m.EventDataEditorPage),
   },
-  { path: '**', redirectTo: 'dashboards' },
+  { path: '**', redirectTo: 'home' },
 ];

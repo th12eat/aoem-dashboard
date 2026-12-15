@@ -4,6 +4,7 @@ import { CatherineStore, type EventRow, type GuildConfigRow } from '@core/cather
 import { GuildConfigSchema, type EventRecord, type GuildConfig } from '@core/catherine/catherine.schema';
 import { GuildConfigEditorComponent } from './guild-config-editor.component';
 import { EventEditorComponent } from './event-editor.component';
+import { EventCalendarComponent } from '@shared/components/event-calendar/event-calendar.component';
 
 /** What the page is currently showing: the roster, or one of the two editors. */
 type View =
@@ -24,7 +25,7 @@ type View =
  */
 @Component({
   selector: 'app-admin-catherine',
-  imports: [RouterLink, GuildConfigEditorComponent, EventEditorComponent],
+  imports: [RouterLink, GuildConfigEditorComponent, EventEditorComponent, EventCalendarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
@@ -126,6 +127,24 @@ type View =
                 <p class="ac-msg" [class.err]="actionErr()">{{ actionMsg() }}</p>
               }
             </section>
+
+            @if (events().length > 0) {
+              <section class="ac-card">
+                <div class="ac-card-h">
+                  <h3>Calendar preview</h3>
+                  <button type="button" class="ac-ghost" (click)="showCalendar.set(!showCalendar())">
+                    {{ showCalendar() ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
+                <p class="ac-muted">
+                  How these schedules land on the member calendar (same view the landing page shows).
+                  All times UTC.
+                </p>
+                @if (showCalendar()) {
+                  <app-event-calendar />
+                }
+              </section>
+            }
           }
         }
       }
@@ -303,6 +322,7 @@ export class AdminCatherinePage {
   protected readonly busyId = signal<string | null>(null);
   protected readonly actionMsg = signal<string | null>(null);
   protected readonly actionErr = signal(false);
+  protected readonly showCalendar = signal(false);
 
   private readonly eventRows = signal<EventRow[]>([]);
   protected readonly events = computed(() =>

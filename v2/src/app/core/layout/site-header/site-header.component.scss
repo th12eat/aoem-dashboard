@@ -44,6 +44,13 @@
   font-size: 18px;
   line-height: 1;
 }
+.ehdr-brand .ehdr-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 3px rgba(212, 168, 67, 0.4));
+}
 /* 90° chevron drawn from borders — crisp thin ">" */
 .ehdr-chevron {
   flex: 0 0 auto;

@@ -23,8 +23,9 @@ import { avatarSrc } from '@core/member/member-profile.schema';
   template: `
     <div class="ehdr">
       <div class="ehdr-crumbs">
-        <a class="ehdr-brand" routerLink="/dashboards">
-          <span class="ehdr-mark">◆</span><span>Era 8 Command</span>
+        <a class="ehdr-brand" routerLink="/home">
+          <img class="ehdr-logo" src="assets/brand/rd-icon-48.png" alt="" width="24" height="24" />
+          <span>Rage Dynasty</span>
         </a>
         @if (pageTitle.pageName()) {
           <span class="ehdr-chevron" aria-hidden="true"></span>
