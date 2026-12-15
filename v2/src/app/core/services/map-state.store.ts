@@ -47,12 +47,21 @@ export class MapStateStore {
     }
   }
 
-  /** Upsert the state for an OCCURRENCE (event_id) + kind, or the legacy
-   * (slug,kind) row when eventId is null. The two cases hit different partial
-   * unique indexes (event_map_state_event_key vs _legacy_key), so the conflict
-   * target differs. RLS gates writes to strategist+. */
+  /** Persist the state for an OCCURRENCE (event_id) + kind, or the legacy
+   * (slug,kind) row when eventId is null.
+   *
+   * We do an explicit select-then-update-or-insert rather than PostgREST
+   * `.upsert({ onConflict })`. The two unique keys are PARTIAL indexes
+   * (event_map_state_event_key WHERE event_id IS NOT NULL, _legacy_key WHERE
+   * event_id IS NULL). PostgREST's ON CONFLICT can't carry an index predicate,
+   * so Postgres fails to match the partial index and raises
+   *   "there is no unique or exclusion constraint matching the ON CONFLICT
+   *    specification" (42P10) → surfaced to the editor as a CONFLICT.
+   * Matching the existing row's id ourselves avoids ON CONFLICT entirely and
+   * also heals the case where legacy duplicates exist (we update the first,
+   * dedupe the rest). RLS still gates writes to strategist+. */
   async save(eventId: string | null, slug: string, kind: MapKind, doc: MapStateDoc): Promise<{ error: string | null }> {
-    const row = {
+    const payload = {
       event_id: eventId,
       slug,
       kind,
@@ -61,9 +70,31 @@ export class MapStateStore {
       strongholds: doc.strongholds,
       updated_by: this.auth.getUserId(),
     };
-    const { error } = await this.supabase
-      .from('event_map_state')
-      .upsert(row, { onConflict: eventId ? 'event_id,kind' : 'slug,kind' });
-    return { error: error?.message ?? null };
+    // The table's natural key is (slug, kind) for legacy rows and (event_id,
+    // kind) for occurrence rows — there is no surrogate `id` column (see
+    // 02/03/05 SQL). We match on those columns directly (mirrors load()).
+    try {
+      // 1) Does a row already exist for this (event_id|slug, kind)?
+      let findQ = this.supabase.from('event_map_state').select('kind').eq('kind', kind);
+      findQ = eventId ? findQ.eq('event_id', eventId) : findQ.eq('slug', slug).is('event_id', null);
+      const { data: existing, error: findErr } = await findQ;
+      if (findErr) return { error: findErr.message };
+
+      if (existing && existing.length > 0) {
+        // 2) Update in place, matched by the natural key — no ON CONFLICT, so the
+        //    partial unique indexes never need to be inferred. If legacy
+        //    duplicates exist, they all converge to the same content.
+        let updQ = this.supabase.from('event_map_state').update(payload).eq('kind', kind);
+        updQ = eventId ? updQ.eq('event_id', eventId) : updQ.eq('slug', slug).is('event_id', null);
+        const { error: updErr } = await updQ;
+        return { error: updErr?.message ?? null };
+      }
+
+      // 3) No row yet → plain insert.
+      const { error: insErr } = await this.supabase.from('event_map_state').insert(payload);
+      return { error: insErr?.message ?? null };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
   }
 }

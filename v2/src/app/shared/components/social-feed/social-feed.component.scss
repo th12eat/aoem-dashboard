@@ -1,0 +1,123 @@
+:host {
+  display: block;
+}
+.sf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sf-label {
+  font-family: var(--font-ui);
+  font-size: var(--fs-tiny);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.sf-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.sf-toggle button {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.sf-toggle button.on {
+  background: rgba(var(--kvk-accent-rgb), 0.16);
+  color: var(--kvk-accent);
+}
+.sf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sf-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  text-decoration: none;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.sf-item:hover {
+  transform: translateY(-1px);
+  border-color: var(--kvk-accent-dim);
+}
+.sf-item.muted {
+  opacity: 0.72;
+}
+.sf-ico {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-size: 15px;
+  background: var(--bg-card2);
+  color: var(--text-primary);
+}
+.sf-ico.p-youtube {
+  color: #ff4e45;
+}
+.sf-ico.p-twitch {
+  color: #a970ff;
+}
+.sf-ico.p-twitter {
+  color: #e8eaf0;
+}
+.sf-ico.p-facebook {
+  color: #4e8cff;
+  font-weight: 800;
+}
+.sf-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.sf-name {
+  font-family: var(--font-ui);
+  font-size: var(--fs-label);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf-blurb {
+  font-family: var(--font-body);
+  font-size: var(--fs-tiny);
+  color: var(--text-muted);
+}
+.sf-lang {
+  font-family: var(--font-mono);
+  font-size: var(--fs-tiny);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.sf-divider {
+  font-family: var(--font-ui);
+  font-size: var(--fs-tiny);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
