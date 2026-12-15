@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
-import { LANDING, type SocialCreator } from '@core/landing/landing.config';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import type { SocialCreator } from '@core/landing/landing.schema';
 
 type RegionFilter = 'na' | 'sa';
 
@@ -57,16 +57,17 @@ type RegionFilter = 'na' | 'sa';
   styleUrl: './social-feed.component.scss',
 })
 export class SocialFeedComponent {
+  /** Curated creators (from LandingStore via the parent). */
+  readonly creators = input<SocialCreator[]>([]);
   protected readonly region = signal<RegionFilter>('na');
-  private readonly creators = LANDING.creators;
 
   /** Prioritised group: creators matching the chosen region, plus globals. */
   protected readonly primary = computed<SocialCreator[]>(() =>
-    this.creators.filter(c => c.region === this.region() || c.region === 'global'),
+    this.creators().filter(c => c.region === this.region() || c.region === 'global'),
   );
   /** The rest (the other region's creators), shown under the divider. */
   protected readonly secondary = computed<SocialCreator[]>(() =>
-    this.creators.filter(c => c.region !== this.region() && c.region !== 'global'),
+    this.creators().filter(c => c.region !== this.region() && c.region !== 'global'),
   );
 
   protected icon(p: SocialCreator['platform']): string {

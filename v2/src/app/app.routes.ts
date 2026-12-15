@@ -111,6 +111,11 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/admin/catherine/admin-catherine.page').then(m => m.AdminCatherinePage),
   },
   {
+    path: 'admin/landing',
+    canActivate: [requireAuth, requireCapability('manage-landing')],
+    loadComponent: () => import('@pages/admin/landing/admin-landing.page').then(m => m.AdminLandingPage),
+  },
+  {
     path: 'admin/migration',
     canActivate: [requireAuth, requireCapability('view-migration')],
     loadComponent: () => import('@pages/admin/migration/admin-migration.page').then(m => m.AdminMigrationPage),

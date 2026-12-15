@@ -4,7 +4,7 @@ import { DashboardAuthService } from '@core/services/dashboard-auth.service';
 import { EventRegistryService } from '@core/services/event-registry.service';
 import { PageTitleService } from '@core/services/page-title.service';
 import { DiscordService } from '@core/landing/discord.service';
-import { LANDING } from '@core/landing/landing.config';
+import { LandingStore } from '@core/landing/landing.store';
 import { EventCalendarComponent } from '@shared/components/event-calendar/event-calendar.component';
 import { SocialFeedComponent } from '@shared/components/social-feed/social-feed.component';
 import { TranslateModule } from '@ngx-translate/core';
@@ -31,14 +31,14 @@ import { TranslateModule } from '@ngx-translate/core';
       <div class="hero-inner">
         <img class="hero-logo" src="assets/brand/rd-logo.webp" alt="Rage Dynasty" />
         <div class="hero-copy">
-          <div class="hero-tag">{{ cfg.tagline }}</div>
+          <div class="hero-tag">{{ cfg().tagline }}</div>
           <h1 class="hero-title">RAGE <span>DYNASTY</span></h1>
           <p class="hero-sub">
             The command center for Era #008 — live KvK dashboards, scouting intel, event
             schedules, and the tools that keep the alliance moving as one.
           </p>
           <div class="hero-cta">
-            <a class="btn btn-primary" [href]="cfg.discordInvite" target="_blank" rel="noopener">
+            <a class="btn btn-primary" [href]="cfg().discordInvite" target="_blank" rel="noopener">
               <span class="btn-ico">💬</span> Join our Discord
               @if (presence() !== null) {
                 <span class="btn-count">{{ presence() }} online</span>
@@ -71,10 +71,10 @@ import { TranslateModule } from '@ngx-translate/core';
               <h3 class="recruit-h">Interested in joining Era #008?</h3>
               <p class="recruit-p">
                 Rage Dynasty runs a full event calendar — KvKs, workshops, invasions and more.
-                Members see it all here. Reach out to <strong>{{ cfg.recruiter.name }}</strong> to get in.
+                Members see it all here. Reach out to <strong>{{ cfg().recruiter.name }}</strong> to get in.
               </p>
-              <a class="btn btn-primary" [href]="cfg.recruiter.discordUrl" target="_blank" rel="noopener">
-                <span class="btn-ico">🤝</span> Message {{ cfg.recruiter.name }}
+              <a class="btn btn-primary" [href]="cfg().recruiter.discordUrl" target="_blank" rel="noopener">
+                <span class="btn-ico">🤝</span> Message {{ cfg().recruiter.name }}
               </a>
               <div class="recruit-foot">Already a member? <a routerLink="/login" [queryParams]="{ returnUrl: '/home' }">Log in</a> to see the calendar.</div>
             </div>
@@ -87,7 +87,7 @@ import { TranslateModule } from '@ngx-translate/core';
             <h2 class="card-h">📣 Community Content</h2>
             <span class="card-hint">creators we follow</span>
           </div>
-          <app-social-feed />
+          <app-social-feed [creators]="cfg().creators" />
         </section>
       </div>
 
@@ -100,7 +100,7 @@ import { TranslateModule } from '@ngx-translate/core';
               <span class="discord-num">{{ presence() ?? '—' }}</span>
               <span class="discord-lbl">members online</span>
             </div>
-            <a class="btn btn-primary" [href]="cfg.discordInvite" target="_blank" rel="noopener">
+            <a class="btn btn-primary" [href]="cfg().discordInvite" target="_blank" rel="noopener">
               <span class="btn-ico">💬</span> Join the Discord
             </a>
           </div>
@@ -175,8 +175,10 @@ export class HomePage {
   private readonly registry = inject(EventRegistryService);
   private readonly pageTitle = inject(PageTitleService);
   private readonly discord = inject(DiscordService);
+  private readonly landing = inject(LandingStore);
 
-  protected readonly cfg = LANDING;
+  /** Admin-editable landing settings (LandingStore signal; defaults until loaded). */
+  protected readonly cfg = this.landing.config;
   protected readonly dashboards = this.registry.list();
   protected readonly isMember = computed(() => this.auth.isAuthenticated());
   private readonly presenceSig = signal<number | null>(null);
@@ -185,6 +187,9 @@ export class HomePage {
   constructor() {
     this.pageTitle.set(null);
     this.pageTitle.setTheme('golden');
-    void this.discord.load().then(w => this.presenceSig.set(w.presenceCount));
+    // Load config first, then the Discord widget for whichever guild it names.
+    void this.landing.load().then(c => {
+      void this.discord.load(c.discordGuildId).then(w => this.presenceSig.set(w.presenceCount));
+    });
   }
 }

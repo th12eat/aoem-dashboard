@@ -33,6 +33,7 @@ export type Capability =
   | 'manage-migration'
   | 'manage-governors'
   | 'manage-catherine'
+  | 'manage-landing'
   | 'manage-site';
 
 /** Capabilities granted by each role (cumulative). */
@@ -51,6 +52,10 @@ const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'manage-governors',
     'delete-event',
     'revert-tx',
+    // Server leaders curate the public landing page (Discord/recruiter/creators).
+    // Distinct from super_admin's 'manage-site'; landing_config RLS gates writes
+    // to server_admin+ to match.
+    'manage-landing',
   ],
   super_admin: [
     'view-dashboard',
@@ -64,6 +69,7 @@ const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'delete-event',
     'revert-tx',
     'manage-catherine',
+    'manage-landing',
     'manage-site',
   ],
 };

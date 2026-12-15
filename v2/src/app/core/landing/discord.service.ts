@@ -8,7 +8,6 @@
  *     → { presence_count: number, name: string, instant_invite: string|null, ... }
  */
 import { Injectable, signal } from '@angular/core';
-import { LANDING } from './landing.config';
 
 export interface DiscordWidget {
   presenceCount: number | null;
@@ -20,13 +19,15 @@ export interface DiscordWidget {
 export class DiscordService {
   private readonly widgetSig = signal<DiscordWidget>({ presenceCount: null, name: null, invite: null });
   readonly widget = this.widgetSig.asReadonly();
-  private fetched = false;
+  private fetchedId: string | null = null;
 
-  async load(force = false): Promise<DiscordWidget> {
-    if (this.fetched && !force) return this.widgetSig();
-    this.fetched = true;
-    const id = LANDING.discordGuildId;
+  /** Fetch the widget for a specific guild id (from LandingStore). No-ops if the
+   * id is empty (count stays "—") and caches per-id so repeat calls are cheap. */
+  async load(guildId: string, force = false): Promise<DiscordWidget> {
+    const id = guildId?.trim();
     if (!id) return this.widgetSig(); // count disabled until a guild id is set
+    if (this.fetchedId === id && !force) return this.widgetSig();
+    this.fetchedId = id;
     try {
       const res = await fetch(`https://discord.com/api/guilds/${id}/widget.json`, { cache: 'no-store' });
       if (!res.ok) throw new Error(String(res.status));

@@ -76,6 +76,15 @@ import { ACCESS } from '@core/access/access.service';
           </a>
         }
 
+        @if (canLanding()) {
+          <a class="ah-card" routerLink="/admin/landing">
+            <span class="ah-ico">🏛️</span>
+            <span class="ah-title">Landing Page</span>
+            <span class="ah-desc">Public front door — Discord link, recruiter contact &amp; social creators.</span>
+            <span class="ah-badge">server admin+</span>
+          </a>
+        }
+
         @if (canCatherine()) {
           <a class="ah-card" routerLink="/admin/catherine">
             <span class="ah-ico">🤖</span>
@@ -183,5 +192,8 @@ export class AdminHubPage {
   }
   protected canCatherine(): boolean {
     return this.access.can('manage-catherine');
+  }
+  protected canLanding(): boolean {
+    return this.access.can('manage-landing');
   }
 }
