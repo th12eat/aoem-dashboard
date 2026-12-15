@@ -29,13 +29,46 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
     // Staged countdown (day offsets from eventStart): Matchmaking → zone opening
     // (Z1→Z3) → the Aaru Palace showdown → recovery. 8-day event + 2-day recovery.
     stages: [
-      { id: 'matchmaking', fromLabelKey: 'desolate.stage.mmStart', toLabelKey: 'desolate.stage.zonesStart', liveLabelKey: 'desolate.stage.mmLive', startDayOffset: 0, endDayOffset: 1 },
-      { id: 'zones', fromLabelKey: 'desolate.stage.zonesStart', toLabelKey: 'desolate.stage.aaruStart', liveLabelKey: 'desolate.stage.zonesLive', startDayOffset: 1, endDayOffset: 7 },
-      { id: 'aaru', fromLabelKey: 'desolate.stage.aaruStart', toLabelKey: 'desolate.stage.recoveryStart', liveLabelKey: 'desolate.stage.aaruLive', startDayOffset: 7, endDayOffset: 8 },
-      { id: 'recovery', fromLabelKey: 'desolate.stage.recoveryStart', toLabelKey: 'desolate.stage.ends', liveLabelKey: 'desolate.stage.recoveryLive', startDayOffset: 8, endDayOffset: 10 },
+      {
+        id: 'matchmaking',
+        fromLabelKey: 'desolate.stage.mmStart',
+        toLabelKey: 'desolate.stage.zonesStart',
+        liveLabelKey: 'desolate.stage.mmLive',
+        startDayOffset: 0,
+        endDayOffset: 1,
+      },
+      {
+        id: 'zones',
+        fromLabelKey: 'desolate.stage.zonesStart',
+        toLabelKey: 'desolate.stage.aaruStart',
+        liveLabelKey: 'desolate.stage.zonesLive',
+        startDayOffset: 1,
+        endDayOffset: 7,
+      },
+      {
+        id: 'aaru',
+        fromLabelKey: 'desolate.stage.aaruStart',
+        toLabelKey: 'desolate.stage.recoveryStart',
+        liveLabelKey: 'desolate.stage.aaruLive',
+        startDayOffset: 7,
+        endDayOffset: 8,
+      },
+      {
+        id: 'recovery',
+        fromLabelKey: 'desolate.stage.recoveryStart',
+        toLabelKey: 'desolate.stage.ends',
+        liveLabelKey: 'desolate.stage.recoveryLive',
+        startDayOffset: 8,
+        endDayOffset: 10,
+      },
     ],
     buttons: [
-      { glyph: '📜', titleKey: 'desolate.header.jumpObjectives', jumpToTab: 'overview', jumpToAnchor: 'daily-objectives' },
+      {
+        glyph: '📜',
+        titleKey: 'desolate.header.jumpObjectives',
+        jumpToTab: 'overview',
+        jumpToAnchor: 'daily-objectives',
+      },
       { glyph: '❓', titleKey: 'desolate.header.whatIs', help: true },
     ],
     help: {
@@ -52,8 +85,13 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
         { startMin: 780, endMin: 900 },
         { startMin: 1260, endMin: 1380 },
       ],
-      startDate: '2026-09-30',
-      endDate: '2026-10-02',
+      // Derived per-occurrence from the DB eventStart: Tower runs Day 3–5, i.e.
+      // eventStart + 2 … + 4. The fixed dates are left blank (offsets win) so a
+      // new Desolate occurrence tracks its own window with no config edit.
+      startDate: '',
+      endDate: '',
+      startDayOffset: 2,
+      endDayOffset: 4,
       lockedBeforeKey: 'desolate.header.towerBefore',
       lockedAfterKey: 'desolate.header.towerAfter',
       jumpToTab: 'overview',
@@ -124,7 +162,11 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           anchor: 'daily-objectives',
           options: {
             intro: 'Resets 00:00 UTC daily. Track your own progress toward each target.',
-            columns: [{ header: 'Objective' }, { header: 'Daily Target', align: 'right', color: '#f5731f' }, { header: 'Notes' }],
+            columns: [
+              { header: 'Objective' },
+              { header: 'Daily Target', align: 'right', color: '#f5731f' },
+              { header: 'Notes' },
+            ],
             rows: [
               ['Tower of Rotation', '0 / 5M', 'Damage Tower guardians (opens 00:00 UTC Day 3)'],
               ['Gather Resources', '0 / 500K', 'Gather within the DD map'],
@@ -140,6 +182,9 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           kind: 'scheduleWindows',
           titleKey: 'desolate.overview.tower',
           anchor: 'tower-schedule',
+          // Bind to meta so the widget can read eventStart and resolve the
+          // Day 3–5 window from the occurrence's start (startDayOffset below).
+          bind: 'meta',
           options: {
             intro:
               'The alliance holding a Tower of Rotation triggers it each window. Troops in range earn 200K pts/min; defeating a guardian = 100K pts. Each window is 40 slots (~3 min each); level ticks up per slot.',
@@ -149,11 +194,13 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
               { label: '21:00 – 23:00 UTC', startMin: 1260, endMin: 1380 },
             ],
             footnote:
-              'Runs Day 3–5 (Wed–Sat), 05:00 / 13:00 / 21:00 UTC, 2 hrs each. Spawns Silent Guardians (basic) and Echoing Phantoms (tougher). Chests drop up to 10/day; Gold Chests up to 5 every 10 levels.',
-            startDate: '2026-09-30',
-            endDate: '2026-10-02',
+              'Runs Day 3–5, 05:00 / 13:00 / 21:00 UTC, 2 hrs each. Spawns Silent Guardians (basic) and Echoing Phantoms (tougher). Chests drop up to 10/day; Gold Chests up to 5 every 10 levels.',
+            // Day 3–5 derived from the occurrence's eventStart (+2 … +4), so the
+            // lock tracks each cycle automatically. Fixed dates left blank.
+            startDayOffset: 2,
+            endDayOffset: 4,
             lockGlyph: '🗼',
-            lockedBefore: 'Tower of Rotation opens Day 3 (Sep 30)',
+            lockedBefore: 'Tower of Rotation opens at 00:00 UTC on Day 3 — not awakened yet.',
             lockedAfter: 'The Tower of Rotation stage is over (ran Day 3–5).',
           },
         },
@@ -165,7 +212,12 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
       id: 'research',
       labelKey: 'desolate.tabs.research',
       widgets: [
-        { kind: 'scoutingGrid', bind: 'research', titleKey: 'desolate.research.alliances', options: { show: 'alliances' } },
+        {
+          kind: 'scoutingGrid',
+          bind: 'research',
+          titleKey: 'desolate.research.alliances',
+          options: { show: 'alliances' },
+        },
         { kind: 'scoutingGrid', bind: 'research', titleKey: 'desolate.research.players', options: { show: 'players' } },
         { kind: 'tierTable', bind: 'serverTiers', titleKey: 'desolate.research.tiers' },
         { kind: 'depthTable', bind: 'serverDepth', titleKey: 'desolate.research.depth' },
@@ -239,7 +291,8 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           collapsible: true,
           defaultOpen: false,
           options: {
-            intro: 'Placer Gold cost per flag, by how many an alliance has already built. Cost rises every 10 flags. Each cell = cost of the next flag while in that band.',
+            intro:
+              'Placer Gold cost per flag, by how many an alliance has already built. Cost rises every 10 flags. Each cell = cost of the next flag while in that band.',
             columns: [
               { header: 'Flags built' },
               { header: 'Zone 1', align: 'right', color: '#d4a574' },
@@ -264,17 +317,81 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           titleKey: 'desolate.points.achievements',
           options: {
             achievements: [
-              { name: 'Desert Roots', req: 'Build alliance stronghold', target: 1, personal: '100K Desert Points', derive: 'stronghold' },
-              { name: 'Pioneer the Frontier I', req: 'Build 5 alliance flags', target: 5, personal: '200K Desert Points', derive: 'flags' },
-              { name: 'Pioneer the Frontier II', req: 'Build 10 alliance flags', target: 10, personal: '500K Desert Points', derive: 'flags' },
-              { name: 'Pioneer the Frontier III', req: 'Build 15 alliance flags', target: 15, personal: '800K Desert Points', derive: 'flags' },
-              { name: 'Pioneer the Frontier IV', req: 'Build 20 alliance flags', target: 20, personal: '1.2M Desert Points', derive: 'flags' },
-              { name: 'Siege and Plunder I', req: 'Occupy 1 Lv.7 city (Pillar City)', target: 1, personal: '500K Desert Points', derive: 'pillars' },
-              { name: 'Desert Treasure I', req: 'Alliance Desert Points', target: 160000000, personal: '5M Desert Points', derive: 'points' },
-              { name: 'Desert Treasure II', req: 'Alliance Desert Points', target: 320000000, personal: '10M Desert Points', derive: 'points' },
-              { name: 'Desert Treasure III', req: 'Alliance Desert Points', target: 640000000, personal: '20M Desert Points', derive: 'points' },
-              { name: 'Tower Master I', req: 'Occupy Tower + Peaceful Riverland pts', target: 4000000, personal: '10M Desert Points' },
-              { name: 'Crowned in Aaru', req: 'Occupy Aaru Palace + occupation pts', target: 8000000, personal: '20M Desert Points' },
+              {
+                name: 'Desert Roots',
+                req: 'Build alliance stronghold',
+                target: 1,
+                personal: '100K Desert Points',
+                derive: 'stronghold',
+              },
+              {
+                name: 'Pioneer the Frontier I',
+                req: 'Build 5 alliance flags',
+                target: 5,
+                personal: '200K Desert Points',
+                derive: 'flags',
+              },
+              {
+                name: 'Pioneer the Frontier II',
+                req: 'Build 10 alliance flags',
+                target: 10,
+                personal: '500K Desert Points',
+                derive: 'flags',
+              },
+              {
+                name: 'Pioneer the Frontier III',
+                req: 'Build 15 alliance flags',
+                target: 15,
+                personal: '800K Desert Points',
+                derive: 'flags',
+              },
+              {
+                name: 'Pioneer the Frontier IV',
+                req: 'Build 20 alliance flags',
+                target: 20,
+                personal: '1.2M Desert Points',
+                derive: 'flags',
+              },
+              {
+                name: 'Siege and Plunder I',
+                req: 'Occupy 1 Lv.7 city (Pillar City)',
+                target: 1,
+                personal: '500K Desert Points',
+                derive: 'pillars',
+              },
+              {
+                name: 'Desert Treasure I',
+                req: 'Alliance Desert Points',
+                target: 160000000,
+                personal: '5M Desert Points',
+                derive: 'points',
+              },
+              {
+                name: 'Desert Treasure II',
+                req: 'Alliance Desert Points',
+                target: 320000000,
+                personal: '10M Desert Points',
+                derive: 'points',
+              },
+              {
+                name: 'Desert Treasure III',
+                req: 'Alliance Desert Points',
+                target: 640000000,
+                personal: '20M Desert Points',
+                derive: 'points',
+              },
+              {
+                name: 'Tower Master I',
+                req: 'Occupy Tower + Peaceful Riverland pts',
+                target: 4000000,
+                personal: '10M Desert Points',
+              },
+              {
+                name: 'Crowned in Aaru',
+                req: 'Occupy Aaru Palace + occupation pts',
+                target: 8000000,
+                personal: '20M Desert Points',
+              },
             ],
           },
         },
@@ -294,11 +411,36 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
               'PvE players are incredibly valuable to the kingdom’s success. You don’t need to fight other players to make a big impact. As long as you’re doing the following, you are being productive for the server:',
             columns: 1,
             cards: [
-              { icon: '🚩', title: 'Reinforce Flags & Strongholds', color: '#22c55e', desc: 'Reinforcing a flag or stronghold being built reduces construction time significantly. This is critical for rapid expansion.' },
-              { icon: '🗺️', title: 'Complete Daily Explorations (6/6)', color: '#22c55e', desc: 'Do all 6 daily DD exploration quests. Each one grants 100K Desert Points.' },
-              { icon: '⚔️', title: 'Burn Stamina on DD Tribes', color: '#22c55e', desc: 'Kill Lv.31-35 tribes within the Desolate Desert map (not home map). 13.5K Desert Points per tribe.' },
-              { icon: '⛏️', title: 'Gather Within DD Map', color: '#22c55e', desc: 'Every 100 units gathered in DD = 15 Desert Points. Use the Desert Gathering Center for speed boost + attack immunity.' },
-              { icon: '🗼', title: '5M Damage in Tower of Rotation', color: '#22c55e', desc: 'Hit your daily 5M damage target on Tower guardians. Troops in Tower range earn 200K pts/min. Defeating a guardian = 100K pts.' },
+              {
+                icon: '🚩',
+                title: 'Reinforce Flags & Strongholds',
+                color: '#22c55e',
+                desc: 'Reinforcing a flag or stronghold being built reduces construction time significantly. This is critical for rapid expansion.',
+              },
+              {
+                icon: '🗺️',
+                title: 'Complete Daily Explorations (6/6)',
+                color: '#22c55e',
+                desc: 'Do all 6 daily DD exploration quests. Each one grants 100K Desert Points.',
+              },
+              {
+                icon: '⚔️',
+                title: 'Burn Stamina on DD Tribes',
+                color: '#22c55e',
+                desc: 'Kill Lv.31-35 tribes within the Desolate Desert map (not home map). 13.5K Desert Points per tribe.',
+              },
+              {
+                icon: '⛏️',
+                title: 'Gather Within DD Map',
+                color: '#22c55e',
+                desc: 'Every 100 units gathered in DD = 15 Desert Points. Use the Desert Gathering Center for speed boost + attack immunity.',
+              },
+              {
+                icon: '🗼',
+                title: '5M Damage in Tower of Rotation',
+                color: '#22c55e',
+                desc: 'Hit your daily 5M damage target on Tower guardians. Troops in Tower range earn 200K pts/min. Defeating a guardian = 100K pts.',
+              },
             ],
           },
         },
@@ -308,9 +450,24 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           options: {
             columns: 1,
             cards: [
-              { title: 'Waste Land', color: '#d4a574', badge: 'Unlocks Day 1', desc: 'Starting zone. Build stronghold adjacent to Mountain Fort, then push into Z2.' },
-              { title: 'Forbidden Zone', color: '#7c3aed', badge: 'Unlocks Day 2', desc: 'Access via Mountain Forts/Docks. Pillar Cities here. Tower of Rotation. Flags cost more but higher durability.' },
-              { title: 'Eternal Realm', color: '#f59e0b', badge: 'Unlocks Day 6', desc: 'Final zone. Access via Forbidden Zone Mountain Forts. Aaru Palace located here.' },
+              {
+                title: 'Waste Land',
+                color: '#d4a574',
+                badge: 'Unlocks Day 1',
+                desc: 'Starting zone. Build stronghold adjacent to Mountain Fort, then push into Z2.',
+              },
+              {
+                title: 'Forbidden Zone',
+                color: '#7c3aed',
+                badge: 'Unlocks Day 2',
+                desc: 'Access via Mountain Forts/Docks. Pillar Cities here. Tower of Rotation. Flags cost more but higher durability.',
+              },
+              {
+                title: 'Eternal Realm',
+                color: '#f59e0b',
+                badge: 'Unlocks Day 6',
+                desc: 'Final zone. Access via Forbidden Zone Mountain Forts. Aaru Palace located here.',
+              },
             ],
           },
         },
@@ -320,9 +477,24 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           options: {
             columns: 2,
             cards: [
-              { icon: '💰', title: 'Placer Gold', color: '#f59e0b', desc: 'Earned from holding Pillar Cities + lump sum from first capture of gates and Pillar Cities. Spent on building flags and structures in higher zones. Key resource for expansion.' },
-              { icon: '🎯', title: 'Desert Points', color: '#f59e0b', desc: 'Victory currency. Earned from holding nodes, PvE events, Aaru Palace. Kingdom with more points wins + picks Aaru time.' },
-              { icon: '🗺️', title: 'Territory Control', color: '#f59e0b', desc: 'Flags must maintain an active connection back to a Stronghold or Substronghold. Disconnected flags become inactive. Higher zone flags cost more Placer Gold but are more durable.' },
+              {
+                icon: '💰',
+                title: 'Placer Gold',
+                color: '#f59e0b',
+                desc: 'Earned from holding Pillar Cities + lump sum from first capture of gates and Pillar Cities. Spent on building flags and structures in higher zones. Key resource for expansion.',
+              },
+              {
+                icon: '🎯',
+                title: 'Desert Points',
+                color: '#f59e0b',
+                desc: 'Victory currency. Earned from holding nodes, PvE events, Aaru Palace. Kingdom with more points wins + picks Aaru time.',
+              },
+              {
+                icon: '🗺️',
+                title: 'Territory Control',
+                color: '#f59e0b',
+                desc: 'Flags must maintain an active connection back to a Stronghold or Substronghold. Disconnected flags become inactive. Higher zone flags cost more Placer Gold but are more durable.',
+              },
             ],
           },
         },
@@ -333,10 +505,26 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
             columns: 1,
             cards: [
               { icon: '🕐', title: 'When', desc: 'Wed–Sat from Day 3 · 05:00 / 13:00 / 21:00 UTC · 2 hrs each' },
-              { icon: '📶', title: 'Levels', desc: 'Each window = 40 slots (~3 min). Level ticks up per slot; leftover NPCs reset.' },
-              { icon: '👹', title: 'Enemies', desc: 'Silent Guardians (basic) and Echoing Phantoms (tougher, higher rewards).' },
-              { icon: '🛡️', title: 'Hold it', desc: 'Need alliance land adjacent. Occupier gets buffs. Tower Master = 4M pts held.' },
-              { icon: '🎁', title: 'Chests', desc: 'Drops from enemies — up to 10/day. Gold Chests are best; up to 5 every 10 levels.' },
+              {
+                icon: '📶',
+                title: 'Levels',
+                desc: 'Each window = 40 slots (~3 min). Level ticks up per slot; leftover NPCs reset.',
+              },
+              {
+                icon: '👹',
+                title: 'Enemies',
+                desc: 'Silent Guardians (basic) and Echoing Phantoms (tougher, higher rewards).',
+              },
+              {
+                icon: '🛡️',
+                title: 'Hold it',
+                desc: 'Need alliance land adjacent. Occupier gets buffs. Tower Master = 4M pts held.',
+              },
+              {
+                icon: '🎁',
+                title: 'Chests',
+                desc: 'Drops from enemies — up to 10/day. Gold Chests are best; up to 5 every 10 levels.',
+              },
             ],
           },
         },
@@ -346,11 +534,31 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
           options: {
             columns: 3,
             cards: [
-              { icon: '🏰', title: 'Desert Stronghold', desc: 'Foundation of alliance lands. Built in Waste Land. All flags must connect back to a Stronghold or Substronghold to remain active.' },
-              { icon: '🏯', title: 'Desert Substronghold', desc: 'Built in the Forbidden Zone. Must be connected to main Stronghold to start construction, but once started does not need to remain connected.' },
-              { icon: '🚩', title: 'Desert Flag', desc: 'Built on tiles adjacent to active connections (a Stronghold, Substronghold, or line of flags connecting back to one). Max = alliance tech limit. Higher cost in Z2/Z3 but more durable.' },
-              { icon: '⛏️', title: 'Desert Gathering Center', desc: 'Reduces gathering time. Grants attack immunity while gathering. Max 1 per alliance. Must connect back to alliance stronghold.' },
-              { icon: '📦', title: 'Desert Supply Depot', desc: 'Troops spawn here. Can relocate once. Max 1 per alliance. Damage increases as more are built in higher zones.' },
+              {
+                icon: '🏰',
+                title: 'Desert Stronghold',
+                desc: 'Foundation of alliance lands. Built in Waste Land. All flags must connect back to a Stronghold or Substronghold to remain active.',
+              },
+              {
+                icon: '🏯',
+                title: 'Desert Substronghold',
+                desc: 'Built in the Forbidden Zone. Must be connected to main Stronghold to start construction, but once started does not need to remain connected.',
+              },
+              {
+                icon: '🚩',
+                title: 'Desert Flag',
+                desc: 'Built on tiles adjacent to active connections (a Stronghold, Substronghold, or line of flags connecting back to one). Max = alliance tech limit. Higher cost in Z2/Z3 but more durable.',
+              },
+              {
+                icon: '⛏️',
+                title: 'Desert Gathering Center',
+                desc: 'Reduces gathering time. Grants attack immunity while gathering. Max 1 per alliance. Must connect back to alliance stronghold.',
+              },
+              {
+                icon: '📦',
+                title: 'Desert Supply Depot',
+                desc: 'Troops spawn here. Can relocate once. Max 1 per alliance. Damage increases as more are built in higher zones.',
+              },
             ],
           },
         },
