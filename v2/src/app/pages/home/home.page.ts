@@ -87,7 +87,7 @@ import { TranslateModule } from '@ngx-translate/core';
             <h2 class="card-h">📣 Community Content</h2>
             <span class="card-hint">creators we follow</span>
           </div>
-          <app-social-feed [creators]="cfg().creators" />
+          <app-social-feed [cfg]="cfg()" />
         </section>
       </div>
 

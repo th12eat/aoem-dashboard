@@ -34,16 +34,26 @@ import { DEFAULT_LANDING, type LandingConfig, type SocialCreator } from '@core/l
           <div class="al-grid">
             <label class="al-field">
               <span>Server (guild) ID <em>— for the live online count</em></span>
-              <input class="ui-input" [ngModel]="draft().discordGuildId" (ngModelChange)="patch({ discordGuildId: $event })" placeholder="e.g. 112233445566778899" />
+              <input
+                class="ui-input"
+                [ngModel]="draft().discordGuildId"
+                (ngModelChange)="patch({ discordGuildId: $event })"
+                placeholder="e.g. 112233445566778899"
+              />
             </label>
             <label class="al-field">
               <span>Invite link</span>
-              <input class="ui-input" [ngModel]="draft().discordInvite" (ngModelChange)="patch({ discordInvite: $event })" placeholder="https://discord.gg/XXXX" />
+              <input
+                class="ui-input"
+                [ngModel]="draft().discordInvite"
+                (ngModelChange)="patch({ discordInvite: $event })"
+                placeholder="https://discord.gg/XXXX"
+              />
             </label>
           </div>
           <p class="ui-muted al-note">
-            The live count needs <strong>Server Settings → Widget → Enable Server Widget</strong> ON in Discord.
-            Without it, the count shows “—” but the invite button still works.
+            The live count needs <strong>Server Settings → Widget → Enable Server Widget</strong> ON in Discord. Without
+            it, the count shows “—” but the invite button still works.
           </p>
         </section>
 
@@ -53,11 +63,21 @@ import { DEFAULT_LANDING, type LandingConfig, type SocialCreator } from '@core/l
           <div class="al-grid">
             <label class="al-field">
               <span>Name shown to visitors</span>
-              <input class="ui-input" [ngModel]="draft().recruiter.name" (ngModelChange)="patchRecruiter({ name: $event })" placeholder="e.g. TommyTorpedo" />
+              <input
+                class="ui-input"
+                [ngModel]="draft().recruiter.name"
+                (ngModelChange)="patchRecruiter({ name: $event })"
+                placeholder="e.g. TommyTorpedo"
+              />
             </label>
             <label class="al-field">
               <span>Discord profile / contact link</span>
-              <input class="ui-input" [ngModel]="draft().recruiter.discordUrl" (ngModelChange)="patchRecruiter({ discordUrl: $event })" placeholder="https://discord.com/users/<id>" />
+              <input
+                class="ui-input"
+                [ngModel]="draft().recruiter.discordUrl"
+                (ngModelChange)="patchRecruiter({ discordUrl: $event })"
+                placeholder="https://discord.com/users/<id>"
+              />
             </label>
           </div>
         </section>
@@ -80,17 +100,53 @@ import { DEFAULT_LANDING, type LandingConfig, type SocialCreator } from '@core/l
                 </label>
                 <label class="al-field">
                   <span>Platform</span>
-                  <select class="ui-input" [ngModel]="c.platform" (ngModelChange)="patchCreator($index, { platform: $event })">
-                    @for (p of platforms; track p) { <option [value]="p">{{ p }}</option> }
+                  <select
+                    class="ui-input"
+                    [ngModel]="c.platform"
+                    (ngModelChange)="patchCreator($index, { platform: $event })"
+                  >
+                    @for (p of platforms; track p) {
+                      <option [value]="p">{{ p }}</option>
+                    }
                   </select>
                 </label>
                 <label class="al-field al-wide">
                   <span>Channel / profile URL</span>
-                  <input class="ui-input" [ngModel]="c.url" (ngModelChange)="patchCreator($index, { url: $event })" placeholder="https://…" />
+                  <input
+                    class="ui-input"
+                    [ngModel]="c.url"
+                    (ngModelChange)="patchCreator($index, { url: $event })"
+                    placeholder="https://…"
+                  />
                 </label>
+                @if (c.platform === 'youtube' || c.platform === 'twitch') {
+                  <label class="al-field al-wide">
+                    <span>
+                      Feed ID
+                      <em
+                        >—
+                        {{
+                          c.platform === 'youtube'
+                            ? 'YouTube channel id (UC…)'
+                            : 'Twitch channel login (the name in the URL)'
+                        }}; enables latest-posts aggregation</em
+                      >
+                    </span>
+                    <input
+                      class="ui-input"
+                      [ngModel]="c.feedId ?? ''"
+                      (ngModelChange)="patchCreator($index, { feedId: $event })"
+                      [placeholder]="c.platform === 'youtube' ? 'UCxxxxxxxxxxxxxxxxxxxxxx' : 'channelname'"
+                    />
+                  </label>
+                }
                 <label class="al-field">
                   <span>Region</span>
-                  <select class="ui-input" [ngModel]="c.region" (ngModelChange)="patchCreator($index, { region: $event })">
+                  <select
+                    class="ui-input"
+                    [ngModel]="c.region"
+                    (ngModelChange)="patchCreator($index, { region: $event })"
+                  >
                     <option value="na">NA (English-first)</option>
                     <option value="sa">SA (Spanish-first)</option>
                     <option value="global">Global (always shown)</option>
@@ -105,12 +161,48 @@ import { DEFAULT_LANDING, type LandingConfig, type SocialCreator } from '@core/l
                 </label>
                 <label class="al-field al-wide">
                   <span>Blurb <em>(optional)</em></span>
-                  <input class="ui-input" [ngModel]="c.blurb ?? ''" (ngModelChange)="patchCreator($index, { blurb: $event })" placeholder="e.g. English guides & meta" />
+                  <input
+                    class="ui-input"
+                    [ngModel]="c.blurb ?? ''"
+                    (ngModelChange)="patchCreator($index, { blurb: $event })"
+                    placeholder="e.g. English guides & meta"
+                  />
                 </label>
               </div>
-              <button type="button" class="ui-btn ui-btn--sm ui-btn--danger" (click)="removeCreator($index)">Remove</button>
+              <button type="button" class="ui-btn ui-btn--sm ui-btn--danger" (click)="removeCreator($index)">
+                Remove
+              </button>
             </div>
           }
+        </section>
+
+        <!-- Facebook + X (embed / link, not aggregated) -->
+        <section class="ui-card">
+          <h3 class="al-h">Facebook &amp; X</h3>
+          <p class="ui-muted al-note">
+            These can't be aggregated for free (Facebook needs an embed; X has no free read API), so the landing page
+            shows a Facebook <strong>page timeline embed</strong> and an X <strong>link</strong>.
+          </p>
+          <div class="al-grid">
+            <label class="al-field al-wide">
+              <span>Facebook Page URL <em>— shows an embedded timeline; blank hides it</em></span>
+              <input
+                class="ui-input"
+                [ngModel]="draft().facebookPageUrl"
+                (ngModelChange)="patch({ facebookPageUrl: $event })"
+                placeholder="https://www.facebook.com/YourPage"
+              />
+            </label>
+            <label class="al-field">
+              <span>X / Twitter handle <em>— without @; blank hides it</em></span>
+              <input
+                class="ui-input"
+                [ngModel]="draft().twitterHandle"
+                (ngModelChange)="patch({ twitterHandle: $event })"
+                placeholder="RageDynasty"
+              />
+            </label>
+          </div>
         </section>
 
         <!-- Actions -->
@@ -118,29 +210,94 @@ import { DEFAULT_LANDING, type LandingConfig, type SocialCreator } from '@core/l
           <button type="button" class="ui-btn ui-btn--primary" (click)="save()" [disabled]="saving() || !dirty()">
             {{ saving() ? 'Saving…' : 'Save changes' }}
           </button>
-          <button type="button" class="ui-btn ui-btn--ghost" (click)="reset()" [disabled]="saving() || !dirty()">Discard</button>
-          @if (msg()) { <span class="al-msg" [class.err]="err()">{{ msg() }}</span> }
+          <button type="button" class="ui-btn ui-btn--ghost" (click)="reset()" [disabled]="saving() || !dirty()">
+            Discard
+          </button>
+          @if (msg()) {
+            <span class="al-msg" [class.err]="err()">{{ msg() }}</span>
+          }
         </div>
       }
     </main>
   `,
   styles: [
     `
-      :host { display: block; }
-      .al { max-width: var(--w-content); margin: 0 auto; padding: 16px 20px 48px; display: grid; gap: 16px; }
-      .al-back { color: var(--text-secondary); text-decoration: none; }
-      .al-h { font-family: var(--font-display); font-size: var(--fs-h3); letter-spacing: 1px; margin: 0 0 12px; }
-      .al-card-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-      .al-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-      .al-field { display: flex; flex-direction: column; gap: 4px; font-family: var(--font-ui); font-size: var(--fs-label); color: var(--text-secondary); }
-      .al-field em { color: var(--text-muted); font-style: normal; }
-      .al-field.al-wide { grid-column: 1 / -1; }
-      .al-note { margin-top: 10px; }
-      .al-creator { border: 1px solid var(--border); border-radius: 9px; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 10px; }
-      .al-actions { display: flex; align-items: center; gap: 10px; }
-      .al-msg { font-family: var(--font-ui); font-size: var(--fs-label); color: var(--accent-green); }
-      .al-msg.err { color: var(--accent-red); }
-      @media (max-width: 640px) { .al-grid { grid-template-columns: 1fr; } }
+      :host {
+        display: block;
+      }
+      .al {
+        max-width: var(--w-content);
+        margin: 0 auto;
+        padding: 16px 20px 48px;
+        display: grid;
+        gap: 16px;
+      }
+      .al-back {
+        color: var(--text-secondary);
+        text-decoration: none;
+      }
+      .al-h {
+        font-family: var(--font-display);
+        font-size: var(--fs-h3);
+        letter-spacing: 1px;
+        margin: 0 0 12px;
+      }
+      .al-card-h {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .al-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .al-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-family: var(--font-ui);
+        font-size: var(--fs-label);
+        color: var(--text-secondary);
+      }
+      .al-field em {
+        color: var(--text-muted);
+        font-style: normal;
+      }
+      .al-field.al-wide {
+        grid-column: 1 / -1;
+      }
+      .al-note {
+        margin-top: 10px;
+      }
+      .al-creator {
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 12px;
+        margin-bottom: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .al-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .al-msg {
+        font-family: var(--font-ui);
+        font-size: var(--fs-label);
+        color: var(--accent-green);
+      }
+      .al-msg.err {
+        color: var(--accent-red);
+      }
+      @media (max-width: 640px) {
+        .al-grid {
+          grid-template-columns: 1fr;
+        }
+      }
     `,
   ],
 })

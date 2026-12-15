@@ -16,6 +16,15 @@ export const SocialCreatorSchema = z.object({
   region: z.enum(['na', 'sa', 'global']),
   lang: z.enum(['en', 'es']),
   blurb: z.string().optional(),
+  /**
+   * Platform id the aggregator needs to fetch "latest posts" (browsers can't,
+   * so a GitHub Action does — see social-aggregator). Optional; a creator with
+   * no feedId still shows as a link, just not in the aggregated feed.
+   *   youtube → channel id (UC…)         twitch → user login (channel name)
+   * (twitter/facebook aren't aggregated — X has no free read API, FB uses an
+   * embed — so feedId is ignored for them.)
+   */
+  feedId: z.string().optional(),
 });
 export type SocialCreator = z.infer<typeof SocialCreatorSchema>;
 
@@ -31,6 +40,11 @@ export const LandingConfigSchema = z.object({
     })
     .default({ name: 'our server admin', discordUrl: '' }),
   creators: z.array(SocialCreatorSchema).default([]),
+  /** Facebook Page URL for the embedded page-plugin timeline ('' hides it). */
+  facebookPageUrl: z.string().default(''),
+  /** X/Twitter handle (without @) for a link card ('' hides it). X has no free
+   * read API, so this is a styled outbound link, not an aggregated feed. */
+  twitterHandle: z.string().default(''),
 });
 export type LandingConfig = z.infer<typeof LandingConfigSchema>;
 
@@ -49,4 +63,6 @@ export const DEFAULT_LANDING: LandingConfig = LandingConfigSchema.parse({
     { name: 'AoEM creador (ES)', platform: 'youtube', url: 'https://www.youtube.com/', region: 'sa', lang: 'es', blurb: 'Guías en español' },
     { name: 'AoEM live (Twitch)', platform: 'twitch', url: 'https://www.twitch.tv/', region: 'global', lang: 'en', blurb: 'Live KvK coverage' },
   ],
+  facebookPageUrl: '',
+  twitterHandle: '',
 });

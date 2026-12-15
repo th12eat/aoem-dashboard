@@ -1,0 +1,44 @@
+name: Social feed aggregator
+
+# Fetches creators' latest YouTube/Twitch content server-side and writes the
+# normalized items to the `social_feed_cache` Supabase table, which the public
+# landing page reads. Browsers can't do this (YouTube RSS is CORS-blocked and
+# Twitch needs a secret), so this scheduled job does it instead. No commits —
+# it only writes to Supabase via the service key.
+#
+# One-time setup: add these repo secrets (Settings → Secrets and variables →
+# Actions):
+#   SUPABASE_URL            e.g. https://yeczvyyxchssftvnobdn.supabase.co
+#   SUPABASE_SERVICE_KEY    the service_role key (NOT the anon key)
+#   TWITCH_CLIENT_ID        optional — omit to skip Twitch
+#   TWITCH_CLIENT_SECRET    optional
+# And run supabase/37-social-feed-cache.sql once in the SQL editor.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *' # every 30 minutes
+  workflow_dispatch: # manual "Run workflow" button
+
+# Don't pile up runs if one is slow; cancel the older queued one.
+concurrency:
+  group: social-aggregator
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - name: Run aggregator
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+        run: node scripts/social-aggregator.mjs
