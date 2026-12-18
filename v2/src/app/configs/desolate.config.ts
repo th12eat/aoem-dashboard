@@ -381,15 +381,20 @@ export const DESOLATE_CONFIG: EventDashboardConfig = {
                 derive: 'points',
               },
               {
+                // Checkbox, not a points target: nobody tracks Tower-of-Rotation
+                // points — once you hold the Tower the achievement lands within a
+                // day or two, so an admin just ticks it done per alliance.
                 name: 'Tower Master I',
                 req: 'Occupy Tower + Peaceful Riverland pts',
-                target: 4000000,
+                bool: true,
                 personal: '10M Desert Points',
               },
               {
+                // Checkbox for the same reason — held-Aaru achievement, not a
+                // points figure anyone tracks per alliance.
                 name: 'Crowned in Aaru',
                 req: 'Occupy Aaru Palace + occupation pts',
-                target: 8000000,
+                bool: true,
                 personal: '20M Desert Points',
               },
             ],

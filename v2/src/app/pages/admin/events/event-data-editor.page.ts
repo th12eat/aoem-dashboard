@@ -1443,9 +1443,14 @@ export class EventDataEditorPage {
     return this.ours()?.alliances ?? [];
   }
   achievementCols(): GridColumn[] {
+    // bool achievements (Tower/Aaru) render as a checkbox per alliance cell;
+    // numeric ones stay text inputs — both live in the same tag columns, so the
+    // checkbox is decided per-ROW via the achievement name.
+    const boolNames = new Set(this.manualAchievements().filter(a => a.bool).map(a => a.name));
+    const isBoolRow = (row: GridRow) => boolNames.has(String(row['name'] ?? ''));
     return [
       { key: 'name', label: 'Achievement', locked: true },
-      ...this.ourTags().map(tag => ({ key: `tag_${tag}`, label: tag, width: '96px' })),
+      ...this.ourTags().map(tag => ({ key: `tag_${tag}`, label: tag, width: '96px', checkbox: isBoolRow })),
     ];
   }
   achievementRows(): GridRow[] {

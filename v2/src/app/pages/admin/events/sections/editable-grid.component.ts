@@ -15,6 +15,11 @@ export interface GridColumn {
   width?: string;
   locked?: boolean;
   swatch?: boolean;
+  /** When returns true for a row, this cell renders a tri-state CHECKBOX instead
+   * of a text input — used for per-row boolean cells in an otherwise-text column
+   * (e.g. the achievement grid mixes bool rows (Tower/Aaru) with numeric rows in
+   * the same alliance columns). The cell value cycles '' → 'yes' → 'no' → ''. */
+  checkbox?: (row: GridRow) => boolean;
 }
 
 /** A row is a flat string map keyed by column key (NumericValue stored raw). */
@@ -51,6 +56,13 @@ export type GridRow = Record<string, string>;
                     <span class="eg-swatch" [style.background]="row[c.key] || '#8a90a5'"></span>
                   } @else if (c.locked) {
                     <span class="eg-locked">{{ row[c.key] ?? '' }}</span>
+                  } @else if (c.checkbox && c.checkbox(row)) {
+                    <input
+                      class="eg-check"
+                      type="checkbox"
+                      [checked]="isChecked(row[c.key])"
+                      (change)="setCell(i, c.key, $any($event.target).checked ? 'yes' : '')"
+                    />
                   } @else if (c.type === 'select') {
                     <select [value]="row[c.key] ?? ''" (change)="setCell(i, c.key, $any($event.target).value)">
                       <option value=""></option>
@@ -133,6 +145,14 @@ export type GridRow = Record<string, string>;
       .eg-table select:focus {
         border-color: var(--border);
         outline: none;
+      }
+      .eg-table input.eg-check {
+        width: 18px;
+        height: 18px;
+        margin: 2px auto;
+        display: block;
+        cursor: pointer;
+        accent-color: var(--kvk-accent);
       }
       .eg-swatch {
         display: inline-block;
@@ -231,6 +251,11 @@ export class EditableGridComponent {
 
   protected optionsFor(c: GridColumn, row: GridRow): readonly string[] {
     return c.optionsFor ? c.optionsFor(row) : (c.options ?? []);
+  }
+
+  /** A checkbox cell is "checked" for the truthy stored strings. */
+  protected isChecked(v: string | undefined): boolean {
+    return /^(y|yes|true|✓|1)$/i.test(String(v ?? '').trim());
   }
 
   protected readonly showPaste = signal(false);
