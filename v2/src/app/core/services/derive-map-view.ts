@@ -105,7 +105,15 @@ export function deriveMapView(
     if (!list.includes(nodeId)) list.push(nodeId);
     seedsByOwner.set(owner, list);
   };
-  for (const sh of strongholds) addSeed(sh.owner, sh.attachedTo);
+  for (const sh of strongholds) {
+    // Node-attached → seed that node. Edge-attached (on a path) → seed BOTH
+    // endpoints, so a parked SSH powers the segment in either direction.
+    if (sh.attachedTo) addSeed(sh.owner, sh.attachedTo);
+    if (sh.attachedEdge) {
+      addSeed(sh.owner, sh.attachedEdge[0]);
+      addSeed(sh.owner, sh.attachedEdge[1]);
+    }
+  }
   // Geometry seed:true nodes (SL Basic/Advanced Strongholds) seed for their
   // occupant — but SL allows only ONE active forward stronghold per owner at a
   // time (plus the Z1 SH). So if an owner flags any occupied seed node with
@@ -226,44 +234,48 @@ export function deriveMapView(
   }
 
   // ── position strongholds for rendering ────────────────────────────────────
-  const badgeByServer = new Map(geometry.serverBadges.map(b => [b.server, b]));
+  // Each diamond sits ON its anchor — a node centre, or an edge midpoint — and
+  // the renderer tucks it just under the occupant dot. Strongholds sharing an
+  // anchor FAN horizontally (stackIndex/stackCount) so stacked SHs on a contested
+  // gate are all visible instead of overlapping.
   const hl = null; // fade handled in the widget; derivation keeps fade=false
-  const strongholdViews: StrongholdView[] = strongholds
-    .map((sh): StrongholdView | null => {
-      const anchor = geoById.get(sh.attachedTo);
-      if (!anchor) return null;
-      let x = anchor.x;
-      let y = anchor.y;
-      const towardCorner = (dist: number): boolean => {
-        // Push the symbol from the gate toward this owner's corner (the lower-
-        // zone side), so an SH on a Z1 gate sits in Z1 and an SSH on a Z2→Z3
-        // gate sits in Z2 — never inside the higher zone it gates into.
-        const badge = badgeByServer.get(serverOf(sh.owner));
-        if (!badge) return false;
-        const dx = badge.x - anchor.x;
-        const dy = badge.y - anchor.y;
-        const len = Math.hypot(dx, dy) || 1;
-        x = anchor.x + (dx / len) * dist;
-        y = anchor.y + (dy / len) * dist;
-        return true;
-      };
-      if (sh.kind === 'sh') {
-        // SH sits on the corner→gate lane, just OUTSIDE the gate toward the corner.
-        towardCorner(3.0);
-      } else if (anchor.type === 'gate') {
-        // SSH on a gate also sits on the lower-zone (corner) side of the gate.
-        if (!towardCorner(2.6)) {
-          x = anchor.x + 2.4;
-          y = anchor.y - 2.4;
-        }
-      } else {
-        // SSH beside a normal node.
-        x = anchor.x + 2.4;
-        y = anchor.y - 2.4;
-      }
-      return { owner: sh.owner, kind: sh.kind, x, y, color: shade(sh.owner), siege: !!sh.siege, fade: !!hl };
-    })
-    .filter((s): s is StrongholdView => s !== null);
+  const anchorXY = (sh: StrongholdState): { x: number; y: number; key: string } | null => {
+    if (sh.attachedTo) {
+      const a = geoById.get(sh.attachedTo);
+      return a ? { x: a.x, y: a.y, key: `n:${sh.attachedTo}` } : null;
+    }
+    if (sh.attachedEdge) {
+      const a = geoById.get(sh.attachedEdge[0]);
+      const b = geoById.get(sh.attachedEdge[1]);
+      if (!a || !b) return null;
+      const key = [sh.attachedEdge[0], sh.attachedEdge[1]].sort().join('|');
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, key: `e:${key}` };
+    }
+    return null;
+  };
+  // First pass: resolve each stronghold's anchor + group by anchor key to fan.
+  const resolved = strongholds
+    .map(sh => ({ sh, pos: anchorXY(sh) }))
+    .filter((r): r is { sh: StrongholdState; pos: { x: number; y: number; key: string } } => r.pos !== null);
+  const stackCountByKey = new Map<string, number>();
+  for (const r of resolved) stackCountByKey.set(r.pos.key, (stackCountByKey.get(r.pos.key) ?? 0) + 1);
+  const stackSeen = new Map<string, number>();
+  const strongholdViews: StrongholdView[] = resolved.map(({ sh, pos }) => {
+    const stackCount = stackCountByKey.get(pos.key) ?? 1;
+    const stackIndex = stackSeen.get(pos.key) ?? 0;
+    stackSeen.set(pos.key, stackIndex + 1);
+    return {
+      owner: sh.owner,
+      kind: sh.kind,
+      x: pos.x,
+      y: pos.y,
+      color: shade(sh.owner),
+      siege: !!sh.siege,
+      fade: !!hl,
+      stackIndex,
+      stackCount,
+    };
+  });
 
   // Enrich actual routes with derived connectivity: an edge is `active` iff its
   // owner has a seed AND every node on it is reachable over non-cut edges; a cut

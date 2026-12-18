@@ -103,14 +103,28 @@ export interface MapNodeState {
 
 /** A stronghold seed — an alliance's SH (Z1 home) or an SSH (forward base).
  * Connectivity flows outward from these through the alliance's established
- * routes. An SH is attached to a Z1 gate (and drawn on the corner→gate lane);
- * an SSH is attached to any node it was built next to. */
+ * routes.
+ *
+ * Attachment: a stronghold sits on EITHER a node (`attachedTo`) OR a route edge
+ * (`attachedEdge` = the two node ids it spans). Edge-attached SSHs happen when a
+ * player parks a sub-stronghold on a path between two nodes (e.g. waiting on a
+ * not-yet-active gate) — it seeds connectivity to BOTH endpoints.
+ *
+ * Multiple strongholds may share the same node/edge: different alliances stack
+ * SHs on a contested Z1 gate while trading occupancy, and an owner may hold more
+ * than one SSH. The owner is INDEPENDENT of who occupies the node (you can park
+ * an SH on a gate you don't currently hold). */
 export interface StrongholdState {
   owner: string;
   /** 'sh' = Z1 home stronghold; 'ssh' = forward sub-stronghold. */
   kind: 'sh' | 'ssh';
-  /** Node id this stronghold is attached to (its connection anchor). */
-  attachedTo: string;
+  /** Node id this stronghold anchors to. Present for node-attached strongholds;
+   * omitted when `attachedEdge` is set. */
+  attachedTo?: string;
+  /** Edge (node-id pair) this stronghold sits on, for a stronghold placed on a
+   * path. Seeds connectivity to both endpoints. Mutually exclusive with
+   * `attachedTo`. */
+  attachedEdge?: [string, string];
   siege?: boolean;
 }
 
@@ -197,8 +211,11 @@ export interface BuffColumn {
   label: string;
 }
 
-/** A stronghold positioned for rendering (SH on the corner→gate lane; SSH next
- * to its attached node). */
+/** A stronghold positioned for rendering. Diamonds sit DIRECTLY ON the anchor
+ * (node centre, or edge midpoint) tucked just under the occupant dot — so a
+ * stronghold reads as "this spot is powered from here", not an off-to-the-side
+ * marker. When several strongholds share an anchor they fan horizontally:
+ * `stackIndex`/`stackCount` let the renderer spread them. */
 export interface StrongholdView {
   owner: string;
   kind: 'sh' | 'ssh';
@@ -207,6 +224,10 @@ export interface StrongholdView {
   color: string;
   siege: boolean;
   fade: boolean;
+  /** This diamond's position within a shared-anchor fan (0-based). */
+  stackIndex: number;
+  /** How many diamonds share this anchor (for centring the fan). */
+  stackCount: number;
 }
 
 /** The fully-derived map view — everything downstream reads this. */

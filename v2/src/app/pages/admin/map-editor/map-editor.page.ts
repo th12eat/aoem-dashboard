@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -90,12 +99,22 @@ function edgeKey(a: string, b: string): string {
           <button type="button" class="me-lock" [class.on]="geometryUnlocked()" (click)="toggleUnlock()">
             {{ geometryUnlocked() ? '🔓 Structure unlocked' : '🔒 Unlock structure' }}
           </button>
-          <button type="button" [class.on]="placeMode()" (click)="placeMode.set(!placeMode())" [disabled]="!geometryUnlocked()">
+          <button
+            type="button"
+            [class.on]="placeMode()"
+            (click)="placeMode.set(!placeMode())"
+            [disabled]="!geometryUnlocked()"
+          >
             {{ placeMode() ? '✓ Placing…' : '+ Place node' }}
           </button>
           <button type="button" (click)="downloadGeometry()">⬇ Download .map.ts</button>
         }
-        <button type="button" class="me-maxbtn" (click)="maximized.set(!maximized())" [title]="maximized() ? 'Minimize (Esc)' : 'Maximize the map'">
+        <button
+          type="button"
+          class="me-maxbtn"
+          (click)="maximized.set(!maximized())"
+          [title]="maximized() ? 'Minimize (Esc)' : 'Maximize the map'"
+        >
           {{ maximized() ? '🗗 Minimize' : '⛶ Maximize' }}
         </button>
       </div>
@@ -109,7 +128,10 @@ function edgeKey(a: string, b: string): string {
       @if (mode() === 'details' && !canGeometry()) {
         <p class="me-note">👁 Map Details is read-only — only a developer can change node positions or attributes.</p>
       } @else if (mode() === 'details' && !geometryUnlocked()) {
-        <p class="me-note">🔒 Structure is locked. Click <strong>Unlock structure</strong> to change node positions/attributes (only when the game devs change the map).</p>
+        <p class="me-note">
+          🔒 Structure is locked. Click <strong>Unlock structure</strong> to change node positions/attributes (only when
+          the game devs change the map).
+        </p>
       }
 
       <div class="me-grid">
@@ -121,6 +143,7 @@ function edgeKey(a: string, b: string): string {
             [geometryLocked]="mode() === 'details' && !geometryUnlocked()"
             [stateMode]="mode() === 'state'"
             [allowDraw]="tool() === 'select' && !!armed()"
+            [cutMode]="tool() === 'cut'"
             [occupantColor]="occupantColor()"
             [siegeIds]="siegeIds()"
             [edges]="canvasEdges()"
@@ -130,6 +153,7 @@ function edgeKey(a: string, b: string): string {
             (nodeTap)="onNodeTap($event)"
             (edgeDraw)="onEdgeDraw($event)"
             (edgeTap)="onEdgeTap($event)"
+            (edgesCut)="onEdgesCut($event)"
             (place)="onPlace($event)"
             (move)="onMove($event)"
           />
@@ -138,11 +162,51 @@ function edgeKey(a: string, b: string): string {
             <!-- MS-Paint style: pick a TOOL, then (for Select) an alliance colour -->
             <div class="me-tools">
               <span class="me-tools-label">Tool</span>
-              <button type="button" class="me-tool" [class.on]="tool() === 'none'" (click)="setTool('none')" title="Inert — hover a node/edge for info">🚫 None</button>
-              <button type="button" class="me-tool" [class.on]="tool() === 'select'" (click)="setTool('select')" title="Occupy nodes + draw paths with the armed alliance">✏️ Select</button>
-              <button type="button" class="me-tool" [class.on]="tool() === 'siege'" (click)="setTool('siege')" title="Click a node or edge to toggle siege">⚔ Siege</button>
-              <button type="button" class="me-tool" [class.on]="tool() === 'cut'" (click)="setTool('cut')" title="Click an edge to toggle enemy cut">✂ Cut</button>
-              <button type="button" class="me-tool" [class.on]="tool() === 'erase'" (click)="setTool('erase')" title="Click an edge to delete it, or a node to clear its occupant">🗑 Erase</button>
+              <button
+                type="button"
+                class="me-tool"
+                [class.on]="tool() === 'none'"
+                (click)="setTool('none')"
+                title="Inert — hover a node/edge for info"
+              >
+                🚫 None
+              </button>
+              <button
+                type="button"
+                class="me-tool"
+                [class.on]="tool() === 'select'"
+                (click)="setTool('select')"
+                title="Occupy nodes + draw paths with the armed alliance"
+              >
+                ✏️ Select
+              </button>
+              <button
+                type="button"
+                class="me-tool"
+                [class.on]="tool() === 'siege'"
+                (click)="setTool('siege')"
+                title="Click a node or edge to toggle siege"
+              >
+                ⚔ Siege
+              </button>
+              <button
+                type="button"
+                class="me-tool"
+                [class.on]="tool() === 'cut'"
+                (click)="setTool('cut')"
+                title="Click an edge to toggle enemy cut"
+              >
+                ✂ Cut
+              </button>
+              <button
+                type="button"
+                class="me-tool"
+                [class.on]="tool() === 'erase'"
+                (click)="setTool('erase')"
+                title="Click an edge to delete it, or a node to clear its occupant"
+              >
+                🗑 Erase
+              </button>
             </div>
 
             @if (tool() === 'select') {
@@ -170,15 +234,24 @@ function edgeKey(a: string, b: string): string {
               @switch (tool()) {
                 @case ('select') {
                   @if (armed(); as t) {
-                    <strong>{{ displayTag(t) }}</strong> armed — click a node to occupy (click its own node again to clear); drag node→node to path (starts <em>pathing</em>; click the edge to mark it complete).
+                    <strong>{{ displayTag(t) }}</strong> armed — click a node to occupy (click its own node again to
+                    clear); drag node→node to path (starts <em>pathing</em>; click the edge to mark it complete).
                   } @else {
                     Pick an alliance colour above, then click nodes to occupy and drag to path.
                   }
                 }
-                @case ('siege') { ⚔ Siege tool — click a node or an edge to toggle its siege state. }
-                @case ('cut') { ✂ Cut tool — click an edge to toggle whether the enemy has severed it. }
-                @case ('erase') { 🗑 Erase tool — click an edge to delete it, or a node to clear its occupant. }
-                @default { 🚫 None — clicks are inert; hover a node or edge for info. Pick a tool to make changes. }
+                @case ('siege') {
+                  ⚔ Siege tool — click a node or an edge to toggle its siege state.
+                }
+                @case ('cut') {
+                  ✂ Cut tool — click an edge to toggle whether the enemy has severed it.
+                }
+                @case ('erase') {
+                  🗑 Erase tool — click an edge to delete it, or a node to clear its occupant.
+                }
+                @default {
+                  🚫 None — clicks are inert; hover a node or edge for info. Pick a tool to make changes.
+                }
               }
             </p>
           }
@@ -187,18 +260,40 @@ function edgeKey(a: string, b: string): string {
         <aside class="me-panel">
           @if (mode() === 'details') {
             @if (canGeometry() && geometryUnlocked()) {
-              <app-node-inspector [node]="selected()" (nodeChange)="onNodeChange($event)" (removeNode)="onNodeRemove($event)" />
+              <app-node-inspector
+                [node]="selected()"
+                (nodeChange)="onNodeChange($event)"
+                (removeNode)="onNodeRemove($event)"
+              />
             } @else if (selected(); as n) {
               <div class="me-ro">
-                <div class="me-ro-head"><strong>{{ n.subtype || n.type }}</strong><span>{{ n.id }}</span></div>
+                <div class="me-ro-head">
+                  <strong>{{ n.subtype || n.type }}</strong
+                  ><span>{{ n.id }}</span>
+                </div>
                 <dl>
-                  <dt>Type</dt><dd>{{ n.type }}</dd>
-                  @if (n.subtype) { <dt>Subtype</dt><dd>{{ n.subtype }}</dd> }
-                  @if (n.transition) { <dt>Transition</dt><dd>{{ n.transition }}</dd> }
-                  @if (n.buff) { <dt>Buff</dt><dd>{{ n.buff.label }} {{ n.buff.magnitude }}</dd> }
-                  @if (n.effect) { <dt>Effect</dt><dd>{{ n.effect.label }}</dd> }
-                  <dt>Energy/hr</dt><dd>{{ n.energyPerHour ?? 0 }}</dd>
-                  <dt>Pos</dt><dd>{{ n.x }}, {{ n.y }}</dd>
+                  <dt>Type</dt>
+                  <dd>{{ n.type }}</dd>
+                  @if (n.subtype) {
+                    <dt>Subtype</dt>
+                    <dd>{{ n.subtype }}</dd>
+                  }
+                  @if (n.transition) {
+                    <dt>Transition</dt>
+                    <dd>{{ n.transition }}</dd>
+                  }
+                  @if (n.buff) {
+                    <dt>Buff</dt>
+                    <dd>{{ n.buff.label }} {{ n.buff.magnitude }}</dd>
+                  }
+                  @if (n.effect) {
+                    <dt>Effect</dt>
+                    <dd>{{ n.effect.label }}</dd>
+                  }
+                  <dt>Energy/hr</dt>
+                  <dd>{{ n.energyPerHour ?? 0 }}</dd>
+                  <dt>Pos</dt>
+                  <dd>{{ n.x }}, {{ n.y }}</dd>
                 </dl>
                 <p class="me-ro-note">Read-only.</p>
               </div>
@@ -209,47 +304,96 @@ function edgeKey(a: string, b: string): string {
             <!-- state-mode side panel: selected node quick-actions -->
             @if (selected(); as n) {
               <div class="me-sp">
-                <div class="me-ro-head"><strong>{{ n.subtype || n.type }}</strong><span>{{ n.id }}</span></div>
-                <p class="me-sp-line">Occupant: <strong>{{ occupantOf(n.id) || '—' }}</strong></p>
+                <div class="me-ro-head">
+                  <strong>{{ n.subtype || n.type }}</strong
+                  ><span>{{ n.id }}</span>
+                </div>
+                <p class="me-sp-line">
+                  Occupant: <strong>{{ occupantOf(n.id) || '—' }}</strong>
+                </p>
                 @if (occupantOf(n.id)) {
                   <p class="me-sp-line" [class.me-sp-inactive]="!isConnected(n.id)">
                     {{ isConnected(n.id) ? '🟢 Connected' : '⚪ Inactive — not tied to an SH/SSH' }}
                   </p>
+                  <label class="me-sp-check"
+                    ><input type="checkbox" [checked]="isNodeSiege(n.id)" (change)="toggleNodeSiege(n.id)" /> Under
+                    siege</label
+                  >
                 }
-                @if (occupantOf(n.id)) {
-                  <label class="me-sp-check"><input type="checkbox" [checked]="isNodeSiege(n.id)" (change)="toggleNodeSiege(n.id)" /> Under siege</label>
-                  <!-- Stronghold placement — strategist+ (lives in the state editor).
-                       SH only on Z1→Z2 gates; SSH on any node except the central
-                       objective. SL's stronghold nodes are static SSH (seed), so
-                       they aren't re-placed here. -->
-                  @if (!n.seed) {
-                    <div class="me-sp-sh">
-                      <span class="me-sp-shlabel">Stronghold here:</span>
+
+                <!-- Strongholds here — independent of occupancy, so a parked SH on a
+                     contested gate or an SSH against a not-yet-active gate both work.
+                     Place for the ARMED alliance (falls back to the occupant); several
+                     alliances may stack. SL's seed nodes seed via occupancy, not here. -->
+                @if (!n.seed && (canPlaceSh(n) || canPlaceSsh(n))) {
+                  <div class="me-sp-sh">
+                    <span class="me-sp-shlabel">
+                      Add stronghold for <strong>{{ shOwnerLabel(n.id) || '— arm an alliance' }}</strong>:
+                    </span>
+                    @if (shOwnerLabel(n.id)) {
                       @if (canPlaceSh(n)) {
-                        <button type="button" class="me-sp-btn" [class.on]="shKind(n.id) === 'sh'" (click)="toggleStronghold(n.id, 'sh')">SH</button>
+                        <button
+                          type="button"
+                          class="me-sp-btn"
+                          [class.on]="hasStronghold(n.id, 'sh', shOwnerLabel(n.id))"
+                          (click)="toggleStronghold(n.id, 'sh')"
+                        >
+                          SH
+                        </button>
                       }
                       @if (canPlaceSsh(n)) {
-                        <button type="button" class="me-sp-btn" [class.on]="shKind(n.id) === 'ssh'" (click)="toggleStronghold(n.id, 'ssh')">SSH</button>
+                        <button
+                          type="button"
+                          class="me-sp-btn"
+                          [class.on]="hasStronghold(n.id, 'ssh', shOwnerLabel(n.id))"
+                          (click)="toggleStronghold(n.id, 'ssh')"
+                        >
+                          SSH
+                        </button>
                       }
-                      @if (!canPlaceSh(n) && !canPlaceSsh(n)) {
-                        <span class="me-sp-na">n/a here</span>
+                    }
+                  </div>
+                  @if (strongholdsAt(n.id).length) {
+                    <ul class="me-sp-shlist">
+                      @for (s of strongholdsAt(n.id); track $index) {
+                        <li>
+                          <span class="me-sp-shtag">{{ s.kind === 'sh' ? 'SH' : 'SSH' }} · {{ s.owner }}</span>
+                          <button
+                            type="button"
+                            class="me-sp-shsiege"
+                            [class.on]="s.siege"
+                            (click)="toggleStrongholdSiege(s)"
+                            title="Toggle siege"
+                          >
+                            ⚔
+                          </button>
+                          <button type="button" class="me-sp-shx" (click)="removeStronghold(s)" title="Remove">
+                            ✕
+                          </button>
+                        </li>
                       }
-                    </div>
-                  } @else {
-                    <p class="me-sp-na">
-                      Forward stronghold node.
-                      @if (isActiveSeed(n.id)) {
-                        <strong>Active</strong> — seeds connectivity.
-                      } @else {
-                        Inactive — only one stronghold can be active at a time; occupy it to activate.
-                      }
-                    </p>
+                    </ul>
                   }
+                } @else if (n.seed) {
+                  <p class="me-sp-na">
+                    Forward stronghold node.
+                    @if (isActiveSeed(n.id)) {
+                      <strong>Active</strong> — seeds connectivity.
+                    } @else {
+                      Inactive — only one stronghold can be active at a time; occupy it to activate.
+                    }
+                  </p>
+                }
+
+                @if (occupantOf(n.id)) {
                   <button type="button" class="me-sp-clear" (click)="clearOccupant(n.id)">Clear occupant</button>
                 }
               </div>
             } @else {
-              <p class="me-ro-hint">Arm an alliance in the legend, then click a node. Click a node here to see its status + siege/stronghold actions.</p>
+              <p class="me-ro-hint">
+                Arm an alliance in the legend, then click a node. Click a node here to see its status + siege/stronghold
+                actions.
+              </p>
             }
           }
         </aside>
@@ -535,6 +679,42 @@ function edgeKey(a: string, b: string): string {
       .me-sp-inactive {
         color: var(--text-muted);
       }
+      .me-sp-shlist {
+        list-style: none;
+        margin: 6px 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .me-sp-shlist li {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--fs-micro);
+      }
+      .me-sp-shtag {
+        flex: 1;
+        color: var(--text-secondary);
+        font-family: var(--font-mono);
+      }
+      .me-sp-shsiege,
+      .me-sp-shx {
+        background: var(--bg-card2);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        color: var(--text-muted);
+        padding: 1px 6px;
+        cursor: pointer;
+      }
+      .me-sp-shsiege.on {
+        color: var(--accent-red);
+        border-color: var(--accent-red);
+      }
+      .me-sp-shx:hover {
+        color: var(--accent-red);
+        border-color: var(--accent-red);
+      }
       .me-tools {
         display: flex;
         align-items: center;
@@ -705,17 +885,15 @@ export class MapEditorPage {
     // always shows its chips even with no roster entered.
     const ourServer = String(ec['ourServer'] ?? '');
     const ourKingdom = kingdoms.find(k => k.us);
-    const ourTags = (
-      (Array.isArray(ec['ourAlliances']) ? ec['ourAlliances'] : (ourKingdom as { alliances?: unknown })?.alliances) ?? []
-    ) as unknown[];
+    const ourTags = ((Array.isArray(ec['ourAlliances'])
+      ? ec['ourAlliances']
+      : (ourKingdom as { alliances?: unknown })?.alliances) ?? []) as unknown[];
 
     const addServer = (roster: Record<string, unknown>, fallbackTags: unknown[] = []) => {
       const server = String(roster['server'] ?? '');
       if (!server) return;
       const base = kingdoms.find(k => k.server === server)?.color ?? '#8a90a5';
-      let alliances = ((roster['alliances'] ?? []) as { tag?: string }[])
-        .map(a => String(a.tag ?? ''))
-        .filter(Boolean);
+      let alliances = ((roster['alliances'] ?? []) as { tag?: string }[]).map(a => String(a.tag ?? '')).filter(Boolean);
       // Fall back to the Event Setup tags when the roster has none (our server).
       if (!alliances.length) alliances = fallbackTags.map(t => String(t ?? '')).filter(Boolean);
       for (const t of alliances) allianceServer[t] = server;
@@ -745,7 +923,12 @@ export class MapEditorPage {
    * per-occurrence: a missing row means an EMPTY map — no static fallback, so a
    * fresh occurrence starts blank. Legacy/standalone use (eventId null) keeps
    * the old behaviour: fall back to the static file's live map. */
-  private async loadKind(eventId: string | null, slug: string, kind: MapKind, raw: Record<string, unknown>): Promise<void> {
+  private async loadKind(
+    eventId: string | null,
+    slug: string,
+    kind: MapKind,
+    raw: Record<string, unknown>,
+  ): Promise<void> {
     const saved = await this.mapStore.load(eventId, slug, kind);
     if (saved) {
       this.nodeState.set(saved.state);
@@ -839,7 +1022,8 @@ export class MapEditorPage {
         out[n.id] = n.active ? 'open · unoccupied' : 'not open yet';
         continue;
       }
-      out[n.id] = `${n.occupant}${n.connected ? ' · connected' : ' · inactive (disconnected)'}${n.siege ? ' · under siege' : ''}`;
+      out[n.id] =
+        `${n.occupant}${n.connected ? ' · connected' : ' · inactive (disconnected)'}${n.siege ? ' · under siege' : ''}`;
     }
     return out;
   });
@@ -924,7 +1108,10 @@ export class MapEditorPage {
     if (!g) return;
     let id = `node_${++this.placeSeq}`;
     while (g.nodes.some(n => n.id === id)) id = `node_${++this.placeSeq}`;
-    this.geometry.set({ ...g, nodes: [...g.nodes, { id, x: pt.x, y: pt.y, type: 'city', label: 'New node', activeDayOffset: 0 }] });
+    this.geometry.set({
+      ...g,
+      nodes: [...g.nodes, { id, x: pt.x, y: pt.y, type: 'city', label: 'New node', activeDayOffset: 0 }],
+    });
     this.selectedId.set(id);
   }
   onNodeChange(updated: MapNodeGeo): void {
@@ -1040,31 +1227,53 @@ export class MapEditorPage {
     this.patchNode(id, { siege: !this.isNodeSiege(id) || undefined });
   }
 
-  shKind(id: string): string {
-    return this.strongholds().find(s => s.attachedTo === id)?.kind ?? '';
+  /** All strongholds attached to a node (multiple alliances may stack). */
+  strongholdsAt(id: string): StrongholdState[] {
+    return this.strongholds().filter(s => s.attachedTo === id);
   }
-  /** SH may only be placed on a Z1→Z2 gate (anchors to the Z1/corner side). */
+  /** Which alliance a new stronghold would belong to: the armed legend chip if
+   * set, else the node's current occupant. */
+  private shOwnerFor(id: string): string {
+    return this.armed() || this.occupantOf(id);
+  }
+  /** Public view of shOwnerFor for the template (the owner the SH/SSH buttons
+   * would apply to). Empty string when nothing is armed and the node is empty. */
+  shOwnerLabel(id: string): string {
+    return this.shOwnerFor(id);
+  }
+  /** Does `owner` already have a `kind` stronghold on this node? */
+  hasStronghold(id: string, kind: 'sh' | 'ssh', owner: string): boolean {
+    return this.strongholds().some(s => s.attachedTo === id && s.kind === kind && s.owner === owner);
+  }
+  /** SH anchors on a Z1→Z2 gate (the home stronghold). Multiple alliances may
+   * stack SHs on a contested gate, and the owner is independent of occupancy. */
   canPlaceSh(n: MapNodeGeo): boolean {
     return n.type === 'gate' && n.transition === 'Z1->Z2';
   }
-  /** SSH is a DD-style forward base — any node except the central objective.
-   * NOT applicable to SL (its Basic/Advanced Stronghold nodes are the forward
-   * strongholds, placed by occupying them). */
+  /** SSH (forward base) may sit on ANY node except the central objective —
+   * including a gate that isn't active yet (players park against it). NOT used
+   * on SL (its stronghold nodes seed via occupancy). */
   canPlaceSsh(n: MapNodeGeo): boolean {
     return !this.isSeedEvent() && n.type !== 'aaru';
   }
-  /** Toggle an SH/SSH on a node for its occupant. DD allows only ONE SSH per
-   * owner — placing a new one MOVES it (removes the owner's prior SSH). */
+  /** Toggle an SH/SSH on a node for the armed alliance (fallback: occupant).
+   * Multiple strongholds may share a node; this only adds/removes the ONE
+   * matching (owner, kind) so stacking from several alliances is preserved. */
   toggleStronghold(id: string, kind: 'sh' | 'ssh'): void {
-    const owner = this.occupantOf(id);
+    const owner = this.shOwnerFor(id);
     if (!owner) return;
-    const already = this.shKind(id) === kind;
-    let rest = this.strongholds().filter(s => s.attachedTo !== id);
-    if (!already) {
-      if (kind === 'ssh') rest = rest.filter(s => !(s.owner === owner && s.kind === 'ssh')); // single SSH per owner
-      rest.push({ owner, kind, attachedTo: id });
-    }
+    const already = this.hasStronghold(id, kind, owner);
+    const rest = this.strongholds().filter(s => !(s.attachedTo === id && s.kind === kind && s.owner === owner));
+    if (!already) rest.push({ owner, kind, attachedTo: id });
     this.strongholds.set(rest);
+  }
+  /** Remove one specific stronghold (per-entry ✕ in the side panel). */
+  removeStronghold(sh: StrongholdState): void {
+    this.strongholds.set(this.strongholds().filter(s => s !== sh));
+  }
+  /** Toggle siege on one specific stronghold entry. */
+  toggleStrongholdSiege(sh: StrongholdState): void {
+    this.strongholds.set(this.strongholds().map(s => (s === sh ? { ...s, siege: !s.siege || undefined } : s)));
   }
 
   /** Drag node→node (Select tool): create a single-edge PATHING route for the
@@ -1073,7 +1282,9 @@ export class MapEditorPage {
     const owner = this.armed();
     if (!owner) return; // guarded by allowDraw, but be safe
     const key = edgeKey(ev.from, ev.to);
-    const exists = this.routes().actual.some(r => r.owner === owner && r.path.length === 2 && edgeKey(r.path[0], r.path[1]) === key);
+    const exists = this.routes().actual.some(
+      r => r.owner === owner && r.path.length === 2 && edgeKey(r.path[0], r.path[1]) === key,
+    );
     if (!exists) {
       this.routes.set({
         ...this.routes(),
@@ -1129,6 +1340,22 @@ export class MapEditorPage {
   deleteEdge(edgeId: string): void {
     const matches = this.edgeMatches(edgeId);
     this.routes.set({ ...this.routes(), actual: this.routes().actual.filter(r => !matches.includes(r)) });
+  }
+
+  /** Drag-to-cut: the slash crossed these edge ids — set `cut` on every route on
+   * them (toggle off any that were already cut, so re-slashing un-cuts). */
+  onEdgesCut(edgeIds: string[]): void {
+    if (!edgeIds.length) return;
+    const ids = new Set(edgeIds);
+    const matchesEdge = (r: MapRoute) => r.path.length === 2 && ids.has(edgeKey(r.path[0], r.path[1]));
+    // If every crossed route is already cut, treat the slash as an un-cut.
+    const crossed = this.routes().actual.filter(matchesEdge);
+    if (!crossed.length) return;
+    const allCut = crossed.every(r => r.cut);
+    this.routes.set({
+      ...this.routes(),
+      actual: this.routes().actual.map(r => (matchesEdge(r) ? { ...r, cut: allCut ? undefined : true } : r)),
+    });
   }
 
   // ── save ────────────────────────────────────────────────────────────────────

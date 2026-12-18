@@ -27,27 +27,35 @@ interface RenderNode {
 }
 
 /**
- * A rendered edge as a candy-cane: a solid `base` line with a dashed `stripe`
- * overlay in a second colour. Static when the edge is established (two owners →
- * two-tone; one owner → no overlay). Animated (moving stripes) when pathing,
- * with the stripe colour white (mirrors the Event Timeline barber-pole).
+ * A rendered route lane. Each owner on a segment gets its OWN lane, offset
+ * perpendicular to the segment so two alliances run side-by-side (parallel)
+ * instead of overlapping. A pathing lane marches (dashed); a severed lane is
+ * broken grey. `siege` flags a red pulse underlay.
  */
-interface RenderEdge {
+interface RenderLane {
   key: string;
   x1: number;
   y1: number;
   x2: number;
   y2: number;
-  base: string;
-  stripe: string | null;
+  color: string;
   strokeWidth: number;
   opacity: number;
-  animated: boolean;
-  /** Pathing (building): the base line itself is a marching owner-colour dash. */
   pathing: boolean;
-  owners: string[];
+  owner: string;
   siege: boolean;
   severed: boolean;
+}
+
+/**
+ * A head-on collision marker: when two owners traverse the SAME segment toward
+ * each other, we drop a ⚠ danger glyph at the midpoint (their lanes converge).
+ */
+interface RenderClash {
+  key: string;
+  x: number;
+  y: number;
+  dim: boolean;
 }
 
 /**
@@ -71,7 +79,9 @@ export class KvkMapComponent {
   readonly config = input.required<WidgetConfig>();
   readonly data = input.required<unknown>();
 
-  private readonly geometry = computed<MapGeometry | null>(() => (this.config().options as MapOptions)?.geometry ?? null);
+  private readonly geometry = computed<MapGeometry | null>(
+    () => (this.config().options as MapOptions)?.geometry ?? null,
+  );
 
   /** The widget binds to `mapViews: {live, plan}` (two full independent maps).
    * Back-compat: a bare MapView (older binding) is treated as the live view. */
@@ -134,30 +144,37 @@ export class KvkMapComponent {
   }
 
   /**
-   * Rendered edges as candy-canes. Owners are aggregated per segment:
-   *   • one owner, established  → solid alliance line (no stripe)
-   *   • one owner, pathing      → alliance base + WHITE moving stripes
-   *   • two owners, established → two-tone static candy-cane (both colours)
-   *   • two owners, any pathing → first colour base + WHITE moving stripes
-   * Siege flags the edge (red blink overlay, drawn separately). hl dims others.
+   * Rendered route lanes. For each segment we collect every owner's route on it
+   * and lay them out as PARALLEL lanes (offset perpendicular to the segment), so
+   * two alliances never overlap:
+   *   • one owner        → a single centred lane
+   *   • N owners         → N lanes fanned across the segment width
+   *   • pathing          → that lane marches (dashed, animated)
+   *   • severed (cut)    → broken grey lane
+   * Direction is tracked per owner (which endpoint their path enters from); when
+   * two owners traverse a segment toward each other we emit a clash marker
+   * (see `clashes`). hl dims lanes whose owner isn't highlighted.
    */
-  readonly lines = computed<RenderEdge[]>(() => {
+  private readonly segments = computed(() => {
     const v = this.view();
     const nodes = this.nodeById();
     if (!v) return [];
-    // Each view (live/plan) is now a FULL state — always read its actual web.
     const routes: MapRoute[] = v.routes.actual;
-    const hl = this.hl();
 
-    interface Edge {
-      a: string;
-      b: string;
-      owners: string[];
+    interface OwnerLane {
+      owner: string;
       pathing: boolean;
       siege: boolean;
       severed: boolean;
+      /** +1 if the owner's path goes a→b on this segment, -1 if b→a. */
+      dir: number;
     }
-    const edges = new Map<string, Edge>();
+    interface Segment {
+      a: string;
+      b: string;
+      lanes: Map<string, OwnerLane>;
+    }
+    const segs = new Map<string, Segment>();
     for (const r of routes) {
       if (r.noLine || this.outOfFocus(r.owner)) continue;
       const pathing = r.lifecycle === 'pathing' || !!r.building || !!r.partial;
@@ -165,57 +182,112 @@ export class KvkMapComponent {
         const ak = r.path[k];
         const bk = r.path[k + 1];
         if (!nodes.get(ak) || !nodes.get(bk)) continue;
-        const key = ak < bk ? `${ak}|${bk}` : `${bk}|${ak}`;
-        const e = edges.get(key) ?? { a: ak, b: bk, owners: [], pathing: false, siege: false, severed: false };
-        if (!e.owners.includes(r.owner)) e.owners.push(r.owner);
-        if (pathing) e.pathing = true;
-        if (r.siege) e.siege = true;
-        if (r.severed) e.severed = true;
-        edges.set(key, e);
+        // Canonical segment key (order-independent) + the owner's traversal dir.
+        const forward = ak < bk;
+        const a = forward ? ak : bk;
+        const b = forward ? bk : ak;
+        const key = `${a}|${b}`;
+        const seg = segs.get(key) ?? { a, b, lanes: new Map<string, OwnerLane>() };
+        const lane = seg.lanes.get(r.owner) ?? {
+          owner: r.owner,
+          pathing: false,
+          siege: false,
+          severed: false,
+          dir: 0,
+        };
+        lane.pathing = lane.pathing || pathing;
+        lane.siege = lane.siege || !!r.siege;
+        lane.severed = lane.severed || !!r.severed;
+        lane.dir = forward ? 1 : -1;
+        seg.lanes.set(r.owner, lane);
+        segs.set(key, seg);
       }
     }
+    return [...segs.values()];
+  });
 
-    const out: RenderEdge[] = [];
-    for (const [key, e] of edges) {
-      const a = nodes.get(e.a)!;
-      const b = nodes.get(e.b)!;
-      // A severed (enemy-cut) edge renders broken grey with no candy-stripe.
-      const base = e.severed ? SEVERED : this.colorFor(e.owners[0]);
-      // Pathing (building) keeps the OWNER's colour as an animated marching
-      // dash (v1.0 routeFlow) — far more legible than a white overlay. A shared
-      // established edge still candy-stripes the 2nd owner's colour.
-      let stripe: string | null = null;
-      if (!e.severed && !e.pathing && e.owners.length > 1) stripe = this.colorFor(e.owners[1]);
-      const dim = hl != null && !e.owners.includes(hl);
-      out.push({
-        key,
-        x1: a.x,
-        y1: a.y,
-        x2: b.x,
-        y2: b.y,
-        base,
-        stripe,
-        // pathing lines a touch thicker so small segments read clearly
-        strokeWidth: (hl && e.owners.includes(hl) ? 1.3 : 0.9) * (e.pathing ? 1.25 : 1),
-        opacity: e.severed ? 0.55 : dim ? 0.15 : 0.95,
-        animated: e.pathing && !e.severed,
-        pathing: e.pathing && !e.severed,
-        owners: e.owners,
-        siege: e.siege && !dim && !e.severed,
-        severed: e.severed,
+  readonly lines = computed<RenderLane[]>(() => {
+    const nodes = this.nodeById();
+    const hl = this.hl();
+    const out: RenderLane[] = [];
+    const LANE_GAP = 1.0; // perpendicular spacing between parallel lanes
+    for (const seg of this.segments()) {
+      const a = nodes.get(seg.a)!;
+      const b = nodes.get(seg.b)!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      // Unit perpendicular to the segment, to push lanes sideways.
+      const px = -dy / len;
+      const py = dx / len;
+      const owners = [...seg.lanes.values()];
+      owners.forEach((lane, i) => {
+        // Fan lanes symmetrically around the segment centre line.
+        const off = (i - (owners.length - 1) / 2) * LANE_GAP;
+        const dim = hl != null && lane.owner !== hl;
+        out.push({
+          key: `${seg.a}|${seg.b}|${lane.owner}`,
+          x1: a.x + px * off,
+          y1: a.y + py * off,
+          x2: b.x + px * off,
+          y2: b.y + py * off,
+          color: lane.severed ? SEVERED : this.colorFor(lane.owner),
+          strokeWidth: hl && lane.owner === hl ? 0.9 : 0.6,
+          opacity: lane.severed ? 0.55 : dim ? 0.15 : 0.95,
+          pathing: lane.pathing && !lane.severed,
+          owner: lane.owner,
+          siege: lane.siege && !dim && !lane.severed,
+          severed: lane.severed,
+        });
       });
     }
     return out;
   });
 
-  /** Rendered strongholds (SH/SSH), dimmed when a highlight excludes the owner. */
+  /** Head-on clash markers: a ⚠ at a segment midpoint when two owners traverse
+   * it toward each other (opposite dir) and neither lane is severed. */
+  readonly clashes = computed<RenderClash[]>(() => {
+    const nodes = this.nodeById();
+    const hl = this.hl();
+    const out: RenderClash[] = [];
+    for (const seg of this.segments()) {
+      const lanes = [...seg.lanes.values()].filter(l => !l.severed);
+      if (lanes.length < 2) continue;
+      const dirs = new Set(lanes.map(l => l.dir));
+      if (!(dirs.has(1) && dirs.has(-1))) continue; // need opposing directions
+      const a = nodes.get(seg.a)!;
+      const b = nodes.get(seg.b)!;
+      const dim = hl != null && !lanes.some(l => l.owner === hl);
+      out.push({ key: `${seg.a}|${seg.b}`, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dim });
+    }
+    return out;
+  });
+
+  /** Rendered strongholds (SH/SSH) as diamonds tucked UNDER the node dot and
+   * centred on the anchor. Several diamonds sharing an anchor fan out in a row so
+   * stacked strongholds are all visible. Dimmed when a highlight excludes owner. */
   readonly strongholds = computed(() => {
     const v = this.view();
     const hl = this.hl();
     if (!v) return [];
+    const GAP = 1.9; // horizontal spacing between fanned diamonds (SVG units)
+    const DROP = 1.55; // how far below the node centre the diamond sits
     return v.strongholds
       .filter(s => !this.outOfFocus(s.owner))
-      .map(s => ({ ...s, fade: !!hl && s.owner !== hl }));
+      .map(s => {
+        // Centre the fan: offset each diamond left/right of the anchor so the
+        // group is symmetric under the dot.
+        const spread = (s.stackIndex - (s.stackCount - 1) / 2) * GAP;
+        return {
+          owner: s.owner,
+          kind: s.kind,
+          cx: s.x + spread,
+          cy: s.y + DROP,
+          color: s.color,
+          siege: s.siege,
+          fade: !!hl && s.owner !== hl,
+        };
+      });
   });
 
   /** Rendered nodes — each view (live/plan) is a full state with its own

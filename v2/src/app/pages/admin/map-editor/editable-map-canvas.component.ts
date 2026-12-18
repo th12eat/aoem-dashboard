@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { MapGeometry, MapNodeGeo, StrongholdView } from '@shared/models/map.model';
 import { clientToUser, clampToViewBox, type Pt } from '@core/admin/svg-coords';
 
@@ -12,6 +21,17 @@ const TYPE_COLOR: Record<string, string> = {
   aaru: '#f5d24a',
   anchor: '#64748b',
 };
+
+/** Do segments p1→p2 and p3→p4 properly intersect? Standard orientation test —
+ * used by the Cut tool to find which route lanes a drag-slash crosses. */
+function segmentsCross(p1: Pt, p2: Pt, p3: Pt, p4: Pt): boolean {
+  const o = (a: Pt, b: Pt, c: Pt) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  const d1 = o(p3, p4, p1);
+  const d2 = o(p3, p4, p2);
+  const d3 = o(p1, p2, p3);
+  const d4 = o(p1, p2, p4);
+  return d1 !== d2 && d3 !== d4;
+}
 
 /** A route edge to draw in state mode. Endpoints are node ids; the parent
  * resolves owner colours (one or two, for candy-stripe) + visual flags. */
@@ -58,14 +78,26 @@ export interface CanvasEdge {
         [attr.viewBox]="geometry().viewBox"
         preserveAspectRatio="none"
         [class.placing]="placeMode()"
+        [class.cutting]="cutMode()"
         (click)="onSvgClick($event)"
+        (pointerdown)="onSvgPointerDown($event)"
         (pointermove)="onPointerMove($event)"
       >
         @if (showBadges()) {
           @for (b of geometry().serverBadges; track b.server) {
             <g class="ec-badge" (pointerdown)="startDrag($event, 'badge', b.server)">
-              <circle [attr.cx]="b.x" [attr.cy]="b.y" r="0.9" fill="none" stroke="#ffffff" stroke-width="0.3" stroke-dasharray="0.6 0.5" />
-              <text [attr.x]="b.x" [attr.y]="b.y - 1.6" class="ec-badge-label" text-anchor="middle">{{ shortServer(b.server) }}</text>
+              <circle
+                [attr.cx]="b.x"
+                [attr.cy]="b.y"
+                r="0.9"
+                fill="none"
+                stroke="#ffffff"
+                stroke-width="0.3"
+                stroke-dasharray="0.6 0.5"
+              />
+              <text [attr.x]="b.x" [attr.y]="b.y - 1.6" class="ec-badge-label" text-anchor="middle">
+                {{ shortServer(b.server) }}
+              </text>
             </g>
           }
         }
@@ -103,24 +135,29 @@ export interface CanvasEdge {
           @if (edgeDrag(); as g) {
             <line class="ec-ghost" [attr.x1]="g.x1" [attr.y1]="g.y1" [attr.x2]="g.x2" [attr.y2]="g.y2" />
           }
-          <!-- strongholds (SH home / SSH forward) as rotated diamonds -->
-          @for (s of strongholds(); track $index) {
+          <!-- cut-slash ghost (drag across lanes with the Cut tool) -->
+          @if (cutSlash(); as c) {
+            <line class="ec-slash" [attr.x1]="c.x1" [attr.y1]="c.y1" [attr.x2]="c.x2" [attr.y2]="c.y2" />
+          }
+          <!-- strongholds (SH home / SSH forward) as diamonds tucked under the
+               node dot, centred on the anchor; fanned when several share a spot -->
+          @for (s of shViews(); track $index) {
             <rect
               class="ec-sh"
-              [attr.x]="s.x - 0.95"
-              [attr.y]="s.y - 0.95"
-              width="1.9"
-              height="1.9"
+              [attr.x]="s.cx - 0.8"
+              [attr.y]="s.cy - 0.8"
+              width="1.6"
+              height="1.6"
               [attr.fill]="s.color"
               [attr.stroke]="s.siege ? '#ef4444' : '#0a0c14'"
-              [attr.transform]="'rotate(45 ' + s.x + ' ' + s.y + ')'"
+              [attr.transform]="'rotate(45 ' + s.cx + ' ' + s.cy + ')'"
             >
               <title>{{ s.kind === 'sh' ? 'Stronghold' : 'Sub-Stronghold' }} ({{ s.owner }})</title>
             </rect>
           }
         }
         <!-- nodes -->
-        @for (n of geometry().nodes; track n.id) {
+        @for (n of visibleNodes(); track n.id) {
           <circle
             class="ec-node"
             [class.sel]="n.id === selectedId()"
@@ -172,6 +209,9 @@ export interface CanvasEdge {
       .ec-svg.placing {
         cursor: crosshair;
       }
+      .ec-svg.cutting {
+        cursor: crosshair;
+      }
       .ec-node {
         stroke: #0a0c14;
         stroke-width: 0.15;
@@ -215,6 +255,13 @@ export interface CanvasEdge {
         stroke: #fbbf24;
         stroke-width: 0.5;
         stroke-dasharray: 0.8 0.8;
+        pointer-events: none;
+      }
+      .ec-slash {
+        stroke: #ef4444;
+        stroke-width: 0.6;
+        stroke-dasharray: 1 0.6;
+        stroke-linecap: round;
         pointer-events: none;
       }
       .ec-siege {
@@ -268,6 +315,9 @@ export class EditableMapCanvasComponent {
 
   /** State mode: allow drag-to-draw an edge (only when the Select tool is on). */
   readonly allowDraw = input(false);
+  /** State mode: the Cut tool is active — a drag across the canvas slashes any
+   * route edges it crosses (drag-to-cut). Click-to-cut on an edge still works. */
+  readonly cutMode = input(false);
 
   readonly place = output<Pt>();
   readonly nodeSelect = output<string>();
@@ -278,6 +328,8 @@ export class EditableMapCanvasComponent {
   readonly edgeDraw = output<{ from: string; to: string }>();
   /** State mode: a tap on an existing edge. Parent routes by active tool. */
   readonly edgeTap = output<string>();
+  /** State mode (Cut tool): a drag-slash crossed these edge ids — toggle their cut. */
+  readonly edgesCut = output<string[]>();
 
   private readonly svgRef = viewChild.required<ElementRef<SVGSVGElement>>('svg');
   private readonly drag = signal<{ kind: 'node' | 'badge'; id: string } | null>(null);
@@ -286,10 +338,39 @@ export class EditableMapCanvasComponent {
   private readonly edgeFrom = signal<string | null>(null);
   private readonly ghostTo = signal<Pt | null>(null);
   private movedWhileDown = false;
+  // cut-slash drag: start point (user coords) + live end, both null when idle
+  private readonly slashFrom = signal<Pt | null>(null);
+  private readonly slashTo = signal<Pt | null>(null);
 
   readonly readout = computed(() => {
     const c = this.cursor();
     return c ? `x ${c.x}  y ${c.y}` : '';
+  });
+
+  /** Nodes to render. In STATE mode anchors are internal routing points, never
+   * shown (matches the dashboard renderer). In geometry (unlock) mode they stay
+   * visible so a developer can still see/move/delete them. */
+  readonly visibleNodes = computed<MapNodeGeo[]>(() => {
+    const all = this.geometry().nodes;
+    return this.stateMode() ? all.filter(n => n.type !== 'anchor') : all;
+  });
+
+  /** Strongholds positioned under the node dot, fanned when several share an
+   * anchor (same treatment as the dashboard renderer). */
+  readonly shViews = computed(() => {
+    const GAP = 1.6;
+    const DROP = 1.25;
+    return this.strongholds().map(s => {
+      const spread = (s.stackIndex - (s.stackCount - 1) / 2) * GAP;
+      return { ...s, cx: s.x + spread, cy: s.y + DROP };
+    });
+  });
+
+  /** The live cut-slash line, if a Cut-tool drag is in progress. */
+  readonly cutSlash = computed<{ x1: number; y1: number; x2: number; y2: number } | null>(() => {
+    const a = this.slashFrom();
+    const b = this.slashTo();
+    return a && b ? { x1: a.x, y1: a.y, x2: b.x, y2: b.y } : null;
   });
 
   /** Ghost line from the edge-drag source to the cursor, if dragging. */
@@ -318,6 +399,33 @@ export class EditableMapCanvasComponent {
       this.movedWhileDown = true;
       this.ghostTo.set(pt);
     }
+    if (this.slashFrom()) this.slashTo.set(pt);
+  }
+
+  // ── cut-slash drag (Cut tool): drag a line across lanes to sever them ───────
+  onSvgPointerDown(e: PointerEvent): void {
+    if (!this.stateMode() || !this.cutMode()) return;
+    // Only start a slash on empty canvas (node/edge taps handle themselves).
+    if ((e.target as Element).getAttribute('data-node-id')) return;
+    e.stopPropagation();
+    const pt = this.toUser(e);
+    this.slashFrom.set(pt);
+    this.slashTo.set(pt);
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointerup', onUp);
+      const from = this.slashFrom();
+      const to = this.toUser(ev);
+      this.slashFrom.set(null);
+      this.slashTo.set(null);
+      if (!from) return;
+      // No real drag → treat as nothing (click-to-cut on an edge still works).
+      if (Math.hypot(to.x - from.x, to.y - from.y) < 1) return;
+      const hit = this.edges()
+        .filter(edge => segmentsCross(from, to, { x: edge.x1, y: edge.y1 }, { x: edge.x2, y: edge.y2 }))
+        .map(edge => edge.id);
+      if (hit.length) this.edgesCut.emit([...new Set(hit)]);
+    };
+    window.addEventListener('pointerup', onUp);
   }
 
   // ── geometry drag (nodes/crests) ────────────────────────────────────────────
