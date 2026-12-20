@@ -9,6 +9,15 @@ import {
   type ScheduleType,
 } from '@core/catherine/catherine.schema';
 import { compact, parseList, joinList, parseIntOrUndef, formatZodError } from '@core/catherine/catherine-form.util';
+import {
+  SERVER_EVENTS,
+  ALLIANCE_EVENTS,
+  SERIES,
+  NWEEK_EVENTS,
+  KVK_CATALOG,
+  KVK_ORDER,
+} from '@core/catherine/event-catalog';
+import { applyPreset, seriesTimeHint, type PresetChoice } from '@core/catherine/event-presets';
 
 /** Keys the structured form owns on an EventRecord; everything else on a loaded
  * record (unknown passthrough overrides) rides through verbatim. */
@@ -125,6 +134,40 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
         <p class="ee-msg" [class.err]="err()">{{ msg() }}</p>
       }
 
+      @if (isNew()) {
+        <section class="ee-sec ee-preset">
+          <h4>Start from a preset</h4>
+          <p class="ee-preset-hint">
+            Pick a known event to pre-fill its cadence, duration &amp; windows from the catalog — then tweak below. Or
+            leave it and build a custom event by hand.
+          </p>
+          <label class="ee-type">
+            <span>Preset</span>
+            <select (change)="onPreset(val($event)); $any($event.target).value = ''">
+              <option value="">— choose an event —</option>
+              <optgroup label="Weekly / recurring">
+                @for (s of seriesPresets; track s) {
+                  <option [value]="'series:' + s">{{ s }}</option>
+                }
+              </optgroup>
+              <optgroup label="Every-N-week windows">
+                @for (s of nweekPresets; track s) {
+                  <option [value]="'nweek:' + s">{{ s }}</option>
+                }
+              </optgroup>
+              <optgroup label="KvK">
+                @for (k of kvkPresets; track k.short) {
+                  <option [value]="'kvk:' + k.short">{{ k.name }} ({{ k.short }})</option>
+                }
+              </optgroup>
+            </select>
+          </label>
+          @if (presetHint()) {
+            <p class="ee-preset-note">⏱ {{ presetHint() }}</p>
+          }
+        </section>
+      }
+
       <section class="ee-sec">
         <h4>Identity</h4>
         <div class="ee-grid">
@@ -132,14 +175,20 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
             ><span>Event id</span
             ><input [value]="d().id" (input)="set('id', val($event))" [disabled]="!isNew()" placeholder="unique id"
           /></label>
-          <label><span>Name</span><input [value]="d().name" (input)="set('name', val($event))" placeholder="display name" /></label>
+          <label
+            ><span>Name</span><input [value]="d().name" (input)="set('name', val($event))" placeholder="display name"
+          /></label>
           <label
             ><span>Scope</span
             ><input [value]="d().scope" (input)="set('scope', val($event))" placeholder="server | WC1 | REU …"
           /></label>
           <label
             ><span>Duration (minutes)</span
-            ><input [value]="d().duration" (input)="set('duration', val($event))" inputmode="numeric" placeholder="optional"
+            ><input
+              [value]="d().duration"
+              (input)="set('duration', val($event))"
+              inputmode="numeric"
+              placeholder="optional"
           /></label>
           <label class="ee-chk"
             ><input type="checkbox" [checked]="d().seriesAuto" (change)="set('seriesAuto', checked($event))" /> Series
@@ -161,26 +210,60 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
 
         <div class="ee-grid">
           @if (d().type === 'once') {
-            <label><span>Datetime (YYYY-MM-DDTHH:MM)</span><input [value]="d().datetime" (input)="set('datetime', val($event))" placeholder="2026-01-05T19:00" /></label>
-            <label><span>Range end (YYYY-MM-DD, optional)</span><input [value]="d().rangeEnd" (input)="set('rangeEnd', val($event))" placeholder="2026-01-07" /></label>
+            <label
+              ><span>Datetime (YYYY-MM-DDTHH:MM)</span
+              ><input [value]="d().datetime" (input)="set('datetime', val($event))" placeholder="2026-01-05T19:00"
+            /></label>
+            <label
+              ><span>Range end (YYYY-MM-DD, optional)</span
+              ><input [value]="d().rangeEnd" (input)="set('rangeEnd', val($event))" placeholder="2026-01-07"
+            /></label>
           }
           @if (d().type === 'kvk') {
-            <label><span>Short code</span><input [value]="d().short" (input)="set('short', val($event))" placeholder="e.g. DD" /></label>
-            <label><span>Start (YYYY-MM-DDTHH:MM)</span><input [value]="d().start" (input)="set('start', val($event))" placeholder="2026-01-05T00:00" /></label>
+            <label
+              ><span>Short code</span
+              ><input [value]="d().short" (input)="set('short', val($event))" placeholder="e.g. DD"
+            /></label>
+            <label
+              ><span>Start (YYYY-MM-DDTHH:MM)</span
+              ><input [value]="d().start" (input)="set('start', val($event))" placeholder="2026-01-05T00:00"
+            /></label>
           }
           @if (d().type === 'series') {
-            <label><span>Series key</span><input [value]="d().series" (input)="set('series', val($event))" placeholder="series name" /></label>
-            <label><span>Date (YYYY-MM-DD)</span><input [value]="d().date" (input)="set('date', val($event))" placeholder="2026-01-05" /></label>
+            <label
+              ><span>Series key</span
+              ><input [value]="d().series" (input)="set('series', val($event))" placeholder="series name"
+            /></label>
+            <label
+              ><span>Date (YYYY-MM-DD)</span
+              ><input [value]="d().date" (input)="set('date', val($event))" placeholder="2026-01-05"
+            /></label>
           }
           @if (usesAnchor()) {
-            <label><span>Anchor date (YYYY-MM-DD)</span><input [value]="d().anchor" (input)="set('anchor', val($event))" placeholder="2026-01-05" /></label>
+            <label
+              ><span>Anchor date (YYYY-MM-DD)</span
+              ><input [value]="d().anchor" (input)="set('anchor', val($event))" placeholder="2026-01-05"
+            /></label>
           }
           @if (d().type === 'everynweek') {
-            <label><span>Interval (weeks)</span><input [value]="d().intervalWeeks" (input)="set('intervalWeeks', val($event))" inputmode="numeric" placeholder="e.g. 3" /></label>
-            <label class="ee-chk"><input type="checkbox" [checked]="d().calendarOnly" (change)="set('calendarOnly', checked($event))" /> Calendar only</label>
+            <label
+              ><span>Interval (weeks)</span
+              ><input
+                [value]="d().intervalWeeks"
+                (input)="set('intervalWeeks', val($event))"
+                inputmode="numeric"
+                placeholder="e.g. 3"
+            /></label>
+            <label class="ee-chk"
+              ><input type="checkbox" [checked]="d().calendarOnly" (change)="set('calendarOnly', checked($event))" />
+              Calendar only</label
+            >
           }
           @if (usesTimes()) {
-            <label class="ee-wide"><span>Times (HH:MM, comma-separated, UTC)</span><input [value]="d().times" (input)="set('times', val($event))" placeholder="19:00, 21:00" /></label>
+            <label class="ee-wide"
+              ><span>Times (HH:MM, comma-separated, UTC)</span
+              ><input [value]="d().times" (input)="set('times', val($event))" placeholder="19:00, 21:00"
+            /></label>
           }
         </div>
 
@@ -188,7 +271,10 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
           <div class="ee-days">
             <span class="ee-days-h">Days of week</span>
             @for (lbl of weekdayLabels; track $index; let i = $index) {
-              <label class="ee-day"><input type="checkbox" [checked]="d().days[i]" (change)="toggleDay(i, checked($event))" /> {{ lbl }}</label>
+              <label class="ee-day"
+                ><input type="checkbox" [checked]="d().days[i]" (change)="toggleDay(i, checked($event))" />
+                {{ lbl }}</label
+              >
             }
           </div>
         }
@@ -199,33 +285,68 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
 
         <h5>Invasion</h5>
         <div class="ee-grid">
-          <label><span>Invasion time (HH:MM)</span><input [value]="d().invTime" (input)="set('invTime', val($event))" placeholder="19:00" /></label>
-          <label><span>Side</span>
+          <label
+            ><span>Invasion time (HH:MM)</span
+            ><input [value]="d().invTime" (input)="set('invTime', val($event))" placeholder="19:00"
+          /></label>
+          <label
+            ><span>Side</span>
             <select [value]="d().invSide" (change)="set('invSide', $any(val($event)))">
               <option value="">—</option>
               <option value="defense">defense</option>
               <option value="attack">attack</option>
             </select>
           </label>
-          <label class="ee-wide"><span>Invasion alliances (comma)</span><input [value]="d().invAlliances" (input)="set('invAlliances', val($event))" placeholder="WC1, REU" /></label>
-          <label><span>Attacker</span><input [value]="d().invAtk" (input)="set('invAtk', val($event))" placeholder="tag/label" /></label>
-          <label><span>Defender</span><input [value]="d().invDef" (input)="set('invDef', val($event))" placeholder="tag/label" /></label>
-          <label class="ee-chk"><input type="checkbox" [checked]="d().scionFlip" (change)="set('scionFlip', checked($event))" /> Scion flip</label>
+          <label class="ee-wide"
+            ><span>Invasion alliances (comma)</span
+            ><input [value]="d().invAlliances" (input)="set('invAlliances', val($event))" placeholder="WC1, REU"
+          /></label>
+          <label
+            ><span>Attacker</span
+            ><input [value]="d().invAtk" (input)="set('invAtk', val($event))" placeholder="tag/label"
+          /></label>
+          <label
+            ><span>Defender</span
+            ><input [value]="d().invDef" (input)="set('invDef', val($event))" placeholder="tag/label"
+          /></label>
+          <label class="ee-chk"
+            ><input type="checkbox" [checked]="d().scionFlip" (change)="set('scionFlip', checked($event))" /> Scion
+            flip</label
+          >
         </div>
 
         <h5>Warstorm</h5>
         <div class="ee-grid">
-          <label><span>WS time (HH:MM)</span><input [value]="d().wsTime" (input)="set('wsTime', val($event))" placeholder="19:00" /></label>
-          <label><span>WS2 day 2 (HH:MM)</span><input [value]="d().ws2d2" (input)="set('ws2d2', val($event))" placeholder="19:00" /></label>
-          <label><span>WS2 day 3 (HH:MM)</span><input [value]="d().ws2d3" (input)="set('ws2d3', val($event))" placeholder="19:00" /></label>
-          <label><span>WS2 day 4 (HH:MM)</span><input [value]="d().ws2d4" (input)="set('ws2d4', val($event))" placeholder="19:00" /></label>
+          <label
+            ><span>WS time (HH:MM)</span
+            ><input [value]="d().wsTime" (input)="set('wsTime', val($event))" placeholder="19:00"
+          /></label>
+          <label
+            ><span>WS2 day 2 (HH:MM)</span
+            ><input [value]="d().ws2d2" (input)="set('ws2d2', val($event))" placeholder="19:00"
+          /></label>
+          <label
+            ><span>WS2 day 3 (HH:MM)</span
+            ><input [value]="d().ws2d3" (input)="set('ws2d3', val($event))" placeholder="19:00"
+          /></label>
+          <label
+            ><span>WS2 day 4 (HH:MM)</span
+            ><input [value]="d().ws2d4" (input)="set('ws2d4', val($event))" placeholder="19:00"
+          /></label>
         </div>
 
         <h5>Scion defense</h5>
         <div class="ee-grid">
-          <label><span>SD time (HH:MM)</span><input [value]="d().sdTime" (input)="set('sdTime', val($event))" placeholder="19:00" /></label>
-          <label><span>SD host</span><input [value]="d().sdHost" (input)="set('sdHost', val($event))" placeholder="tag/label" /></label>
-          <label><span>SD corner</span>
+          <label
+            ><span>SD time (HH:MM)</span
+            ><input [value]="d().sdTime" (input)="set('sdTime', val($event))" placeholder="19:00"
+          /></label>
+          <label
+            ><span>SD host</span
+            ><input [value]="d().sdHost" (input)="set('sdHost', val($event))" placeholder="tag/label"
+          /></label>
+          <label
+            ><span>SD corner</span>
             <select [value]="d().sdCorner" (change)="set('sdCorner', $any(val($event)))">
               <option value="">—</option>
               <option value="N">N</option>
@@ -247,15 +368,34 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
 
         <h5>Erosion</h5>
         <div class="ee-grid">
-          <label><span>Time (HH:MM)</span><input [value]="d().erosionTime" (input)="set('erosionTime', val($event))" placeholder="19:00" /></label>
-          <label><span>Cadence</span><input [value]="d().erosionCadence" (input)="set('erosionCadence', val($event))" inputmode="numeric" placeholder="e.g. 2" /></label>
-          <label><span>Start day</span><input [value]="d().erosionStartDay" (input)="set('erosionStartDay', val($event))" inputmode="numeric" /></label>
-          <label><span>End day</span><input [value]="d().erosionEndDay" (input)="set('erosionEndDay', val($event))" inputmode="numeric" /></label>
+          <label
+            ><span>Time (HH:MM)</span
+            ><input [value]="d().erosionTime" (input)="set('erosionTime', val($event))" placeholder="19:00"
+          /></label>
+          <label
+            ><span>Cadence</span
+            ><input
+              [value]="d().erosionCadence"
+              (input)="set('erosionCadence', val($event))"
+              inputmode="numeric"
+              placeholder="e.g. 2"
+          /></label>
+          <label
+            ><span>Start day</span
+            ><input [value]="d().erosionStartDay" (input)="set('erosionStartDay', val($event))" inputmode="numeric"
+          /></label>
+          <label
+            ><span>End day</span
+            ><input [value]="d().erosionEndDay" (input)="set('erosionEndDay', val($event))" inputmode="numeric"
+          /></label>
         </div>
 
         <h5>TMG</h5>
         <div class="ee-grid">
-          <label class="ee-wide"><span>Roster (comma)</span><input [value]="d().tmgRoster" (input)="set('tmgRoster', val($event))" placeholder="tag1, tag2" /></label>
+          <label class="ee-wide"
+            ><span>Roster (comma)</span
+            ><input [value]="d().tmgRoster" (input)="set('tmgRoster', val($event))" placeholder="tag1, tag2"
+          /></label>
         </div>
         <span class="ee-sub-h">Caps <button type="button" class="ee-add" (click)="addCap()">+ add</button></span>
         @for (c of d().tmgCaps; track $index) {
@@ -335,6 +475,21 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
       .ee-sec h4 {
         margin: 0 0 10px;
         color: var(--kvk-accent);
+      }
+      .ee-preset {
+        border-color: var(--accent-gold-dim);
+        background: linear-gradient(180deg, rgba(212, 168, 67, 0.06), var(--bg-card));
+      }
+      .ee-preset-hint {
+        margin: 0 0 10px;
+        font-size: var(--fs-sub);
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+      .ee-preset-note {
+        margin: 8px 0 0;
+        font-size: var(--fs-sub);
+        color: var(--accent-gold);
       }
       .ee-sec h5 {
         margin: 14px 0 6px;
@@ -447,10 +602,37 @@ export class EventEditorComponent implements OnInit {
   private readonly draft = signal<EventDraft>(blankEventDraft());
   protected readonly d = this.draft.asReadonly();
 
+  // ── preset catalog (mirrors Catherine's game-data) for the quick-create picker ──
+  /** Recurring presets grouped: weekly series + every-N-week windows. */
+  protected readonly seriesPresets = Object.keys(SERIES);
+  protected readonly nweekPresets = Object.keys(NWEEK_EVENTS);
+  protected readonly kvkPresets = KVK_ORDER.map(s => ({ short: s, name: KVK_CATALOG[s].name }));
+  /** Canonical name lists (for the scope-aware hint, not strictly required). */
+  protected readonly serverEventNames = SERVER_EVENTS;
+  protected readonly allianceEventNames = ALLIANCE_EVENTS;
+  protected readonly presetHint = signal<string>('');
+
   ngOnInit(): void {
     const ev = this.event();
     this.isNew.set(ev === null);
     if (ev) this.draft.set(toEventDraft(ev));
+  }
+
+  /** Apply a catalog preset from the picker, pre-filling the whole draft. The
+   * `value` is "series:Name", "nweek:Name", or "kvk:SHORT". */
+  protected onPreset(value: string): void {
+    if (!value) return;
+    const [kind, ...rest] = value.split(':');
+    const key = rest.join(':');
+    const choice = { kind, key } as PresetChoice;
+    this.draft.set(
+      applyPreset(
+        this.draft() as unknown as Record<string, unknown> & { days: boolean[] },
+        choice,
+        this.d().scope,
+      ) as unknown as EventDraft,
+    );
+    this.presetHint.set(choice.kind === 'series' ? seriesTimeHint(key) : '');
   }
 
   private touch(): void {
@@ -659,7 +841,11 @@ function buildSchedule(d: EventDraft): Schedule {
   const dayNums = d.days.map((on, i) => (on ? i : -1)).filter(i => i >= 0);
   switch (d.type) {
     case 'once':
-      return compact({ type: 'once', datetime: d.datetime.trim(), rangeEnd: d.rangeEnd.trim() || undefined }) as Schedule;
+      return compact({
+        type: 'once',
+        datetime: d.datetime.trim(),
+        rangeEnd: d.rangeEnd.trim() || undefined,
+      }) as Schedule;
     case 'kvk':
       return { type: 'kvk', short: d.short.trim(), start: d.start.trim() };
     case 'series':
