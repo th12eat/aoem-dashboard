@@ -8,12 +8,15 @@ is provisional — confirm against in-game before shipping.
 Chaos Rift is a **1v1v1 (3-kingdom)** land-war KvK on a **triangular map**, each kingdom
 starting from one corner. Theme: spacetime rifts / "Chaos". **Accent color: GREEN.**
 
-## Cadence / phases (from burned-in captions)
-- **Each round lasts 5 days**: the first **2 days are the preview phase**, (remaining 3 = contest — confirm).
-- **Contest Stage**: the **Rift Battlefield opens daily at 02:00, 12:00, and 20:00 UTC**,
-  each session lasts **3 hours**.
+## Cadence / phases (CONFIRMED by user 2026-12-21)
+- **Starts on a Wednesday**, runs **5 days** total.
+- **First 2 days = Prep/Preview stage** (Wed–Thu).
+- **Last 3 days = Contest/fighting stage** (Fri–Sun): the **Rift Battlefield opens
+  daily at 02:00, 12:00, and 20:00 UTC**, each session lasts **3 hours** (3×/day).
 - Three Kingdoms clash on the same battlefield. Governors can control **2 troops** and
   enter or leave at any time.
+- Config day-offsets: preview 0→2, contest 2→5 (matches). Wednesday start is NOT
+  hardcoded — resolves from the occurrence's eventStart.
 
 ## Rewards / economy
 - Each event, Governors can earn up to **600,000 Merits** from battles (no unit loss —
@@ -64,8 +67,8 @@ Every 10 minutes, **Desert Guardians, Wonder Outposts, and Relics** appear at ra
 - 3 server badges (triangle corners), not 4.
 
 ## TODO / open questions
-- [ ] Confirm the 5-day structure: is it 2 preview + 3 contest, or different?
-- [ ] Which day(s) is the Rift Battlefield actually live? (daily during contest?)
+- [x] Confirm the 5-day structure → 2 prep + 3 contest, Wed start. (user 2026-12-21)
+- [x] Which day(s) is the Rift Battlefield live → the 3 contest days, 3×/day.
 - [ ] Final map node layout (symmetric per corner — like DD, 3-fold instead of 4-fold).
 - [ ] Buffs/SE-per-hr per node type (if any) — may not apply; this reads more "arena" than land-grab.
 - [ ] Merits vs points vs Chaos Echoes — three currencies; clarify what the dashboard tracks.
