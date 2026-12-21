@@ -5,6 +5,7 @@ import { DESOLATE_CONFIG } from '../../configs/desolate.config';
 import { TME_CONFIG } from '../../configs/tme.config';
 import { BEHEMOTH_CONFIG } from '../../configs/behemoth.config';
 import { PRIMORDIAL_CONFIG } from '../../configs/primordial.config';
+import { CHAOS_RIFT_CONFIG } from '../../configs/chaos-rift.config';
 import { DESOLATE_STATETEST_CONFIG } from '../../configs/desolate-statetest.config';
 
 /**
@@ -24,6 +25,7 @@ export class EventRegistryService {
     [TME_CONFIG.slug]: TME_CONFIG,
     [BEHEMOTH_CONFIG.slug]: BEHEMOTH_CONFIG,
     [PRIMORDIAL_CONFIG.slug]: PRIMORDIAL_CONFIG,
+    [CHAOS_RIFT_CONFIG.slug]: CHAOS_RIFT_CONFIG,
   };
 
   /** Resolvable but hidden from the hub (dev/sandbox occurrences). */

@@ -1,0 +1,72 @@
+# Chaos Rift — research notes (WIP)
+
+Source: official AoEM video `qbXfgAhEFZc` (captions burned in; transcribed from frames).
+Reference frames saved alongside this file. User is learning the event live, so this
+is provisional — confirm against in-game before shipping.
+
+## One-liner
+Chaos Rift is a **1v1v1 (3-kingdom)** land-war KvK on a **triangular map**, each kingdom
+starting from one corner. Theme: spacetime rifts / "Chaos". **Accent color: GREEN.**
+
+## Cadence / phases (from burned-in captions)
+- **Each round lasts 5 days**: the first **2 days are the preview phase**, (remaining 3 = contest — confirm).
+- **Contest Stage**: the **Rift Battlefield opens daily at 02:00, 12:00, and 20:00 UTC**,
+  each session lasts **3 hours**.
+- Three Kingdoms clash on the same battlefield. Governors can control **2 troops** and
+  enter or leave at any time.
+
+## Rewards / economy
+- Each event, Governors can earn up to **600,000 Merits** from battles (no unit loss —
+  troops revive at spawn after 15s).
+- Spend **Chaos Echoes** to strengthen Resonance and gain additional buffs.
+- Draw on "the chaos of spacetime" for combat power beyond your current era.
+
+## Spacetime Sync Buffs (power normalization — like other KvKs)
+1. Advancement level of all owned heroes (**except King Arthur**) is synced to ✦✦✦✦✦ (5-star).
+2. Level of all owned heroes is synced to **Lv.160**.
+3. Unit Level of all unit types is at least **VIII (8)**.
+- Before entering, you must **configure two troops**.
+
+## Map: "Rift Battlefield" (triangular, 3 corners)
+- Triangular map; **each of the three kingdoms starts from one corner**.
+- Troops enter via their **Faction Spawn Point**; defeated troops revive at the Spawn Point after **15s**.
+- An **escort is complete once the Relic is delivered to the designated Invaders' Spawn Point**
+  (note: wording varies by panel — "the Governor's own Faction Spawn Point" vs "designated Invaders' Spawn Point").
+- **Intruder Spawn Points** are placed along the map's **three edges** — where invading Governors respawn.
+
+### Map Elements (legend)
+- **Contest Point** (◇ icon)
+- **Gathering Point** (◇ icon) — a random **Gathering Target** appears at each Gathering Point every **5 minutes**.
+- **Faction Monsters** (red arrows)
+- **Faction Spawn Point** (green) — your kingdom's entry
+- **Intruder Spawn Point** (purple) — invaders' respawn, along the three edges
+- **Stellar Gift**: picking one up grants **1.08K Chaos Echoes** and **2.16K personal points**.
+
+### Random spawns (every 10 minutes, from the rules text)
+After entering, Governors continuously earn Chaos Echoes + points by:
+- gathering from **Alchemy Pools**
+- picking up **Stellar Gifts**
+- defeating **Faction Monsters**
+- fighting Governors from other Kingdoms
+Every 10 minutes, **Desert Guardians, Wonder Outposts, and Relics** appear at random locations.
+(continuously awards Chaos Echoes + points to individual Governors — tail text cut off.)
+
+## Other mechanics (from rules text)
+- Formidable foes from the past, Buildings once fought over, and lost Relics appear at random.
+- Resonance across spacetime provides powerful support.
+
+## Catalog / integration decisions (provisional)
+- Short code: **CR**
+- totalDays: **5** (round length) — NOT 7; confirm stage split (2 preview + 3 contest?).
+- Battlefield session times: 02:00 / 12:00 / 20:00 UTC, 3h each.
+- kvkTheme: `chaosrift`, accent **green**.
+- slug: `chaos-rift`
+- 3 server badges (triangle corners), not 4.
+
+## TODO / open questions
+- [ ] Confirm the 5-day structure: is it 2 preview + 3 contest, or different?
+- [ ] Which day(s) is the Rift Battlefield actually live? (daily during contest?)
+- [ ] Final map node layout (symmetric per corner — like DD, 3-fold instead of 4-fold).
+- [ ] Buffs/SE-per-hr per node type (if any) — may not apply; this reads more "arena" than land-grab.
+- [ ] Merits vs points vs Chaos Echoes — three currencies; clarify what the dashboard tracks.
+- [ ] Final banner crop/export to kvk-bg-chaosrift.jpg.

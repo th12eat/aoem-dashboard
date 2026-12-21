@@ -155,7 +155,13 @@ export const KVK_CATALOG: Record<string, KvkCatalogDef> = {
     totalDays: 7,
     note: '4-kingdom land war · Tower of Rotation Day 3–5 · Aaru Day 7',
   },
+  CR: {
+    short: 'CR',
+    name: 'Chaos Rift',
+    totalDays: 5,
+    note: '3-kingdom (1v1v1) Rift Battlefield · 2-day preview + contest · opens daily 02:00/12:00/20:00 UTC (3h)',
+  },
 };
 
 /** Canonical KvK order for the picker. */
-export const KVK_ORDER = ['TME', 'SL', 'BC', 'PC', 'DD'] as const;
+export const KVK_ORDER = ['TME', 'SL', 'BC', 'PC', 'DD', 'CR'] as const;

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "eventConfig": {
+    "eventStart": "",
+    "eventEnd": "",
+    "servers": [],
+    "note": "Chaos Rift live stub — no occurrence scheduled yet. Dates fill in when an occurrence is created in Admin → Events (or seeded via Server Events). Static template so the dashboard renders before the first occurrence."
+  },
+  "kingdoms": [],
+  "kingdomScoreboard": [],
+  "diplomacy": [],
+  "research": { "alliances": [], "players": [] }
+}

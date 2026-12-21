@@ -442,5 +442,35 @@
       "showdownLive": "Showdown in Progress",
       "recoveryLive": "Recovery in Progress"
     }
+  },
+  "chaosrift": {
+    "title": "CHAOS RIFT",
+    "subtitle": "Three-Kingdom Rift Battlefield · 1v1v1",
+    "tabs": {
+      "overview": "Overview",
+      "points": "Points & Rewards"
+    },
+    "stage": {
+      "previewStart": "Preview Start",
+      "contestStart": "Contest Starts",
+      "ends": "Event Ends",
+      "previewLive": "Preview Phase in Progress",
+      "contestLive": "Contest Stage in Progress"
+    },
+    "header": {
+      "sessions": "Rift Battlefield:",
+      "jumpObjectives": "Jump to objectives",
+      "whatIs": "What is Chaos Rift?",
+      "battlefield": "Rift Battlefield",
+      "battlefieldLive": "Rift Battlefield OPEN",
+      "battlefieldBefore": "The Rift Battlefield opens during the Contest Stage, daily at 02:00 / 12:00 / 20:00 UTC.",
+      "battlefieldAfter": "Today's Rift Battlefield sessions have ended — next window opens at the following slot."
+    },
+    "overview": {
+      "intro": "Chaos Rift is a three-kingdom (1v1v1) land war on a triangular Rift Battlefield — each server starts from one corner. This dashboard is being built live as the event is learned; the details below are confirmed from the official reveal and will be expanded (map, scouting, live standings, full PvE guide) as we go."
+    },
+    "points": {
+      "intro": "Governors earn Chaos Echoes and personal points continuously by gathering from Alchemy Pools, picking up Stellar Gifts, defeating Faction Monsters, and fighting Governors from other Kingdoms. Spend Chaos Echoes to strengthen Resonance and unlock additional powerful buffs."
+    }
   }
 }
