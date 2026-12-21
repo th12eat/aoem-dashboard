@@ -173,7 +173,6 @@ function buildSeriesSeed(name: string, guildId: string, todayISO: string): SeedR
     schedule: { type: 'series', series: name, date, ...(times ? { times } : {}) },
     created_by: 'dashboard-seed',
     ...(def.duration ? { duration: def.duration } : {}),
-    ...(def.fixed ? { series_auto: true } : {}),
   } as EventRecord;
 
   // Only series that rotate on their OWN pointer get an anchor; glued series

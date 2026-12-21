@@ -70,6 +70,7 @@ type View =
               [guildId]="asEvent().guildId"
               [event]="asEvent().event"
               [preset]="asEvent().preset"
+              [allianceKeys]="allianceKeysFor(asEvent().guildId)"
               [existingIds]="existingEventIds(asEvent().guildId)"
               (saved)="onEventSaved()"
               (cancelled)="backToList()"
@@ -403,6 +404,11 @@ export class AdminCatherinePage {
     return this.eventRows()
       .filter(r => r.guildId === guildId)
       .map(r => r.id);
+  }
+  /** A guild's alliance keys — feeds the editor's scope dropdown. */
+  protected allianceKeysFor(guildId: string): string[] {
+    const g = this.guilds().find(r => r.guildId === guildId);
+    return Object.keys(g?.config.alliances ?? {});
   }
 
   // ── navigation ──

@@ -42,14 +42,13 @@ describe('SEED_ITEMS', () => {
 });
 
 describe('buildSeedRecord — series', () => {
-  it('fixed series (Starfall Vein) carries fixed times + duration + series_auto, no anchor', () => {
+  it('fixed series (Starfall Vein) carries fixed times + duration, no anchor', () => {
     const res = buildSeedRecord(item('series', 'Starfall Vein'), GUILD, '2026-12-21')!;
     expect(res.rotationAnchor).toBeUndefined();
     const s = res.event.schedule as { type: string; series: string; date: string; times?: string[] };
     expect(s.type).toBe('series');
     expect(s.times).toEqual(['02:00', '05:00', '12:00', '20:00']);
     expect(res.event.duration).toBe(35);
-    expect(res.event.series_auto).toBe(true);
     // Wed = 2026-12-23
     expect(s.date).toBe('2026-12-23');
     expect(() => EventRecordSchema.parse(res.event)).not.toThrow();
@@ -59,7 +58,6 @@ describe('buildSeedRecord — series', () => {
     const res = buildSeedRecord(item('series', 'City Clash'), GUILD, '2026-12-21')!;
     const s = res.event.schedule as { times?: string[]; date: string };
     expect(s.times).toEqual(['19:00']);
-    expect(res.event.series_auto).toBeUndefined(); // only fixed series auto-fill
     // Sat = 2026-12-26
     expect(s.date).toBe('2026-12-26');
     expect(res.rotationAnchor).toEqual({ name: 'City Clash', date: '2026-12-26', idx: 3 });
