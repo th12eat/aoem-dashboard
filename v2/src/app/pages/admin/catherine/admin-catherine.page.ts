@@ -4,13 +4,16 @@ import { CatherineStore, type EventRow, type GuildConfigRow } from '@core/cather
 import { GuildConfigSchema, type EventRecord, type GuildConfig } from '@core/catherine/catherine.schema';
 import { GuildConfigEditorComponent } from './guild-config-editor.component';
 import { EventEditorComponent } from './event-editor.component';
+import { EventSeedPanelComponent, type SeedSetupRequest } from './event-seed-panel.component';
 import { EventCalendarComponent } from '@shared/components/event-calendar/event-calendar.component';
+import type { PresetChoice } from '@core/catherine/event-presets';
 
-/** What the page is currently showing: the roster, or one of the two editors. */
+/** What the page is currently showing: the roster, or one of the editors/panels. */
 type View =
   | { mode: 'list' }
   | { mode: 'config'; guildId: string; config: GuildConfig }
-  | { mode: 'event'; guildId: string; event: EventRecord | null };
+  | { mode: 'event'; guildId: string; event: EventRecord | null; preset: PresetChoice | null }
+  | { mode: 'seed'; guildId: string };
 
 /**
  * Catherine (super_admin) — the dashboard liaison for the Discord bot. Reads and
@@ -25,13 +28,22 @@ type View =
  */
 @Component({
   selector: 'app-admin-catherine',
-  imports: [RouterLink, GuildConfigEditorComponent, EventEditorComponent, EventCalendarComponent],
+  imports: [
+    RouterLink,
+    GuildConfigEditorComponent,
+    EventEditorComponent,
+    EventSeedPanelComponent,
+    EventCalendarComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="kvk-header" data-kvk="generic">
-      <div class="kvk-tag"><a class="ac-back" routerLink="/admin">← Admin</a> · Catherine</div>
-      <h1 class="kvk-title">CATHERINE</h1>
-      <div class="kvk-subtitle">The Discord bot — guild config &amp; scheduled events</div>
+      <div class="kvk-tag"><a class="ac-back" routerLink="/admin">← Admin</a> · Server Events</div>
+      <h1 class="kvk-title">SERVER EVENTS</h1>
+      <div class="kvk-subtitle">
+        The server's event calendar — seed &amp; schedule the recurring events. Catherine (the Discord bot) reads these
+        from the database and posts them; the landing calendar shows them too.
+      </div>
     </header>
 
     <main class="ac">
@@ -57,10 +69,23 @@ type View =
             <app-event-editor
               [guildId]="asEvent().guildId"
               [event]="asEvent().event"
+              [preset]="asEvent().preset"
               [existingIds]="existingEventIds(asEvent().guildId)"
               (saved)="onEventSaved()"
               (cancelled)="backToList()"
             />
+          }
+          @case ('seed') {
+            <div class="ac-seed-wrap">
+              <button type="button" class="ac-ghost ac-seed-back" (click)="backToList()">← Back</button>
+              <app-event-seed-panel
+                [guildId]="asSeed().guildId"
+                [seededIds]="existingEventIds(asSeed().guildId)"
+                [todayISO]="todayISO()"
+                (seeded)="onEventSaved()"
+                (setup)="onSeedSetup(asSeed().guildId, $event)"
+              />
+            </div>
           }
           @default {
             <section class="ac-card">
@@ -70,8 +95,8 @@ type View =
               </div>
               @if (guilds().length === 0) {
                 <p class="ac-empty">
-                  🪄 No guild configured yet. Catherine does nothing until a guild has a board channel set.
-                  Click <strong>Add a guild</strong> to seed the first config row.
+                  🪄 No guild configured yet. Catherine does nothing until a guild has a board channel set. Click
+                  <strong>Add a guild</strong> to seed the first config row.
                 </p>
               } @else {
                 @for (g of guilds(); track g.guildId) {
@@ -83,6 +108,7 @@ type View =
                       </span>
                       <span class="ac-spacer"></span>
                       <button type="button" class="ac-ghost" (click)="editGuild(g)">Edit config</button>
+                      <button type="button" class="ac-ghost" (click)="openSeed(g.guildId)">⚡ Seed events</button>
                       <button type="button" class="ac-ghost" (click)="newEvent(g.guildId)">+ Event</button>
                     </div>
                     <dl class="ac-kv">
@@ -99,13 +125,21 @@ type View =
             </section>
 
             <section class="ac-card">
-              <h3>Scheduled events <span class="ac-count">{{ events().length }}</span></h3>
+              <h3>
+                Scheduled events <span class="ac-count">{{ events().length }}</span>
+              </h3>
               @if (events().length === 0) {
                 <p class="ac-empty">No events yet. Use <strong>+ Event</strong> on a guild above to add one.</p>
               } @else {
                 <table class="ac-tbl">
                   <thead>
-                    <tr><th>Name</th><th>Guild</th><th>Scope</th><th>Schedule</th><th></th></tr>
+                    <tr>
+                      <th>Name</th>
+                      <th>Guild</th>
+                      <th>Scope</th>
+                      <th>Schedule</th>
+                      <th></th>
+                    </tr>
                   </thead>
                   <tbody>
                     @for (e of events(); track e.guildId + '/' + e.id) {
@@ -116,7 +150,9 @@ type View =
                         <td class="ac-sched">{{ e.event.schedule.type }}</td>
                         <td class="ac-actions">
                           <button type="button" class="ac-ghost" (click)="editEvent(e)">Edit</button>
-                          <button type="button" class="ac-del" (click)="removeEvent(e)" [disabled]="busyId() === e.id">✕</button>
+                          <button type="button" class="ac-del" (click)="removeEvent(e)" [disabled]="busyId() === e.id">
+                            ✕
+                          </button>
                         </td>
                       </tr>
                     }
@@ -137,8 +173,7 @@ type View =
                   </button>
                 </div>
                 <p class="ac-muted">
-                  How these schedules land on the member calendar (same view the landing page shows).
-                  All times UTC.
+                  How these schedules land on the member calendar (same view the landing page shows). All times UTC.
                 </p>
                 @if (showCalendar()) {
                   <app-event-calendar />
@@ -309,6 +344,14 @@ type View =
       .ac-msg.err {
         color: var(--accent-red);
       }
+      .ac-seed-wrap {
+        display: grid;
+        gap: 12px;
+      }
+      .ac-seed-back {
+        justify-self: start;
+        margin-left: 0;
+      }
     `,
   ],
 })
@@ -339,6 +382,14 @@ export class AdminCatherinePage {
   }
   protected asEvent(): Extract<View, { mode: 'event' }> {
     return this.view() as Extract<View, { mode: 'event' }>;
+  }
+  protected asSeed(): Extract<View, { mode: 'seed' }> {
+    return this.view() as Extract<View, { mode: 'seed' }>;
+  }
+
+  /** Today's UTC date (YYYY-MM-DD) for the seed panel's pure occurrence math. */
+  protected todayISO(): string {
+    return new Date().toISOString().slice(0, 10);
   }
 
   protected hasBoard(g: GuildConfigRow): boolean {
@@ -379,10 +430,17 @@ export class AdminCatherinePage {
     this.view.set({ mode: 'config', guildId: g.guildId, config: g.config });
   }
   protected newEvent(guildId: string): void {
-    this.view.set({ mode: 'event', guildId, event: null });
+    this.view.set({ mode: 'event', guildId, event: null, preset: null });
   }
   protected editEvent(e: EventRow): void {
-    this.view.set({ mode: 'event', guildId: e.guildId, event: e.event });
+    this.view.set({ mode: 'event', guildId: e.guildId, event: e.event, preset: null });
+  }
+  protected openSeed(guildId: string): void {
+    this.view.set({ mode: 'seed', guildId });
+  }
+  /** Seed panel asked to set up a KvK — open the editor pre-filled from the preset. */
+  protected onSeedSetup(guildId: string, req: SeedSetupRequest): void {
+    this.view.set({ mode: 'event', guildId, event: null, preset: req.preset });
   }
 
   /** Browser prompt for the new guild's Discord id — snowflake kept as a string. */

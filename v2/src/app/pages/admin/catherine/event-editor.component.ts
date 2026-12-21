@@ -588,6 +588,9 @@ export class EventEditorComponent implements OnInit {
   /** Ids already used in this guild — so a NEW event can't silently overwrite an
    * existing one via the upsert on (guild_id, id). */
   readonly existingIds = input<readonly string[]>([]);
+  /** Optional catalog preset to pre-fill a NEW event with (from the seed panel's
+   * "Set up →" action). Applied on init, same path as the in-form picker. */
+  readonly preset = input<PresetChoice | null>(null);
   readonly saved = output<EventRecord>();
   readonly cancelled = output<void>();
 
@@ -615,7 +618,12 @@ export class EventEditorComponent implements OnInit {
   ngOnInit(): void {
     const ev = this.event();
     this.isNew.set(ev === null);
-    if (ev) this.draft.set(toEventDraft(ev));
+    if (ev) {
+      this.draft.set(toEventDraft(ev));
+    } else {
+      const p = this.preset();
+      if (p) this.applyPresetChoice(p);
+    }
   }
 
   /** Apply a catalog preset from the picker, pre-filling the whole draft. The
@@ -623,8 +631,11 @@ export class EventEditorComponent implements OnInit {
   protected onPreset(value: string): void {
     if (!value) return;
     const [kind, ...rest] = value.split(':');
-    const key = rest.join(':');
-    const choice = { kind, key } as PresetChoice;
+    this.applyPresetChoice({ kind, key: rest.join(':') } as PresetChoice);
+  }
+
+  /** Pre-fill the draft from a catalog preset (shared by the picker + seed panel). */
+  private applyPresetChoice(choice: PresetChoice): void {
     this.draft.set(
       applyPreset(
         this.draft() as unknown as Record<string, unknown> & { days: boolean[] },
@@ -632,7 +643,7 @@ export class EventEditorComponent implements OnInit {
         this.d().scope,
       ) as unknown as EventDraft,
     );
-    this.presetHint.set(choice.kind === 'series' ? seriesTimeHint(key) : '');
+    this.presetHint.set(choice.kind === 'series' ? seriesTimeHint(choice.key) : '');
   }
 
   private touch(): void {

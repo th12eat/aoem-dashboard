@@ -111,6 +111,13 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/admin/catherine/admin-catherine.page').then(m => m.AdminCatherinePage),
   },
   {
+    // Friendly alias — events are a first-class server-calendar concern now, not
+    // "Catherine config". Same page/capability; Catherine is just one consumer.
+    path: 'admin/server-events',
+    canActivate: [requireAuth, requireCapability('manage-catherine')],
+    loadComponent: () => import('@pages/admin/catherine/admin-catherine.page').then(m => m.AdminCatherinePage),
+  },
+  {
     path: 'admin/landing',
     canActivate: [requireAuth, requireCapability('manage-landing')],
     loadComponent: () => import('@pages/admin/landing/admin-landing.page').then(m => m.AdminLandingPage),

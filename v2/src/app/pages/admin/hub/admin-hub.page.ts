@@ -19,7 +19,9 @@ import { ACCESS } from '@core/access/access.service';
       <div class="kvk-tag">Admin · Control Center</div>
       <h1 class="kvk-title">ADMIN</h1>
       <div class="kvk-subtitle">Pick an area to manage</div>
-      <div class="ah-whoami">Signed in as <strong>{{ role() }}</strong></div>
+      <div class="ah-whoami">
+        Signed in as <strong>{{ role() }}</strong>
+      </div>
     </header>
 
     <main class="ah">
@@ -86,10 +88,12 @@ import { ACCESS } from '@core/access/access.service';
         }
 
         @if (canCatherine()) {
-          <a class="ah-card" routerLink="/admin/catherine">
-            <span class="ah-ico">🤖</span>
-            <span class="ah-title">Catherine</span>
-            <span class="ah-desc">The Discord bot — guild config &amp; scheduled events.</span>
+          <a class="ah-card" routerLink="/admin/server-events">
+            <span class="ah-ico">📅</span>
+            <span class="ah-title">Server Events</span>
+            <span class="ah-desc"
+              >The server's event calendar — seed &amp; schedule. Catherine posts them to Discord.</span
+            >
             <span class="ah-badge is-sa">super admin</span>
           </a>
         }

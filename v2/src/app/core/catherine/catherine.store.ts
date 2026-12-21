@@ -1,11 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '@core/services/supabase.service';
-import {
-  EventRecordSchema,
-  GuildConfigSchema,
-  type EventRecord,
-  type GuildConfig,
-} from './catherine.schema';
+import { EventRecordSchema, GuildConfigSchema, type EventRecord, type GuildConfig } from './catherine.schema';
 
 /** A guild-config row as the dashboard holds it (guild_id + the parsed doc). */
 export interface GuildConfigRow {
@@ -87,5 +82,34 @@ export class CatherineStore {
   async deleteEvent(guildId: string, id: string): Promise<void> {
     const { error } = await this.supabase.from('catherine_events').delete().eq('guild_id', guildId).eq('id', id);
     if (error) throw new Error(error.message);
+  }
+
+  /**
+   * Read a guild's current config doc (empty object if the row doesn't exist yet).
+   * Used by seeding to merge rotation anchors without clobbering existing config.
+   */
+  async getGuildConfig(guildId: string): Promise<GuildConfig> {
+    const { data, error } = await this.supabase
+      .from('catherine_guild_config')
+      .select('doc')
+      .eq('guild_id', guildId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return GuildConfigSchema.parse((data as { doc?: unknown } | null)?.doc ?? {});
+  }
+
+  /**
+   * Merge rotation anchors into a guild's config (additive — preserves every other
+   * key and any existing anchors for other series). Seeding a rotating series needs
+   * this so the bot's rollover knows which pool slot to rotate from each week.
+   */
+  async mergeRotationAnchors(guildId: string, anchors: Record<string, { date: string; idx: number }>): Promise<void> {
+    if (Object.keys(anchors).length === 0) return;
+    const config = await this.getGuildConfig(guildId);
+    const merged: GuildConfig = {
+      ...config,
+      rotation: { anchors: { ...(config.rotation?.anchors ?? {}), ...anchors } },
+    };
+    await this.saveGuildConfig(guildId, merged);
   }
 }
