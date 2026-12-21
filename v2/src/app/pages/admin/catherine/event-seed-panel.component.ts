@@ -1,6 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { CatherineStore } from '@core/catherine/catherine.store';
-import { SEED_ITEMS, buildSeedRecord, type SeedItem } from '@core/catherine/event-seed';
+import {
+  SEED_ITEMS,
+  buildSeedRecord,
+  seedFormDefaults,
+  type SeedItem,
+  type SeedFormDefaults,
+} from '@core/catherine/event-seed';
 import type { PresetChoice } from '@core/catherine/event-presets';
 
 /** Payload for the "set up" path — the KvK preset the editor should pre-fill with. */
@@ -8,17 +14,26 @@ export interface SeedSetupRequest {
   preset: PresetChoice;
 }
 
+/** The inline setup form's live state (one open at a time). */
+interface OpenForm {
+  item: SeedItem;
+  date: string;
+  times: string;
+  scope: string;
+  defaults: SeedFormDefaults;
+}
+
 /**
  * "Seed events" panel — the dashboard port of v1's managed-command catalog. Lists
- * every known AoEM event so an admin can populate the server's calendar in one
- * click instead of hand-entering each recurring event:
- *   • instant items (weeklies, n-week windows) → writes a live record (and, for
- *     rotating series, a rotation anchor in config) immediately, then it cycles
- *     forward on its own via the bot's rollover.
- *   • setup items (KvKs) → emits (setup) so the parent opens the editor pre-filled
- *     (they need a start date we can't guess).
- * Re-seedable: already-present ids are shown as "on calendar" and re-adding simply
- * re-materialises the next occurrence (idempotent upsert on the same id).
+ * the known AoEM events; seeding one opens an inline form pre-filled with the
+ * MINIMUM required info from the catalog (next occurrence date, fixed times) and
+ * asks only for what the catalog can't know (the first date + time). On submit it
+ * writes a real record — and, for rotating series, a rotation anchor derived from
+ * the time you entered — so the bot cycles it forward automatically after.
+ *
+ * KvKs route to the full editor (they need a start date + per-stage times).
+ * Re-seedable: already-present ids are marked; re-seeding re-materialises the
+ * occurrence you enter (idempotent upsert on the same id).
  */
 @Component({
   selector: 'app-event-seed-panel',
@@ -29,40 +44,87 @@ export interface SeedSetupRequest {
       <div class="sp-head">
         <h3>Seed events</h3>
         <p class="sp-sub">
-          The known AoEM calendar. Add the recurring events once — they then cycle forward automatically. Already on the
-          calendar are marked; adding again just refreshes to the next occurrence.
+          The known AoEM calendar. Seeding one asks for the minimum info (pre-filled from the catalog), then it cycles
+          forward automatically. Already on the calendar are marked; re-seeding refreshes to the occurrence you enter.
         </p>
       </div>
 
-      <h4 class="sp-grp">Recurring — add instantly</h4>
-      <div class="sp-grid">
-        @for (it of instantItems(); track it.id) {
-          <div class="sp-item" [class.seeded]="isSeeded(it)">
-            <div class="sp-item-main">
-              <span class="sp-name">{{ it.name }}</span>
-              <span class="sp-cadence">{{ it.cadence }}</span>
-              @if (it.note) {
-                <span class="sp-note">{{ it.note }}</span>
+      <h4 class="sp-grp">Recurring</h4>
+      <div class="sp-list">
+        @for (it of recurringItems; track it.id) {
+          <div class="sp-item" [class.seeded]="isSeeded(it)" [class.open]="isOpen(it)">
+            <div class="sp-item-row">
+              <div class="sp-item-main">
+                <span class="sp-name">{{ it.name }}</span>
+                <span class="sp-cadence">{{ it.cadence }}</span>
+              </div>
+              @if (isOpen(it)) {
+                <button type="button" class="sp-ghost" (click)="close()">Cancel</button>
+              } @else {
+                <button type="button" class="sp-setup" (click)="open(it)">
+                  {{ isSeeded(it) ? 'Edit / re-seed →' : 'Set up →' }}
+                </button>
               }
             </div>
-            <button type="button" class="sp-add" [disabled]="busyId() === it.id" (click)="addInstant(it)">
-              {{ isSeeded(it) ? 'Re-seed' : '+ Add' }}
-            </button>
+
+            @if (isOpen(it)) {
+              <div class="sp-form">
+                <div class="sp-form-grid">
+                  <label
+                    ><span>First date (UTC)</span>
+                    <input type="date" [value]="form()!.date" (input)="form()!.date = val($event)" />
+                  </label>
+                  @if (form()!.defaults.showTimes) {
+                    <label
+                      ><span>Time (HH:MM UTC)</span>
+                      <input
+                        [value]="form()!.times"
+                        (input)="form()!.times = val($event)"
+                        [placeholder]="form()!.defaults.timesPlaceholder"
+                      />
+                    </label>
+                  }
+                  <label
+                    ><span>Scope</span>
+                    <select [value]="form()!.scope" (change)="form()!.scope = val($event)">
+                      @for (s of scopeOptions(); track s.value) {
+                        <option [value]="s.value" [selected]="s.value === form()!.scope">{{ s.label }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+                @if (form()!.defaults.timesHint) {
+                  <p class="sp-hint">🔁 {{ form()!.defaults.timesHint }}</p>
+                }
+                <div class="sp-form-actions">
+                  <button
+                    type="button"
+                    class="sp-add"
+                    [disabled]="busyId() === it.id || !canSubmit()"
+                    (click)="submit()"
+                  >
+                    {{ busyId() === it.id ? 'Adding…' : isSeeded(it) ? 'Save' : 'Add to calendar' }}
+                  </button>
+                </div>
+              </div>
+            }
           </div>
         }
       </div>
 
-      <h4 class="sp-grp">KvK — needs a start date</h4>
-      <div class="sp-grid">
-        @for (it of setupItems(); track it.id) {
+      <h4 class="sp-grp">KvK — needs a start date &amp; stage times</h4>
+      <div class="sp-list">
+        @for (it of kvkItems; track it.id) {
           <div class="sp-item" [class.seeded]="isSeeded(it)">
-            <div class="sp-item-main">
-              <span class="sp-name">{{ it.name }}</span>
-              <span class="sp-cadence">{{ it.cadence }}</span>
+            <div class="sp-item-row">
+              <div class="sp-item-main">
+                <span class="sp-name">{{ it.name }}</span>
+                <span class="sp-cadence">{{ it.cadence }}</span>
+              </div>
+              <button type="button" class="sp-setup" (click)="requestSetup(it)">
+                {{ isSeeded(it) ? 'Add again →' : 'Set up →' }}
+              </button>
             </div>
-            <button type="button" class="sp-setup" (click)="requestSetup(it)">
-              {{ isSeeded(it) ? 'Add again →' : 'Set up →' }}
-            </button>
           </div>
         }
       </div>
@@ -100,22 +162,25 @@ export interface SeedSetupRequest {
         letter-spacing: 0.06em;
         color: var(--text-muted);
       }
-      .sp-grid {
+      .sp-list {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
         gap: 8px;
       }
       .sp-item {
-        display: flex;
-        align-items: center;
-        gap: 10px;
         border: 1px solid var(--border);
         border-radius: 8px;
         padding: 10px 12px;
       }
       .sp-item.seeded {
-        opacity: 0.68;
         border-style: dashed;
+      }
+      .sp-item.open {
+        border-color: var(--kvk-accent);
+      }
+      .sp-item-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
       }
       .sp-item-main {
         display: flex;
@@ -131,13 +196,9 @@ export interface SeedSetupRequest {
         font-size: var(--fs-micro);
         color: var(--text-secondary);
       }
-      .sp-note {
-        font-size: var(--fs-micro);
-        color: var(--text-muted);
-        font-style: italic;
-      }
+      .sp-setup,
       .sp-add,
-      .sp-setup {
+      .sp-ghost {
         cursor: pointer;
         white-space: nowrap;
         border-radius: 8px;
@@ -155,6 +216,45 @@ export interface SeedSetupRequest {
         opacity: 0.5;
         cursor: default;
       }
+      .sp-form {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+      }
+      .sp-form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 10px;
+      }
+      .sp-form-grid label {
+        display: grid;
+        gap: 4px;
+        font-size: var(--fs-label);
+      }
+      .sp-form-grid label span {
+        color: var(--text-muted);
+        font-size: var(--fs-micro);
+      }
+      .sp-form-grid input,
+      .sp-form-grid select {
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg-input, var(--bg-card));
+        color: var(--text-primary);
+        font: inherit;
+      }
+      .sp-hint {
+        margin: 8px 0 0;
+        font-size: var(--fs-micro);
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+      .sp-form-actions {
+        margin-top: 10px;
+        display: flex;
+        justify-content: flex-end;
+      }
       .sp-msg {
         margin: 12px 0 0;
         color: #22c55e;
@@ -171,6 +271,8 @@ export class EventSeedPanelComponent {
   readonly guildId = input.required<string>();
   /** Ids already on the calendar for this guild — to mark seeded items. */
   readonly seededIds = input<readonly string[]>([]);
+  /** This guild's alliance keys — the scope dropdown's options beyond 'server'. */
+  readonly allianceKeys = input<readonly string[]>([]);
   /** Today's UTC date (YYYY-MM-DD), passed in so this stays pure/SSR-safe. */
   readonly todayISO = input.required<string>();
 
@@ -179,24 +281,59 @@ export class EventSeedPanelComponent {
   /** A KvK item needs setup — parent should open the editor with this preset. */
   readonly setup = output<SeedSetupRequest>();
 
+  protected readonly recurringItems = SEED_ITEMS.filter(i => i.kind !== 'kvk');
+  protected readonly kvkItems = SEED_ITEMS.filter(i => i.kind === 'kvk');
+
   protected readonly busyId = signal<string | null>(null);
   protected readonly msg = signal<string | null>(null);
   protected readonly err = signal(false);
+  protected readonly form = signal<OpenForm | null>(null);
 
-  protected readonly instantItems = computed(() => SEED_ITEMS.filter(i => i.readiness === 'instant'));
-  protected readonly setupItems = computed(() => SEED_ITEMS.filter(i => i.readiness === 'setup'));
+  protected scopeOptions(): { value: string; label: string }[] {
+    const opts = [{ value: 'server', label: 'server (public board)' }];
+    for (const k of this.allianceKeys()) opts.push({ value: k, label: `${k} (alliance-only)` });
+    return opts;
+  }
 
   protected isSeeded(it: SeedItem): boolean {
     return this.seededIds().includes(it.id);
   }
+  protected isOpen(it: SeedItem): boolean {
+    return this.form()?.item.id === it.id;
+  }
 
-  protected async addInstant(it: SeedItem): Promise<void> {
-    const result = buildSeedRecord(it, this.guildId(), this.todayISO());
+  protected open(it: SeedItem): void {
+    const defaults = seedFormDefaults(it, this.todayISO());
+    this.msg.set(null);
+    this.err.set(false);
+    this.form.set({ item: it, date: defaults.date, times: defaults.times, scope: 'server', defaults });
+  }
+  protected close(): void {
+    this.form.set(null);
+  }
+
+  protected val(e: Event): string {
+    return (e.target as HTMLInputElement | HTMLSelectElement).value;
+  }
+
+  /** A submit needs a date, and a time unless the form hides times (calendar-only). */
+  protected canSubmit(): boolean {
+    const f = this.form();
+    if (!f) return false;
+    if (!f.date.trim()) return false;
+    if (f.defaults.showTimes && !f.times.trim()) return false;
+    return true;
+  }
+
+  protected async submit(): Promise<void> {
+    const f = this.form();
+    if (!f || !this.canSubmit()) return;
+    const result = buildSeedRecord(f.item, this.guildId(), { date: f.date, times: f.times, scope: f.scope });
     if (!result) {
-      this.requestSetup(it); // not instant-buildable → route to editor
+      this.requestSetup(f.item); // not buildable here → editor
       return;
     }
-    this.busyId.set(it.id);
+    this.busyId.set(f.item.id);
     this.msg.set(null);
     this.err.set(false);
     try {
@@ -206,7 +343,8 @@ export class EventSeedPanelComponent {
           [result.rotationAnchor.name]: { date: result.rotationAnchor.date, idx: result.rotationAnchor.idx },
         });
       }
-      this.msg.set(`Added "${it.name}" to the calendar.`);
+      this.msg.set(`Added "${f.item.name}" to the calendar.`);
+      this.form.set(null);
       this.seeded.emit();
     } catch (e) {
       this.err.set(true);

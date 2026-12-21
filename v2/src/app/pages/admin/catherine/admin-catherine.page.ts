@@ -82,8 +82,9 @@ type View =
               <app-event-seed-panel
                 [guildId]="asSeed().guildId"
                 [seededIds]="existingEventIds(asSeed().guildId)"
+                [allianceKeys]="allianceKeysFor(asSeed().guildId)"
                 [todayISO]="todayISO()"
-                (seeded)="onEventSaved()"
+                (seeded)="onSeedAdded()"
                 (setup)="onSeedSetup(asSeed().guildId, $event)"
               />
             </div>
@@ -471,6 +472,11 @@ export class AdminCatherinePage {
   protected onEventSaved(): void {
     this.backToList();
     void this.load(); // simplest correct refresh for the (small) event list
+  }
+  /** A seed was added — refresh the event list (updates seeded-marks) but STAY on
+   * the seed panel so the admin can add several in a row. */
+  protected onSeedAdded(): void {
+    void this.load();
   }
 
   protected async removeEvent(e: EventRow): Promise<void> {
