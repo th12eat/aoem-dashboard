@@ -33,6 +33,15 @@ import { ACCESS } from '@core/access/access.service';
           <span class="ah-badge">strategist+</span>
         </a>
 
+        <a class="ah-card" routerLink="/admin/event-timings">
+          <span class="ah-ico">⏰</span>
+          <span class="ah-title">Event Timings</span>
+          <span class="ah-desc"
+            >Your alliance's kickoff &amp; boss times (Fallen Frontier, Marauder's, Warrior's Trial, Altar).</span
+          >
+          <span class="ah-badge">your alliance</span>
+        </a>
+
         @if (canMembers()) {
           <a class="ah-card" routerLink="/admin/members">
             <span class="ah-ico">👥</span>

@@ -91,6 +91,13 @@ export const routes: Routes = [
     loadComponent: () => import('@pages/admin/events/admin-events.page').then(m => m.AdminEventsPage),
   },
   {
+    // Per-alliance event-timing nuances. Reachable by strategist+ so alliance
+    // R4/R5 admins get here; per-alliance WRITE is gated in-page + by RLS.
+    path: 'admin/event-timings',
+    canActivate: [requireAuth, requireCapability('edit-live-state')],
+    loadComponent: () => import('@pages/admin/event-timings/event-timings.page').then(m => m.EventTimingsPage),
+  },
+  {
     path: 'admin/members',
     canActivate: [requireAuth, requireCapability('manage-members')],
     loadComponent: () => import('@pages/admin/members/admin-members.page').then(m => m.AdminMembersPage),
