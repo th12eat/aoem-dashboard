@@ -39,6 +39,7 @@ const MANAGED_KEYS = [
   'erosion',
   'tmg_roster',
   'tmg_caps',
+  'wt_bosses',
 ] as const;
 
 interface KvDraft {
@@ -87,6 +88,7 @@ export interface EventDraft {
   erosionEndDay: string;
   tmgRoster: string; // comma list
   tmgCaps: { key: string; daily: string; overall: string }[];
+  wtBosses: { label: string; dayOffset: string; time: string }[];
 }
 
 /** Plain-English labels for the cryptic schedule-type keys (shown in the dropdown). */
@@ -289,6 +291,41 @@ const USES_ANCHOR: ReadonlySet<ScheduleType> = new Set(['everyother', 'everyothe
           </div>
         }
       </section>
+
+      @if (isWarriorTrial()) {
+        <section class="ee-sec">
+          <h4>
+            Alliance bosses
+            <span class="ee-adv-hint">— up to 5 boss fight times Catherine pings (T-10 + start) &amp; lists</span>
+          </h4>
+          <p class="ee-field-note">
+            Each boss fires on a day within the event window (Day 1 = first day, offset 0) at a UTC time. Leave empty
+            until you map them out near the end of the event.
+          </p>
+          @for (b of d().wtBosses; track $index; let i = $index) {
+            <div class="ee-row">
+              <input
+                class="ee-tag"
+                [value]="b.label"
+                (input)="b.label = val($event)"
+                [placeholder]="'Boss ' + (i + 1) + ' label (optional)'"
+              />
+              <select [value]="b.dayOffset" (change)="b.dayOffset = val($event); touch()">
+                <option value="0">Day 1</option>
+                <option value="1">Day 2</option>
+                <option value="2">Day 3</option>
+                <option value="3">Day 4</option>
+                <option value="4">Day 5</option>
+              </select>
+              <input [value]="b.time" (input)="b.time = val($event)" placeholder="HH:MM UTC" />
+              <button type="button" class="ee-del" (click)="removeAt(d().wtBosses, i)">✕</button>
+            </div>
+          }
+          @if (d().wtBosses.length < 5) {
+            <button type="button" class="ee-add" (click)="addBoss()">+ add boss</button>
+          }
+        </section>
+      }
 
       @if (d().type === 'kvk') {
         <details class="ee-sec ee-adv">
@@ -694,7 +731,7 @@ export class EventEditorComponent implements OnInit {
     this.presetHint.set(choice.kind === 'series' ? seriesTimeHint(choice.key) : '');
   }
 
-  private touch(): void {
+  protected touch(): void {
     this.draft.set({ ...this.draft() });
   }
 
@@ -738,6 +775,15 @@ export class EventEditorComponent implements OnInit {
   protected addCap(): void {
     this.d().tmgCaps.push({ key: '', daily: '', overall: '' });
     this.touch();
+  }
+  protected addBoss(): void {
+    if (this.d().wtBosses.length >= 5) return; // max 5 alliance bosses
+    this.d().wtBosses.push({ label: '', dayOffset: '0', time: '' });
+    this.touch();
+  }
+  /** Warrior's Trial is the only event with the alliance-boss timings block. */
+  protected isWarriorTrial(): boolean {
+    return this.d().name.trim().toLowerCase().startsWith("warrior's trial");
   }
 
   protected async save(): Promise<void> {
@@ -806,6 +852,7 @@ export function blankEventDraft(): EventDraft {
     erosionEndDay: '',
     tmgRoster: '',
     tmgCaps: [],
+    wtBosses: [],
   };
 }
 
@@ -888,6 +935,11 @@ export function toEventDraft(ev: EventRecord): EventDraft {
     daily: cap.daily != null ? String(cap.daily) : '',
     overall: cap.overall != null ? String(cap.overall) : '',
   }));
+  d.wtBosses = (ev.wt_bosses ?? []).map(b => ({
+    label: b.label ?? '',
+    dayOffset: b.dayOffset != null ? String(b.dayOffset) : '',
+    time: b.time ?? '',
+  }));
   return d;
 }
 
@@ -957,6 +1009,17 @@ export function fromEventDraft(d: EventDraft, guildId: string, original: EventRe
     tmgCaps[c.key.trim()] = compact({ daily: parseNumOrUndef(c.daily), overall: parseNumOrUndef(c.overall) });
   }
 
+  // Warrior's Trial bosses: keep only rows with a time; dayOffset defaults to 0.
+  const wtBosses = d.wtBosses
+    .filter(b => b.time.trim())
+    .map(b =>
+      compact({
+        label: b.label.trim() || undefined,
+        dayOffset: parseIntOrUndef(b.dayOffset) ?? 0,
+        time: b.time.trim(),
+      }),
+    ) as { label?: string; dayOffset: number; time: string }[];
+
   const assembled = {
     ...extras,
     id: d.id.trim(),
@@ -984,6 +1047,7 @@ export function fromEventDraft(d: EventDraft, guildId: string, original: EventRe
       erosion: Object.keys(erosion).length ? erosion : undefined,
       tmg_roster: parseList(d.tmgRoster),
       tmg_caps: tmgCaps,
+      wt_bosses: wtBosses.length ? wtBosses : undefined,
     }),
   };
   return assembled as EventRecord;
