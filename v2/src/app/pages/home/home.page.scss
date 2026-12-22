@@ -90,7 +90,10 @@
   border-radius: 9px;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 0.12s, filter 0.12s, border-color 0.12s;
+  transition:
+    transform 0.12s,
+    filter 0.12s,
+    border-color 0.12s;
 }
 .btn:hover {
   transform: translateY(-1px);
@@ -216,6 +219,14 @@
 }
 
 /* ░░ discord + decree ░░ */
+.discord-widget {
+  display: block;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  /* Discord's widget has its own dark chrome; round its corners to match cards. */
+  overflow: hidden;
+}
 .discord-body {
   display: flex;
   align-items: center;
@@ -293,7 +304,9 @@
   border-left: 3px solid var(--kvk-accent);
   border-radius: 10px;
   text-decoration: none;
-  transition: transform 0.12s, border-color 0.12s;
+  transition:
+    transform 0.12s,
+    border-color 0.12s;
 }
 .tile:hover {
   transform: translateY(-2px);
