@@ -1,12 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { CatherineStore } from '@core/catherine/catherine.store';
 import {
   SEED_ITEMS,
   buildSeedRecord,
   seedFormDefaults,
+  seedFormFromRecord,
+  validateTimesField,
+  weekdayWarning,
   type SeedItem,
   type SeedFormDefaults,
 } from '@core/catherine/event-seed';
+import type { EventRecord } from '@core/catherine/catherine.schema';
 import type { PresetChoice } from '@core/catherine/event-presets';
 
 /** Payload for the "set up" path — the KvK preset the editor should pre-fill with. */
@@ -72,27 +76,34 @@ interface OpenForm {
                 <div class="sp-form-grid">
                   <label
                     ><span>First date (UTC)</span>
-                    <input type="date" [value]="form()!.date" (input)="form()!.date = val($event)" />
+                    <input type="date" [value]="form()!.date" (input)="setField('date', val($event))" />
                   </label>
                   @if (form()!.defaults.showTimes) {
                     <label
                       ><span>Time (HH:MM UTC)</span>
                       <input
                         [value]="form()!.times"
-                        (input)="form()!.times = val($event)"
+                        (input)="setField('times', val($event))"
                         [placeholder]="form()!.defaults.timesPlaceholder"
+                        [class.bad]="timeError()"
                       />
                     </label>
                   }
                   <label
                     ><span>Scope</span>
-                    <select [value]="form()!.scope" (change)="form()!.scope = val($event)">
+                    <select [value]="form()!.scope" (change)="setField('scope', val($event))">
                       @for (s of scopeOptions(); track s.value) {
                         <option [value]="s.value" [selected]="s.value === form()!.scope">{{ s.label }}</option>
                       }
                     </select>
                   </label>
                 </div>
+                @if (timeError()) {
+                  <p class="sp-err-line">⚠ {{ timeError() }}</p>
+                }
+                @if (dateWarning()) {
+                  <p class="sp-warn-line">📅 {{ dateWarning() }}</p>
+                }
                 @if (form()!.defaults.timesHint) {
                   <p class="sp-hint">🔁 {{ form()!.defaults.timesHint }}</p>
                 }
@@ -103,7 +114,7 @@ interface OpenForm {
                     [disabled]="busyId() === it.id || !canSubmit()"
                     (click)="submit()"
                   >
-                    {{ busyId() === it.id ? 'Adding…' : isSeeded(it) ? 'Save' : 'Add to calendar' }}
+                    {{ busyId() === it.id ? 'Adding…' : isSeeded(it) ? 'Save changes' : 'Add to calendar' }}
                   </button>
                 </div>
               </div>
@@ -244,10 +255,25 @@ interface OpenForm {
         color: var(--text-primary);
         font: inherit;
       }
+      .sp-form-grid input.bad {
+        border-color: var(--accent-red);
+      }
       .sp-hint {
         margin: 8px 0 0;
         font-size: var(--fs-micro);
         color: var(--text-muted);
+        line-height: 1.5;
+      }
+      .sp-err-line {
+        margin: 8px 0 0;
+        font-size: var(--fs-micro);
+        color: var(--accent-red);
+        line-height: 1.5;
+      }
+      .sp-warn-line {
+        margin: 8px 0 0;
+        font-size: var(--fs-micro);
+        color: var(--accent-gold);
         line-height: 1.5;
       }
       .sp-form-actions {
@@ -271,6 +297,9 @@ export class EventSeedPanelComponent {
   readonly guildId = input.required<string>();
   /** Ids already on the calendar for this guild — to mark seeded items. */
   readonly seededIds = input<readonly string[]>([]);
+  /** The full seeded records (keyed by id) so re-seed pre-fills EXISTING values
+   * (date/time/scope), not the catalog's next-occurrence defaults. */
+  readonly seededRecords = input<Record<string, EventRecord>>({});
   /** This guild's alliance keys — the scope dropdown's options beyond 'server'. */
   readonly allianceKeys = input<readonly string[]>([]);
   /** Today's UTC date (YYYY-MM-DD), passed in so this stays pure/SSR-safe. */
@@ -306,7 +335,17 @@ export class EventSeedPanelComponent {
     const defaults = seedFormDefaults(it, this.todayISO());
     this.msg.set(null);
     this.err.set(false);
-    this.form.set({ item: it, date: defaults.date, times: defaults.times, scope: 'server', defaults });
+    // Re-seed pre-fills the EXISTING record's date/time/scope so you edit what's
+    // there, not silently reset to the catalog's next-occurrence defaults.
+    const existing = this.seededRecords()[it.id];
+    const cur = existing ? seedFormFromRecord(existing) : null;
+    this.form.set({
+      item: it,
+      date: cur?.date || defaults.date,
+      times: cur?.times || defaults.times,
+      scope: cur?.scope || 'server',
+      defaults,
+    });
   }
   protected close(): void {
     this.form.set(null);
@@ -315,14 +354,32 @@ export class EventSeedPanelComponent {
   protected val(e: Event): string {
     return (e.target as HTMLInputElement | HTMLSelectElement).value;
   }
+  /** Mutate one field on the open form (keeps the signal reactive for validation). */
+  protected setField(key: 'date' | 'times' | 'scope', value: string): void {
+    const f = this.form();
+    if (!f) return;
+    this.form.set({ ...f, [key]: value });
+  }
 
-  /** A submit needs a date, and a time unless the form hides times (calendar-only). */
+  /** Inline time-field error (null = ok). Empty allowed for calendar-only. */
+  protected readonly timeError = computed<string | null>(() => {
+    const f = this.form();
+    if (!f || !f.defaults.showTimes) return null;
+    return validateTimesField(f.times, true);
+  });
+  /** Non-blocking warning when the date isn't on the item's catalog weekday. */
+  protected readonly dateWarning = computed<string | null>(() => {
+    const f = this.form();
+    if (!f) return null;
+    return weekdayWarning(f.item, f.date);
+  });
+
+  /** A submit needs a date and a valid time (unless the form hides times). */
   protected canSubmit(): boolean {
     const f = this.form();
     if (!f) return false;
     if (!f.date.trim()) return false;
-    if (f.defaults.showTimes && !f.times.trim()) return false;
-    return true;
+    return this.timeError() === null;
   }
 
   protected async submit(): Promise<void> {

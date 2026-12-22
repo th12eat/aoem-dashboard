@@ -112,6 +112,48 @@ function parseTimes(text: string): string[] {
     .filter(Boolean);
 }
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Validate the user's time field (comma list of HH:MM, 24-hour UTC). Returns an
+ * error string to show inline, or null when valid. `required` false allows an
+ * empty field (calendar-only windows). This mirrors the bot's HHMM zod rule so a
+ * bad time is caught in the form instead of failing cryptically at save.
+ */
+export function validateTimesField(text: string, required: boolean): string | null {
+  const parts = parseTimes(text);
+  if (parts.length === 0) return required ? 'Enter a time (HH:MM, 24-hour UTC).' : null;
+  const bad = parts.filter(p => !HHMM.test(p));
+  if (bad.length) return `Not a valid 24-hour time: ${bad.join(', ')} — use HH:MM (e.g. 19:00).`;
+  return null;
+}
+
+/** The catalog weekdays (Mon=0..Sun=6) a seedable item is expected to land on. */
+export function expectedDays(item: SeedItem): number[] {
+  if (item.kind === 'series') return SERIES[item.key]?.days ?? [];
+  if (item.kind === 'nweek') {
+    const d = NWEEK_EVENTS[item.key]?.day;
+    return d == null ? [] : [d];
+  }
+  return [];
+}
+
+const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/**
+ * Warn (non-blocking) if `dateISO` doesn't fall on one of the item's catalog
+ * weekdays — e.g. seeding City Clash (Saturday) on a Tuesday. Returns a message
+ * or null. The bot still accepts it; this just catches an easy mistake.
+ */
+export function weekdayWarning(item: SeedItem, dateISO: string): string | null {
+  const days = expectedDays(item);
+  if (days.length === 0 || !dateISO) return null;
+  const wd = catalogWeekday(parseIsoUtc(dateISO));
+  if (days.includes(wd)) return null;
+  const expected = days.map(d => WEEKDAY_NAMES[d]).join(' or ');
+  return `${item.name} normally falls on ${expected}; you picked a ${WEEKDAY_NAMES[wd]}.`;
+}
+
 /** The full seedable catalog, in a stable display order. */
 export const SEED_ITEMS: SeedItem[] = [
   ...Object.entries(SERIES).map(([name, def]): SeedItem => {
@@ -200,6 +242,27 @@ export function seedFormDefaults(item: SeedItem, todayISO: string): SeedFormDefa
 
   // kvk — handled by the full editor, but give sane defaults if asked
   return { date: todayISO, times: '', showTimes: true, timesHint: '', timesPlaceholder: '19:00' };
+}
+
+/** The current date/times/scope on an already-seeded record, for the re-seed
+ * form to pre-fill the EXISTING values (not the catalog's next-occurrence
+ * defaults). Returns null if the record's schedule doesn't carry them. */
+export interface SeedFormCurrent {
+  date: string;
+  times: string;
+  scope: string;
+}
+export function seedFormFromRecord(event: EventRecord): SeedFormCurrent | null {
+  const s = event.schedule as Record<string, unknown>;
+  const scope = (event.scope as string) || 'server';
+  const times = Array.isArray(s['times']) ? (s['times'] as string[]).join(', ') : '';
+  if (s['type'] === 'series' && typeof s['date'] === 'string') {
+    return { date: s['date'], times, scope };
+  }
+  if (s['type'] === 'everynweek' && typeof s['anchor'] === 'string') {
+    return { date: s['anchor'], times, scope };
+  }
+  return null;
 }
 
 /**

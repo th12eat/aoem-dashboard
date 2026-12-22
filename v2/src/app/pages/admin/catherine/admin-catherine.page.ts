@@ -82,6 +82,7 @@ type View =
               <app-event-seed-panel
                 [guildId]="asSeed().guildId"
                 [seededIds]="existingEventIds(asSeed().guildId)"
+                [seededRecords]="seededRecordsFor(asSeed().guildId)"
                 [allianceKeys]="allianceKeysFor(asSeed().guildId)"
                 [todayISO]="todayISO()"
                 (seeded)="onSeedAdded()"
@@ -410,6 +411,13 @@ export class AdminCatherinePage {
   protected allianceKeysFor(guildId: string): string[] {
     const g = this.guilds().find(r => r.guildId === guildId);
     return Object.keys(g?.config.alliances ?? {});
+  }
+  /** A guild's seeded events keyed by id — lets the seed panel's re-seed form
+   * pre-fill existing date/time/scope instead of catalog defaults. */
+  protected seededRecordsFor(guildId: string): Record<string, EventRecord> {
+    const out: Record<string, EventRecord> = {};
+    for (const r of this.eventRows()) if (r.guildId === guildId) out[r.id] = r.event;
+    return out;
   }
 
   // ── navigation ──

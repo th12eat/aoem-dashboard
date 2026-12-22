@@ -1,6 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { EventRecordSchema } from './catherine.schema';
-import { SEED_ITEMS, buildSeedRecord, seedFormDefaults, nextOccurrenceISO, slugId, type SeedItem } from './event-seed';
+import {
+  SEED_ITEMS,
+  buildSeedRecord,
+  seedFormDefaults,
+  seedFormFromRecord,
+  validateTimesField,
+  weekdayWarning,
+  nextOccurrenceISO,
+  slugId,
+  type SeedItem,
+} from './event-seed';
 
 const GUILD = '1297388110279213178';
 
@@ -147,5 +157,64 @@ describe('slugId', () => {
   it('slugifies names stably', () => {
     expect(slugId('City Clash')).toBe('city-clash');
     expect(slugId("Marauder's Hunt")).toBe('marauder-s-hunt');
+  });
+});
+
+describe('validateTimesField', () => {
+  it('accepts valid 24-hour times and comma lists', () => {
+    expect(validateTimesField('19:00', true)).toBeNull();
+    expect(validateTimesField('02:00, 05:00, 12:00, 20:00', true)).toBeNull();
+    expect(validateTimesField('00:00', true)).toBeNull();
+    expect(validateTimesField('23:59', true)).toBeNull();
+  });
+  it('rejects malformed times with a helpful message', () => {
+    expect(validateTimesField('7pm', true)).toMatch(/not a valid/i);
+    expect(validateTimesField('19', true)).toMatch(/19/);
+    expect(validateTimesField('24:00', true)).toMatch(/24:00/);
+    expect(validateTimesField('19:60', true)).toMatch(/19:60/);
+    expect(validateTimesField('19:00, bogus', true)).toMatch(/bogus/);
+  });
+  it('requires a time when required, allows empty when not', () => {
+    expect(validateTimesField('', true)).toMatch(/enter a time/i);
+    expect(validateTimesField('', false)).toBeNull();
+    expect(validateTimesField('   ', false)).toBeNull();
+  });
+});
+
+describe('weekdayWarning', () => {
+  it('warns when the date is on the wrong weekday for the series', () => {
+    // City Clash = Saturday; 2026-12-22 is a Tuesday
+    const w = weekdayWarning(item('series', 'City Clash'), '2026-12-22');
+    expect(w).toMatch(/Saturday/);
+    expect(w).toMatch(/Tuesday/);
+  });
+  it('is silent when the date lands on a catalog weekday', () => {
+    // City Clash on a Saturday
+    expect(weekdayWarning(item('series', 'City Clash'), '2026-12-26')).toBeNull();
+  });
+  it('is silent for KvK items (no fixed weekday)', () => {
+    expect(weekdayWarning(item('kvk', 'TME'), '2026-12-22')).toBeNull();
+  });
+});
+
+describe('seedFormFromRecord', () => {
+  it('reads date/times/scope back off a seeded series record', () => {
+    const res = buildSeedRecord(item('series', 'City Clash'), GUILD, {
+      date: '2026-12-26',
+      times: '19:00',
+      scope: 'server',
+    })!;
+    const cur = seedFormFromRecord(res.event)!;
+    expect(cur).toEqual({ date: '2026-12-26', times: '19:00', scope: 'server' });
+  });
+  it('reads the anchor as the date for an everynweek record', () => {
+    const res = buildSeedRecord(item('nweek', "Marauder's Hunt"), GUILD, {
+      date: '2026-12-22',
+      times: '',
+      scope: 'server',
+    })!;
+    const cur = seedFormFromRecord(res.event)!;
+    expect(cur.date).toBe('2026-12-22');
+    expect(cur.scope).toBe('server');
   });
 });
