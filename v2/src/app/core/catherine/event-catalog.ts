@@ -102,6 +102,84 @@ export function defaultDuration(name: string): number {
   return EVENT_DURATIONS[name] ?? 60;
 }
 
+// ── per-alliance nuance timings ──────────────────────────────────────────────
+// Some events are server-wide but carry a per-ALLIANCE timing each alliance sets
+// for itself (persist-per-type; stored in catherine_alliance_timings). These are
+// the ONLY events with this nuance — it is deliberately NOT generic. Each entry
+// defines the stable event_key, the nuance `kind`, the window length (so day
+// pickers bound correctly), and the DEFAULT payload every alliance inherits until
+// its admin overrides. Defaults are set-and-forget (the common case).
+export type NuanceKind = 'kickoff' | 'wt_bosses' | 'altar';
+
+/** One chosen "everyone online" time within a window: day (0-based) + HH:MM UTC. */
+export interface KickoffTiming {
+  dayOffset: number;
+  time: string;
+}
+/** Warrior's Trial: up to 5 alliance-boss times, each a day + HH:MM. */
+export interface WtBossTiming {
+  label?: string;
+  dayOffset: number;
+  time: string;
+}
+
+export interface NuanceDef {
+  eventKey: string; // stable key in catherine_alliance_timings.event_key
+  eventName: string; // the server event this nuance belongs to (matches EventRecord.name)
+  kind: NuanceKind;
+  windowDays: number; // selectable day range (1-based days shown as Day 1..N)
+  /** The catalog default every alliance inherits until overridden. Shape per kind:
+   *  kickoff/altar → KickoffTiming ; wt_bosses → WtBossTiming[]. */
+  default: KickoffTiming | WtBossTiming[];
+  note?: string;
+}
+
+export const NUANCE_DEFS: Record<string, NuanceDef> = {
+  'fallen-frontier': {
+    eventKey: 'fallen-frontier',
+    eventName: 'Fallen Frontier',
+    kind: 'kickoff',
+    windowDays: 1, // 1-day event — kickoff is that day
+    default: { dayOffset: 0, time: '19:00' },
+    note: 'One alliance-wide kickoff on the event day (default 19:00 UTC).',
+  },
+  'marauders-hunt': {
+    eventKey: 'marauders-hunt',
+    eventName: "Marauder's Hunt",
+    kind: 'kickoff',
+    windowDays: 3, // 3-day window — alliance picks which day
+    default: { dayOffset: 0, time: '19:00' },
+    note: "One alliance kickoff within Marauder's 3-day window (default Day 1, 19:00 UTC).",
+  },
+  'warriors-trial': {
+    eventKey: 'warriors-trial',
+    eventName: "Warrior's Trial",
+    kind: 'wt_bosses',
+    windowDays: 3, // 3-day window
+    default: [
+      { label: 'Boss 1', dayOffset: 2, time: '19:00' },
+      { label: 'Boss 2', dayOffset: 2, time: '19:30' },
+      { label: 'Boss 3', dayOffset: 2, time: '20:00' },
+      { label: 'Boss 4', dayOffset: 2, time: '20:30' },
+      { label: 'Boss 5', dayOffset: 2, time: '21:00' },
+    ],
+    note: "Five alliance-boss times, typically mapped on Warrior's Trial's final day.",
+  },
+  'stormlands-altar': {
+    eventKey: 'stormlands-altar',
+    eventName: 'Stormlands',
+    kind: 'altar',
+    windowDays: 14, // altar incursion set by the controlling alliance within the 14-day war
+    default: { dayOffset: 0, time: '19:00' },
+    note: 'The Altar Incursion time, set by the altar-controlling alliance (default 19:00 UTC).',
+  },
+};
+
+/** Default payload for a nuance event (what an alliance inherits until it overrides). */
+export function nuanceDefault(eventKey: string): KickoffTiming | WtBossTiming[] | null {
+  return NUANCE_DEFS[eventKey]?.default ?? null;
+}
+
 // ── KvK definitions (condensed: schedule-relevant override defaults only) ─────
 export interface KvkCatalogDef {
   short: string; // the schedule.kvk `short` code + KVK_DEFS key
