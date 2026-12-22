@@ -112,4 +112,21 @@ export class CatherineStore {
     };
     await this.saveGuildConfig(guildId, merged);
   }
+
+  /**
+   * Set the guild's TMG cycle anchor (config.tmg.anchor). TMG — The Mightiest
+   * Governor — is an every-other-week event the bot AUTO-SPAWNS from this anchor
+   * (ensureTmgCycle), so "seeding TMG" is just setting the anchor date, not
+   * creating a calendar row. Additive: preserves every other config key.
+   */
+  async setTmgAnchor(guildId: string, anchorDate: string): Promise<void> {
+    const config = await this.getGuildConfig(guildId);
+    await this.saveGuildConfig(guildId, { ...config, tmg: { anchor: anchorDate } });
+  }
+
+  /** Current TMG anchor for a guild (empty string if none set). */
+  async getTmgAnchor(guildId: string): Promise<string> {
+    const config = await this.getGuildConfig(guildId);
+    return config.tmg?.anchor ?? '';
+  }
 }

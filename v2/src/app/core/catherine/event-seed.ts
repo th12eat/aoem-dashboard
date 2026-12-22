@@ -18,7 +18,7 @@
  * All functions are PURE and take dates/times as explicit args (no Date.now) so
  * they're unit-testable and SSR-safe; the component passes current values in.
  */
-import { SERIES, NWEEK_EVENTS, KVK_CATALOG, ROTATION_POOL, KVK_ORDER } from './event-catalog';
+import { SERIES, NWEEK_EVENTS, KVK_CATALOG, ROTATION_POOL, KVK_ORDER, type KvkCatalogDef } from './event-catalog';
 import type { EventRecord } from './catherine.schema';
 
 /** One seedable event in the panel. `kind` selects which catalog it comes from. */
@@ -321,4 +321,45 @@ function buildNweekSeed(item: SeedItem, guildId: string, input: SeedInput): Seed
     ...(def.duration ? { duration: def.duration } : {}),
   } as EventRecord;
   return { event };
+}
+
+/** The KvK catalog entry whose dashboard `slug` matches an occurrence type_slug. */
+export function kvkBySlug(typeSlug: string): KvkCatalogDef | null {
+  return Object.values(KVK_CATALOG).find(k => k.slug === typeSlug) ?? null;
+}
+
+/**
+ * Build the Catherine calendar record for a KvK OCCURRENCE (Admin → Events). The
+ * occurrence only stores a date; the overall KvK starts at the day boundary
+ * (00:00 UTC) — per-stage fight times (invasion 19:00 etc.) ride as catalog
+ * default overrides so the bot's windows resolve. Returns null if the type_slug
+ * isn't a known KvK. `startDateISO` is YYYY-MM-DD; the record keys `id` on
+ * type+date so re-creating the same occurrence upserts rather than duplicates.
+ */
+export function buildKvkRecordForOccurrence(
+  typeSlug: string,
+  startDateISO: string,
+  guildId: string,
+): EventRecord | null {
+  const def = kvkBySlug(typeSlug);
+  if (!def) return null;
+  const date = startDateISO.slice(0, 10);
+  const rec: Record<string, unknown> = {
+    id: `kvk-${def.slug}-${date}`,
+    guild_id: guildId,
+    name: def.name,
+    scope: 'server',
+    schedule: { type: 'kvk', short: def.short, start: `${date}T00:00` },
+    created_by: 'dashboard-occurrence',
+  };
+  // Carry the KvK's default per-stage times so the bot's invasion/workshop/zeus/
+  // erosion windows fire without hand-entry (admin can still tweak in the editor).
+  if (def.invTime) rec['inv_time'] = def.invTime;
+  if (def.invAtk) rec['inv_atk'] = def.invAtk;
+  if (def.invDef) rec['inv_def'] = def.invDef;
+  if (def.wsTime) rec['ws_time'] = def.wsTime;
+  if (def.sdTime) rec['sd_time'] = def.sdTime;
+  if (def.zeusTimes) rec['zeus_times'] = { ...def.zeusTimes };
+  if (def.erosion) rec['erosion'] = { ...def.erosion };
+  return rec as EventRecord;
 }

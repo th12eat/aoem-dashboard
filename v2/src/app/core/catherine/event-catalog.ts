@@ -105,6 +105,9 @@ export function defaultDuration(name: string): number {
 // ── KvK definitions (condensed: schedule-relevant override defaults only) ─────
 export interface KvkCatalogDef {
   short: string; // the schedule.kvk `short` code + KVK_DEFS key
+  /** The dashboard occurrence `type_slug` (events.type_slug / config.slug), so
+   * creating a KvK occurrence can auto-create its Catherine calendar record. */
+  slug: string;
   name: string;
   totalDays: number; // sum of stage days (for display)
   invTime?: string; // default invasion time (TME siege / BC attack+defense)
@@ -120,6 +123,7 @@ export interface KvkCatalogDef {
 export const KVK_CATALOG: Record<string, KvkCatalogDef> = {
   TME: {
     short: 'TME',
+    slug: 'tme',
     name: 'The Mightiest Empire',
     totalDays: 9,
     invTime: '19:00',
@@ -127,6 +131,7 @@ export const KVK_CATALOG: Record<string, KvkCatalogDef> = {
   },
   SL: {
     short: 'SL',
+    slug: 'stormlands',
     name: 'Stormlands',
     totalDays: 14,
     zeusTimes: { zeus1: '19:00', zeus2: '19:00' },
@@ -135,6 +140,7 @@ export const KVK_CATALOG: Record<string, KvkCatalogDef> = {
   },
   BC: {
     short: 'BC',
+    slug: 'behemoth',
     name: 'Behemoth Conquest',
     totalDays: 6,
     invAtk: '19:00',
@@ -143,6 +149,7 @@ export const KVK_CATALOG: Record<string, KvkCatalogDef> = {
   },
   PC: {
     short: 'PC',
+    slug: 'primordial',
     name: 'Primordial Conflict',
     totalDays: 7,
     wsTime: '19:00',
@@ -151,12 +158,14 @@ export const KVK_CATALOG: Record<string, KvkCatalogDef> = {
   },
   DD: {
     short: 'DD',
+    slug: 'desolate',
     name: 'Desolate Desert',
     totalDays: 7,
     note: '4-kingdom land war · Tower of Rotation Day 3–5 · Aaru Day 7',
   },
   CR: {
     short: 'CR',
+    slug: 'chaos-rift',
     name: 'Chaos Rift',
     totalDays: 5,
     note: '3-kingdom (1v1v1) Rift Battlefield · 2-day preview + contest · opens daily 02:00/12:00/20:00 UTC (3h)',

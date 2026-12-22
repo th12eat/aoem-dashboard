@@ -3,6 +3,8 @@ import { EventRecordSchema } from './catherine.schema';
 import {
   SEED_ITEMS,
   buildSeedRecord,
+  buildKvkRecordForOccurrence,
+  kvkBySlug,
   seedFormDefaults,
   seedFormFromRecord,
   validateTimesField,
@@ -157,6 +159,54 @@ describe('slugId', () => {
   it('slugifies names stably', () => {
     expect(slugId('City Clash')).toBe('city-clash');
     expect(slugId("Marauder's Hunt")).toBe('marauder-s-hunt');
+  });
+});
+
+describe('kvkBySlug', () => {
+  it('maps dashboard type_slugs to KvK catalog entries', () => {
+    expect(kvkBySlug('stormlands')?.short).toBe('SL');
+    expect(kvkBySlug('desolate')?.short).toBe('DD');
+    expect(kvkBySlug('behemoth')?.short).toBe('BC');
+    expect(kvkBySlug('primordial')?.short).toBe('PC');
+    expect(kvkBySlug('tme')?.short).toBe('TME');
+    expect(kvkBySlug('chaos-rift')?.short).toBe('CR');
+  });
+  it('returns null for non-KvK slugs', () => {
+    expect(kvkBySlug('golden')).toBeNull();
+    expect(kvkBySlug('nonsense')).toBeNull();
+  });
+});
+
+describe('buildKvkRecordForOccurrence', () => {
+  it('builds a kvk calendar record starting at 00:00 UTC on the occurrence date', () => {
+    const rec = buildKvkRecordForOccurrence('desolate', '2027-01-06', GUILD)!;
+    const s = rec.schedule as { type: string; short: string; start: string };
+    expect(s.type).toBe('kvk');
+    expect(s.short).toBe('DD');
+    expect(s.start).toBe('2027-01-06T00:00');
+    expect(rec.name).toBe('Desolate Desert');
+    expect(rec.scope).toBe('server');
+    expect(rec.id).toBe('kvk-desolate-2027-01-06');
+    expect(() => EventRecordSchema.parse(rec)).not.toThrow();
+  });
+  it('carries catalog default stage times (Stormlands zeus + erosion)', () => {
+    const rec = buildKvkRecordForOccurrence('stormlands', '2027-02-10', GUILD)!;
+    expect(rec.zeus_times).toEqual({ zeus1: '19:00', zeus2: '19:00' });
+    expect(rec.erosion).toEqual({ time: '13:00', cadence: 2, start_day: 3, end_day: 14 });
+    expect(() => EventRecordSchema.parse(rec)).not.toThrow();
+  });
+  it('carries TME invasion time and BC attack/defense times', () => {
+    expect(buildKvkRecordForOccurrence('tme', '2027-01-01', GUILD)!.inv_time).toBe('19:00');
+    const bc = buildKvkRecordForOccurrence('behemoth', '2027-01-01', GUILD)!;
+    expect(bc.inv_atk).toBe('19:00');
+    expect(bc.inv_def).toBe('19:00');
+  });
+  it('trims a full datetime start_date down to the date', () => {
+    const rec = buildKvkRecordForOccurrence('tme', '2027-01-06T12:34', GUILD)!;
+    expect((rec.schedule as { start: string }).start).toBe('2027-01-06T00:00');
+  });
+  it('returns null for a non-KvK type', () => {
+    expect(buildKvkRecordForOccurrence('golden', '2027-01-06', GUILD)).toBeNull();
   });
 });
 

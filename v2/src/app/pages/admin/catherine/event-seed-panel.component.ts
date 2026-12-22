@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CatherineStore } from '@core/catherine/catherine.store';
 import {
   SEED_ITEMS,
@@ -124,6 +124,10 @@ interface OpenForm {
       </div>
 
       <h4 class="sp-grp">KvK — needs a start date &amp; stage times</h4>
+      <p class="sp-note">
+        💡 Creating a KvK in <strong>Admin → Events</strong> now auto-adds its calendar event. Use these only to add a
+        KvK calendar entry by hand (opens the full editor).
+      </p>
       <div class="sp-list">
         @for (it of kvkItems; track it.id) {
           <div class="sp-item" [class.seeded]="isSeeded(it)">
@@ -138,6 +142,49 @@ interface OpenForm {
             </div>
           </div>
         }
+      </div>
+
+      <h4 class="sp-grp">TMG — The Mightiest Governor</h4>
+      <div class="sp-list">
+        <div class="sp-item" [class.open]="tmgOpen()">
+          <div class="sp-item-row">
+            <div class="sp-item-main">
+              <span class="sp-name">The Mightiest Governor</span>
+              <span class="sp-cadence">
+                Every other week · auto-cycles from an anchor date (not a one-off calendar row).
+                @if (tmgAnchor()) {
+                  · anchor set to {{ tmgAnchor() }}
+                }
+              </span>
+            </div>
+            @if (tmgOpen()) {
+              <button type="button" class="sp-ghost" (click)="tmgOpen.set(false)">Cancel</button>
+            } @else {
+              <button type="button" class="sp-setup" (click)="openTmg()">
+                {{ tmgAnchor() ? 'Change anchor →' : 'Set anchor →' }}
+              </button>
+            }
+          </div>
+          @if (tmgOpen()) {
+            <div class="sp-form">
+              <div class="sp-form-grid">
+                <label
+                  ><span>Anchor date (a TMG Monday, UTC)</span>
+                  <input type="date" [value]="tmgDraft()" (input)="tmgDraft.set(val($event))" />
+                </label>
+              </div>
+              <p class="sp-hint">
+                🔁 Pick any Monday a TMG cycle starts on. Catherine auto-creates each 7-day TMG cycle every 2 weeks from
+                here — you never hand-make TMG calendar rows.
+              </p>
+              <div class="sp-form-actions">
+                <button type="button" class="sp-add" [disabled]="tmgBusy() || !tmgDraft().trim()" (click)="saveTmg()">
+                  {{ tmgBusy() ? 'Saving…' : 'Save anchor' }}
+                </button>
+              </div>
+            </div>
+          }
+        </div>
       </div>
 
       @if (msg()) {
@@ -288,6 +335,12 @@ interface OpenForm {
       .sp-msg.err {
         color: var(--accent-red);
       }
+      .sp-note {
+        margin: 0 0 8px;
+        font-size: var(--fs-micro);
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
     `,
   ],
 })
@@ -317,6 +370,46 @@ export class EventSeedPanelComponent {
   protected readonly msg = signal<string | null>(null);
   protected readonly err = signal(false);
   protected readonly form = signal<OpenForm | null>(null);
+
+  // ── TMG anchor (not a calendar row — the bot cycles it from config.tmg.anchor)
+  protected readonly tmgAnchor = signal<string>('');
+  protected readonly tmgOpen = signal(false);
+  protected readonly tmgDraft = signal<string>('');
+  protected readonly tmgBusy = signal(false);
+
+  constructor() {
+    // Load the current TMG anchor so the card shows it + the form pre-fills.
+    effect(() => {
+      const id = this.guildId();
+      if (!id) return;
+      void this.store.getTmgAnchor(id).then(a => this.tmgAnchor.set(a));
+    });
+  }
+
+  protected openTmg(): void {
+    this.msg.set(null);
+    this.err.set(false);
+    this.tmgDraft.set(this.tmgAnchor());
+    this.tmgOpen.set(true);
+  }
+  protected async saveTmg(): Promise<void> {
+    const anchor = this.tmgDraft().trim();
+    if (!anchor) return;
+    this.tmgBusy.set(true);
+    this.msg.set(null);
+    this.err.set(false);
+    try {
+      await this.store.setTmgAnchor(this.guildId(), anchor);
+      this.tmgAnchor.set(anchor);
+      this.tmgOpen.set(false);
+      this.msg.set(`TMG anchor set to ${anchor}. Catherine will auto-cycle TMG from here.`);
+    } catch (e) {
+      this.err.set(true);
+      this.msg.set(e instanceof Error ? e.message : 'Failed to set TMG anchor.');
+    } finally {
+      this.tmgBusy.set(false);
+    }
+  }
 
   protected scopeOptions(): { value: string; label: string }[] {
     const opts = [{ value: 'server', label: 'server (public board)' }];

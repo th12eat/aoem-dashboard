@@ -4,6 +4,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { EventRegistryService } from '@core/services/event-registry.service';
 import { EventService, type EventOccurrence, type OccurrenceStatus } from '@core/services/event.service';
 import { EventImageService } from '@core/services/event-image.service';
+import { CatherineStore } from '@core/catherine/catherine.store';
+import { buildKvkRecordForOccurrence, kvkBySlug } from '@core/catherine/event-seed';
 import { ACCESS } from '@core/access/access.service';
 import { ServerRosterService, type RosterAllianceEntry } from '@core/services/server-roster.service';
 import { displayName } from '@core/services/history.model';
@@ -52,8 +54,8 @@ import { PagerComponent } from '@shared/components/pager/pager.component';
             </span>
           </div>
           <p class="ae-settings-note">
-            Our server number &amp; roster seed every event's data entry. Editing them (a super-admin roster
-            dashboard) is coming; today they're set in <code>server_rosters</code>.
+            Our server number &amp; roster seed every event's data entry. Editing them (a super-admin roster dashboard)
+            is coming; today they're set in <code>server_rosters</code>.
           </p>
         </div>
       </section>
@@ -62,21 +64,25 @@ import { PagerComponent } from '@shared/components/pager/pager.component';
       <section class="ae-card">
         <h3>New occurrence</h3>
         <div class="ae-form">
-          <label><span>Event type</span>
+          <label
+            ><span>Event type</span>
             <select [value]="newType()" (change)="newType.set($any($event.target).value)">
               @for (t of types; track t.slug) {
                 <option [value]="t.slug">{{ t.titleKey | translate }}</option>
               }
             </select>
           </label>
-          <label><span>Start date</span>
+          <label
+            ><span>Start date</span>
             <input type="date" [value]="newDate()" (change)="newDate.set($any($event.target).value)" />
           </label>
           <button type="button" class="ae-btn primary" (click)="create()" [disabled]="busy() || !newDate()">
             {{ busy() ? 'Working…' : '+ Create' }}
           </button>
         </div>
-        @if (msg()) { <p class="ae-msg" [class.err]="err()">{{ msg() }}</p> }
+        @if (msg()) {
+          <p class="ae-msg" [class.err]="err()">{{ msg() }}</p>
+        }
       </section>
 
       <!-- every occurrence (backfilled history + new), newest first -->
@@ -87,14 +93,21 @@ import { PagerComponent } from '@shared/components/pager/pager.component';
         } @else {
           <table class="ae-table">
             <thead>
-              <tr><th>Type</th><th>Start</th><th>Status</th><th>Actions</th></tr>
+              <tr>
+                <th>Type</th>
+                <th>Start</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
             </thead>
             <tbody>
               @for (o of pager.paged(); track o.id) {
                 <tr>
                   <td>{{ titleFor(o.typeSlug) }}</td>
                   <td>{{ o.startDate }}</td>
-                  <td><span class="ae-pill" [attr.data-s]="o.status">{{ o.status }}</span></td>
+                  <td>
+                    <span class="ae-pill" [attr.data-s]="o.status">{{ o.status }}</span>
+                  </td>
                   <td class="ae-actions">
                     @if (o.status === 'awaiting') {
                       <button type="button" (click)="setStatus(o, 'published')">Publish</button>
@@ -300,6 +313,7 @@ export class AdminEventsPage {
   private readonly registry = inject(EventRegistryService);
   private readonly events = inject(EventService);
   private readonly images = inject(EventImageService);
+  private readonly catherine = inject(CatherineStore);
   private readonly access = inject(ACCESS);
   private readonly rosters = inject(ServerRosterService);
 
@@ -317,7 +331,11 @@ export class AdminEventsPage {
   readonly occurrences = signal<EventOccurrence[]>([]);
   /** Our server's roster (shared server_rosters table) for the Settings panel. */
   readonly ourRoster = signal<RosterAllianceEntry[]>([]);
-  readonly rosterTags = computed(() => this.ourRoster().map(a => a.tag).join(' · '));
+  readonly rosterTags = computed(() =>
+    this.ourRoster()
+      .map(a => a.tag)
+      .join(' · '),
+  );
 
   readonly canDelete = computed(() => this.access.can('delete-event'));
 
@@ -348,16 +366,47 @@ export class AdminEventsPage {
     this.busy.set(true);
     this.msg.set(null);
     this.err.set(false);
-    const { error } = await this.events.createOccurrence(this.newType(), this.newDate());
-    this.busy.set(false);
+    const typeSlug = this.newType();
+    const date = this.newDate();
+    const { error } = await this.events.createOccurrence(typeSlug, date);
     if (error) {
+      this.busy.set(false);
       this.err.set(true);
-      this.msg.set(error.includes('duplicate') ? 'That type already has an occurrence on that date.' : `Create failed: ${error}`);
+      this.msg.set(
+        error.includes('duplicate') ? 'That type already has an occurrence on that date.' : `Create failed: ${error}`,
+      );
       return;
     }
-    this.msg.set('✓ Occurrence created (awaiting).');
+    // Auto-create the matching Catherine calendar event(s) for every configured
+    // guild, so a KvK is scheduled in one step (no separate Server Events entry).
+    // Non-fatal: the occurrence stands even if the calendar write fails.
+    const calendarNote = await this.syncKvkToCalendar(typeSlug, date);
+    this.busy.set(false);
+    this.msg.set(`✓ Occurrence created (awaiting).${calendarNote}`);
     this.newDate.set('');
     await this.refresh();
+  }
+
+  /** Mirror a newly-created KvK occurrence into each guild's Catherine calendar
+   * (catherine_events) so the bot schedules it too. Returns a human suffix for
+   * the status line. No-op for non-KvK types; swallows+reports calendar errors. */
+  private async syncKvkToCalendar(typeSlug: string, startDate: string): Promise<string> {
+    if (!kvkBySlug(typeSlug)) return ''; // not a KvK type → nothing to schedule
+    try {
+      const guilds = await this.catherine.listGuildConfigs();
+      if (guilds.length === 0) return ' (no Discord guild configured — no calendar event added.)';
+      let added = 0;
+      for (const g of guilds) {
+        const rec = buildKvkRecordForOccurrence(typeSlug, startDate, g.guildId);
+        if (rec) {
+          await this.catherine.saveEvent(g.guildId, rec);
+          added++;
+        }
+      }
+      return added ? ` Calendar event added for ${added} guild${added > 1 ? 's' : ''}.` : '';
+    } catch (e) {
+      return ` (Calendar sync failed: ${e instanceof Error ? e.message : 'unknown error'} — add it in Server Events.)`;
+    }
   }
 
   async setStatus(o: EventOccurrence, status: OccurrenceStatus): Promise<void> {
@@ -400,6 +449,19 @@ export class AdminEventsPage {
       this.err.set(true);
       this.msg.set(`Delete failed: ${error}`);
       return;
+    }
+    // Clean up the auto-created calendar event(s) so deleting a KvK occurrence
+    // doesn't leave an orphaned entry on the Discord board. Best-effort.
+    if (kvkBySlug(o.typeSlug)) {
+      try {
+        const guilds = await this.catherine.listGuildConfigs();
+        for (const g of guilds) {
+          const rec = buildKvkRecordForOccurrence(o.typeSlug, o.startDate, g.guildId);
+          if (rec) await this.catherine.deleteEvent(g.guildId, rec.id);
+        }
+      } catch {
+        /* non-fatal — the occurrence is gone; a stray calendar row can be removed in Server Events */
+      }
     }
     await this.refresh();
   }
