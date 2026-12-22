@@ -88,12 +88,9 @@ export const EventRecordSchema = z
       .optional(),
     tmg_roster: z.array(z.string()).optional(),
     tmg_caps: z.record(z.string(), z.object({ daily: z.number(), overall: z.number() }).partial()).optional(),
-    // Warrior's Trial: up to 5 alliance-boss fight times (dayOffset within the
-    // window + HH:MM UTC). The bot pings each (T-10 + start) and lists them.
-    wt_bosses: z
-      .array(z.object({ label: z.string().optional(), dayOffset: z.number().int().min(0), time: HHMM }))
-      .max(5)
-      .optional(),
+    // NOTE: Warrior's Trial boss times (and Fallen Frontier / Marauder kickoffs)
+    // are PER-ALLIANCE and live in catherine_alliance_timings, not on the event
+    // doc — see AllianceTimingsStore + /admin/event-timings.
   })
   .passthrough();
 
