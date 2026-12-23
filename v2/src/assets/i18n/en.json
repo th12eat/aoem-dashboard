@@ -448,9 +448,10 @@
     "subtitle": "Three-Kingdom Rift Battlefield · 1v1v1",
     "tabs": {
       "overview": "Overview",
-      "points": "Points & Rewards",
-      "research": "Scouting",
-      "map": "Battlefield"
+      "battlefield": "Battlefield",
+      "sessions": "Sessions",
+      "resonance": "Resonance",
+      "points": "Points & Rewards"
     },
     "stage": {
       "previewStart": "Preview Start",
@@ -480,10 +481,24 @@
     },
     "map": {
       "intro": "The Rift Battlefield is a triangular map — each of the three Kingdoms starts from one corner and fights toward the center. Troops enter via their Faction Spawn Point and revive there 15s after being defeated. Intruder Spawn Points sit along the three edges, where invaders respawn.",
-      "caption": "Rift Battlefield — 3-kingdom triangular map (in-game Map Details)"
+      "caption": "Rift Battlefield — 3-kingdom triangular map (in-game Map Details)",
+      "elements": "Map Elements",
+      "battlefield": "Rift Battlefield"
     },
     "contest": {
-      "intro": "Every 10 minutes, 4 contest objectives (Faction Monsters) appear on the map. Join a contest to tickle points, but you must DEFEAT the monster before its respawn countdown ends — or the contest is lost."
+      "intro": "Every 10 minutes, 4 contest objectives (Faction Monsters) appear on the map. Join a contest to tickle points, but you must DEFEAT the monster before its respawn countdown ends — or the contest is lost.",
+      "objectives": "Contest Objectives (Faction Monsters)"
+    },
+    "sessions": {
+      "title": "Rift Battlefield Sessions",
+      "intro": "Three contest days, three sessions each (02:00 / 12:00 / 20:00 UTC). Per-session servers, result, and our Kingdom + Alliance points are recorded by an admin."
+    },
+    "resonance": {
+      "title": "Resonance (upgrades)",
+      "intro": "Spend Chaos Echoes earned in battle to strengthen Resonance — a constellation of star nodes that grant event-wide attribute boosts (Attack / Defense / Health / Damage). Upgrade the high-value nodes first."
+    },
+    "achievements": {
+      "title": "Chaos Quests (achievements)"
     }
   }
 }

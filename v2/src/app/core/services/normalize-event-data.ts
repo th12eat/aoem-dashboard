@@ -15,6 +15,8 @@ import type {
   BlessingsData,
   BehemothStage,
   AttackDefenseData,
+  ChaosRiftData,
+  ChaosRiftSession,
   InvasionPhase,
 } from '@shared/models/event-data.model';
 import { toNumericValue } from '@shared/utils/numeric';
@@ -152,24 +154,20 @@ function normalizeRoster(raw: Raw, kd: KingdomLookup, fallbackServer = ''): Serv
     display: k.display || server,
     color: k.color,
     rgb: k.rgb,
-    alliances: asArray(raw['alliances']).map(
-      (a): RosterAlliance => ({
-        tag: str(a['tag']),
-        name: str(a['name']),
-        power: toNumericValue(a['power']),
-        merits: toNumericValue(a['merits']),
-        crossBorder: toNumericValue(a['crossBorder']),
-      }),
-    ),
-    players: asArray(raw['players']).map(
-      (p): RosterPlayer => ({
-        rank: typeof p['rank'] === 'number' ? (p['rank'] as number) : 0,
-        name: str(p['name']),
-        alliance: str(p['alliance']),
-        power: toNumericValue(p['power']),
-        merits: toNumericValue(p['merits']),
-      }),
-    ),
+    alliances: asArray(raw['alliances']).map((a): RosterAlliance => ({
+      tag: str(a['tag']),
+      name: str(a['name']),
+      power: toNumericValue(a['power']),
+      merits: toNumericValue(a['merits']),
+      crossBorder: toNumericValue(a['crossBorder']),
+    })),
+    players: asArray(raw['players']).map((p): RosterPlayer => ({
+      rank: typeof p['rank'] === 'number' ? (p['rank'] as number) : 0,
+      name: str(p['name']),
+      alliance: str(p['alliance']),
+      power: toNumericValue(p['power']),
+      merits: toNumericValue(p['merits']),
+    })),
   };
 }
 
@@ -223,17 +221,16 @@ export function normalizeEventData(input: unknown): EventData {
         rgb: k.rgb,
       };
     }),
-    alliancePoints: asArray(raw['alliancePoints']).map(
-      (r): AlliancePointsRow => ({
-        tag: str(r['tag']),
-        points: toNumericValue(r['points']),
-      }),
-    ),
+    alliancePoints: asArray(raw['alliancePoints']).map((r): AlliancePointsRow => ({
+      tag: str(r['tag']),
+      points: toNumericValue(r['points']),
+    })),
     prep: normalizePrep(asObject(raw['prep'])),
     purity: normalizePurity(raw['purity']),
     blessings: normalizeBlessings(raw['blessings']),
     behemothStage: normalizeBehemothStage(raw['behemothStage']),
     atkDef: normalizeAtkDef(raw['atkDef']),
+    chaosRift: normalizeChaosRift(raw['chaosRift']),
     diplomacy: asArray(raw['diplomacy']).map((r): DiplomacyRow => {
       const server = str(r['server']);
       const relation = str(r['relation']);
@@ -344,7 +341,12 @@ function normalizeInvasionPlan(raw: Raw): import('@shared/models/invasion-plan.m
   const side = raw['side'] === 'defend' ? 'defend' : raw['side'] === 'attack' ? 'attack' : undefined;
   return {
     side,
-    leaders: asArray(raw['leaders']).map(l => ({ tag: str(l['tag']), role: role(l['role']), x: num(l['x']), y: num(l['y']) })),
+    leaders: asArray(raw['leaders']).map(l => ({
+      tag: str(l['tag']),
+      role: role(l['role']),
+      x: num(l['x']),
+      y: num(l['y']),
+    })),
     arrows: asArray(raw['arrows']).map(a => {
       const base = { tag: str(a['tag']), role: role(a['role']), from: pt(a['from']) };
       return a['toNode'] ? { ...base, toNode: str(a['toNode']) } : { ...base, to: pt(a['to']) };
@@ -352,7 +354,8 @@ function normalizeInvasionPlan(raw: Raw): import('@shared/models/invasion-plan.m
     hazards: asArray(raw['hazards']).map(h => ({ x: num(h['x']), y: num(h['y']), note: str(h['note']) || undefined })),
     teleport: asArray(raw['teleport']).map(t => ({
       tag: str(t['tag']),
-      quarter: (['NW', 'NE', 'SE', 'SW'].includes(str(t['quarter'])) ? str(t['quarter']) : 'NW') as 'NW' | 'NE' | 'SE' | 'SW',
+      quarter: (['NW', 'NE', 'SE', 'SW'].includes(str(t['quarter'])) ? str(t['quarter']) : 'NW') as
+        'NW' | 'NE' | 'SE' | 'SW',
     })),
     towers: asArray(raw['towers']).map(t => ({ tag: str(t['tag']), tower: str(t['tower']) })),
   };
@@ -448,6 +451,27 @@ function normalizeAtkDef(raw: unknown): AttackDefenseData | undefined {
   const any = (p: InvasionPhase) => p.coord || p.date || p.time || p.screenshot;
   if (!any(attack) && !any(defense)) return undefined;
   return { attack, defense };
+}
+
+function normalizeChaosRift(raw: unknown): ChaosRiftData | undefined {
+  const b = asObject(raw);
+  const sessions: ChaosRiftSession[] = asArray(b['sessions']).map((s): ChaosRiftSession => {
+    const r = str(s['result']);
+    return {
+      day: num(s['day']),
+      sessionIndex: num(s['sessionIndex']),
+      servers: str(s['servers']),
+      result: r === 'win' || r === 'loss' || r === 'draw' ? r : '',
+      kingdomPoints: num(s['kingdomPoints']),
+      alliancePoints: num(s['alliancePoints']),
+    };
+  });
+  const kingdomPointsTotal = num(b['kingdomPointsTotal']);
+  const alliancePointsTotal = num(b['alliancePointsTotal']);
+  // Undefined only when there's genuinely nothing — so a fresh CR occurrence
+  // still renders the empty 3×3 grid once any session/total is entered.
+  if (sessions.length === 0 && !kingdomPointsTotal && !alliancePointsTotal) return undefined;
+  return { sessions, kingdomPointsTotal, alliancePointsTotal };
 }
 
 function normalizeTiers(raw: Raw, kd: KingdomLookup, ourServer: string): TierMatrix {

@@ -36,7 +36,7 @@ import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
 import { blessStepTree, blessSetNode } from '@shared/models/behemoth-blessings';
 
 interface SectionDef {
-  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings' | 'atkDef' | 'achievements';
+  id: DataSection | 'kingdomPoints' | 'map' | 'invasionPlan' | 'blessings' | 'atkDef' | 'achievements' | 'chaosRift';
   label: string;
   missingKey?: DataSection;
 }
@@ -416,6 +416,43 @@ interface SetupServer {
                   </div>
                 }
               </div>
+            }
+            @case ('chaosRift') {
+              <h3>Rift Battlefield Sessions — 3 days × 3</h3>
+              <p class="de-hint">
+                Our running totals + the nine battlefield sessions (02:00 / 12:00 / 20:00 UTC each contest day). Day and
+                time are fixed; fill in the matched <strong>servers</strong>, our <strong>result</strong>, and the
+                <strong>Kingdom</strong> + <strong>Alliance</strong> points we scored. Accepts plain numbers.
+              </p>
+              <div class="de-crtotals">
+                <label
+                  ><span>Our Kingdom Points (total)</span>
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="e.g. 1250000"
+                    [value]="crTotal('kingdomPointsTotal')"
+                    (input)="setCrTotal('kingdomPointsTotal', $any($event.target).value)"
+                  />
+                </label>
+                <label
+                  ><span>Our Alliance Points (total)</span>
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="e.g. 480000"
+                    [value]="crTotal('alliancePointsTotal')"
+                    (input)="setCrTotal('alliancePointsTotal', $any($event.target).value)"
+                  />
+                </label>
+              </div>
+              <app-editable-grid
+                [columns]="CR_SESSION_COLS()"
+                [rows]="crSessionRows()"
+                [fixedRows]="9"
+                [hideMove]="true"
+                (rowsChange)="setCrSessionRows($event)"
+              />
             }
             @case ('kingdomPoints') {
               @if (isBehemoth()) {
@@ -1179,9 +1216,15 @@ export class EventDataEditorPage {
     // Rules of Engagement is a bilateral land-war surface — no diplomacy on a
     // prep-tug event, nor on CR (a 3-sided 1v1v1 with no per-opponent RoE).
     if (!prep && !this.noCorners()) base.push({ id: 'diplomacy', label: 'Diplomacy / ROE', missingKey: 'diplomacy' });
-    base.push({ id: 'scouting', label: 'Scouting', missingKey: 'scouting' });
-    base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
-    base.push({ id: 'serverDepth', label: 'Server depth', missingKey: 'serverDepth' });
+    // Chaos Rift: its own 3×3 session tracker (servers/result/points per session)
+    // in place of scouting/tiers/depth — this event is light on intel.
+    if (this.slug() === 'chaos-rift') {
+      base.push({ id: 'chaosRift', label: 'Sessions (3×3)' });
+    } else {
+      base.push({ id: 'scouting', label: 'Scouting', missingKey: 'scouting' });
+      base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
+      base.push({ id: 'serverDepth', label: 'Server depth', missingKey: 'serverDepth' });
+    }
     if (this.slug() === 'desolate') base.push({ id: 'placerGold', label: 'Placer economy', missingKey: 'placerGold' });
     // Manual achievements: only the rows the dashboard can't derive from map/points.
     if (this.manualAchievements().length) base.push({ id: 'achievements', label: 'Achievements (manual)' });
@@ -1389,6 +1432,55 @@ export class EventDataEditorPage {
   }
 
   // ── doc helpers ────────────────────────────────────────────────────────────
+  // ── Chaos Rift sessions (3 days × 3) ──────────────────────────────────────
+  private static readonly CR_TIMES = ['02:00 UTC', '12:00 UTC', '20:00 UTC'];
+  readonly CR_SESSION_COLS = computed<GridColumn[]>(() => [
+    { key: 'day', label: 'Day', locked: true, width: '70px' },
+    { key: 'time', label: 'Session', locked: true, width: '110px' },
+    { key: 'servers', label: 'Servers (matchup)' },
+    { key: 'result', label: 'Result', type: 'select', options: ['', 'win', 'loss', 'draw'], width: '100px' },
+    { key: 'kingdomPoints', label: 'Kingdom pts', width: '120px' },
+    { key: 'alliancePoints', label: 'Alliance pts', width: '120px' },
+  ]);
+  /** The 9 session rows (day/time fixed), hydrated from the doc. */
+  readonly crSessionRows = computed<GridRow[]>(() => {
+    const cr = this.obj(this.doc()['chaosRift']);
+    const sessions = Array.isArray(cr['sessions']) ? (cr['sessions'] as Doc[]) : [];
+    return Array.from({ length: 9 }, (_, i) => {
+      const day = Math.floor(i / 3) + 1;
+      const si = (i % 3) + 1;
+      const s = sessions.find(x => Number(x['day']) === day && Number(x['sessionIndex']) === si) ?? {};
+      return {
+        day: `Day ${day}`,
+        time: EventDataEditorPage.CR_TIMES[si - 1]!,
+        servers: String(s['servers'] ?? ''),
+        result: String(s['result'] ?? ''),
+        kingdomPoints: s['kingdomPoints'] != null ? String(s['kingdomPoints']) : '',
+        alliancePoints: s['alliancePoints'] != null ? String(s['alliancePoints']) : '',
+      };
+    });
+  });
+  setCrSessionRows(rows: GridRow[]): void {
+    const sessions = rows.map((r, i) => ({
+      day: Math.floor(i / 3) + 1,
+      sessionIndex: (i % 3) + 1,
+      servers: (r['servers'] ?? '').trim(),
+      result: r['result'] ?? '',
+      kingdomPoints: Number((r['kingdomPoints'] ?? '').replace(/[^0-9.]/g, '')) || 0,
+      alliancePoints: Number((r['alliancePoints'] ?? '').replace(/[^0-9.]/g, '')) || 0,
+    }));
+    const cr = this.obj(this.doc()['chaosRift']);
+    this.patch('chaosRift', { ...cr, sessions });
+  }
+  crTotal(key: 'kingdomPointsTotal' | 'alliancePointsTotal'): string {
+    const v = this.obj(this.doc()['chaosRift'])[key];
+    return v == null ? '' : String(v);
+  }
+  setCrTotal(key: 'kingdomPointsTotal' | 'alliancePointsTotal', value: string): void {
+    const cr = this.obj(this.doc()['chaosRift']);
+    this.patch('chaosRift', { ...cr, [key]: Number(value.replace(/[^0-9.]/g, '')) || 0 });
+  }
+
   private obj(v: unknown): Doc {
     return v && typeof v === 'object' && !Array.isArray(v) ? (v as Doc) : {};
   }

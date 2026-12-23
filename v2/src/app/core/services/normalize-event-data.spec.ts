@@ -149,3 +149,45 @@ describe('normalizeEventData', () => {
     expect(withAtk.meta.invasionEnd).toBe('2026-11-06T20:30:00.000Z');
   });
 });
+
+describe('normalizeEventData — Chaos Rift sessions', () => {
+  it('normalizes chaosRift sessions + totals; clamps bad result to ""', () => {
+    const d = normalizeEventData({
+      schemaVersion: 2,
+      eventConfig: { eventStart: '2026-12-02', servers: [] },
+      chaosRift: {
+        kingdomPointsTotal: 1250000,
+        alliancePointsTotal: 480000,
+        sessions: [
+          {
+            day: 1,
+            sessionIndex: 1,
+            servers: '#8 vs #77 vs #24',
+            result: 'win',
+            kingdomPoints: 90000,
+            alliancePoints: 30000,
+          },
+          {
+            day: 2,
+            sessionIndex: 3,
+            servers: '#8 vs #12',
+            result: 'bogus',
+            kingdomPoints: 50000,
+            alliancePoints: 20000,
+          },
+        ],
+      },
+    });
+    expect(d.chaosRift?.kingdomPointsTotal).toBe(1250000);
+    expect(d.chaosRift?.alliancePointsTotal).toBe(480000);
+    expect(d.chaosRift?.sessions).toHaveLength(2);
+    expect(d.chaosRift?.sessions[0].result).toBe('win');
+    expect(d.chaosRift?.sessions[0].servers).toBe('#8 vs #77 vs #24');
+    expect(d.chaosRift?.sessions[1].result).toBe(''); // 'bogus' clamped
+  });
+
+  it('leaves chaosRift undefined when there is nothing to track', () => {
+    const d = normalizeEventData({ schemaVersion: 2, eventConfig: { eventStart: '2026-12-02', servers: [] } });
+    expect(d.chaosRift).toBeUndefined();
+  });
+});

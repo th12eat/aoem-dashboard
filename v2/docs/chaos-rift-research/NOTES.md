@@ -64,6 +64,34 @@ Smaller gather-mob:
 - **Storm Wolf** — Archers 200,000; +750 Personal Points, +375 Chaos Echo (a gathering target, not a contest objective).
 So: Contest Points host a timed Faction-Monster contest; "join" tickles points/echo per second, winning the contest grants the lump Kingdom+Personal+Echo rewards. 4 spawn every 10 min; must be beaten before the countdown or the contest is lost.
 
+## Resonance (upgrades) — from resonance screenshots 2026-12-23
+"CHAOS RIFT → ATTRIBUTE OVERVIEW": a constellation of named STAR nodes, each
+upgradable with Chaos Echoes (0/N Resonance Strength) granting attribute boosts.
+Overview totals seen: All Unit Types' Attack/Defense/Health +25%, Damage +0%,
+Strategy Damage, Might Damage. Node examples (name · strength · boosts · cost):
+- **Altair** 0/4 · Damage +0→+0.8%, Health +4→+10% · 1,600
+- **Dubhe** 0/5 · Attack +5→+13%, Defense +5→+13% · 5,000
+- **Sirius** 0/4 · Attack +8→+20%, Defense +8→+20% · 1,600
+- **Aldebaran** 0/5 · Damage +0→+0.8%, Defense +12→+30% · 4,800
+- **Arcturus** 0/5 · Might Damage +0→+2%, Health +6→+15% · 4,800
+(Named after real stars. Spend Chaos Echoes earned in battle to strengthen
+Resonance → permanent-for-the-event attribute buffs.)
+
+## Achievements — "Chaos Quests" (Event Center → Chaos Rift), PERSONAL + KINGDOM tabs
+Examples (name · requirement · target):
+- Essence of Dew II/III — earn 4K/8K personal pts by gathering Alchemy Pools
+- Rising Fortune III — 8K personal pts by picking up Stellar Gifts
+- Against Storms I — 750 personal pts by defeating the Storm Wolf
+- Oath of the Relic I/II — 6K/15K pts by participating in the Relic Contest
+- Domination III/IV — total 180K/360K personal points
+- Stand Together I/II/III — invite N friends from other kingdoms to assist
+(Confirms point sources: Alchemy Pools, Stellar Gifts, Storm Wolf, Relic Contest,
+and friend-invites. Achievements stay part of this KvK.)
+
+## NOTE: no battlefield map in the resonance/achievements folder
+The "better map" expected there wasn't present (all 26 were resonance/quests).
+Current map asset = crop of map_uncropped.png (Map Details panel removed).
+
 ## Other mechanics (from rules text)
 - Formidable foes from the past, Buildings once fought over, and lost Relics appear at random.
 - Resonance across spacetime provides powerful support.

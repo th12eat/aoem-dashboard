@@ -160,7 +160,7 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
     // ───────────────────────────── BATTLEFIELD (map + contest objectives) ─────
     {
       id: 'map',
-      labelKey: 'chaosrift.tabs.map',
+      labelKey: 'chaosrift.tabs.battlefield',
       widgets: [
         {
           kind: 'richText',
@@ -209,22 +209,54 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
       ],
     },
 
-    // ───────────────────────────── SCOUTING ─────────────────────────────
+    // ───────────────────────────── SESSIONS (3 days × 3) + our totals ─────────
+    // No scouting for CR — this event is light on intel. We track our OWN
+    // Kingdom/Alliance points + the 3×3 battlefield sessions instead.
     {
-      id: 'research',
-      labelKey: 'chaosrift.tabs.research',
+      id: 'sessions',
+      labelKey: 'chaosrift.tabs.sessions',
       widgets: [
         {
-          kind: 'scoutingGrid',
-          bind: 'research',
-          titleKey: 'chaosrift.research.alliances',
-          options: { show: 'alliances' },
+          kind: 'chaosRiftSessions',
+          bind: 'chaosRift',
+          titleKey: 'chaosrift.sessions.title',
+          options: { intro: 'chaosrift.sessions.intro' },
+        },
+      ],
+    },
+
+    // ───────────────────────────── RESONANCE (upgrades) ─────────────────────────
+    {
+      id: 'resonance',
+      labelKey: 'chaosrift.tabs.resonance',
+      widgets: [
+        {
+          kind: 'richText',
+          titleKey: 'chaosrift.resonance.title',
+          options: { paragraphKeys: ['chaosrift.resonance.intro'] },
         },
         {
-          kind: 'scoutingGrid',
-          bind: 'research',
-          titleKey: 'chaosrift.research.players',
-          options: { show: 'players' },
+          kind: 'specTable',
+          titleKey: 'chaosrift.resonance.title',
+          options: {
+            intro:
+              'Resonance nodes (named stars) — strengthen with Chaos Echoes for event-wide attribute boosts. Values show current → max. Prioritise the biggest Attack/Defense gains.',
+            columns: [
+              { header: 'Node' },
+              { header: 'Boost (→ max)', color: '#2fd27a' },
+              { header: 'Strength' },
+              { header: 'Echo cost', align: 'right' },
+            ],
+            rows: [
+              ['Sirius', 'Attack +8→20% · Defense +8→20%', '0/4', '1,600'],
+              ['Dubhe', 'Attack +5→13% · Defense +5→13%', '0/5', '5,000'],
+              ['Aldebaran', 'Defense +12→30% · Damage +0→0.8%', '0/5', '4,800'],
+              ['Arcturus', 'Health +6→15% · Might Dmg +0→2%', '0/5', '4,800'],
+              ['Altair', 'Health +4→10% · Damage +0→0.8%', '0/4', '1,600'],
+            ],
+            footnote:
+              'Attribute Overview tops out around +25% Attack/Defense/Health across all nodes. Node names/costs transcribed from in-game; confirm as you upgrade.',
+          },
         },
       ],
     },
@@ -258,9 +290,30 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
               ['Stellar Gift pickup', '1.08K echoes + 2.16K pts', 'Spawns on the battlefield; grab them on the move.'],
               ['Storm Wolf (gather)', '+750 pts + 375 echo', 'Smaller gather mob (200K archers).'],
               ['Alchemy Pools', 'echoes + points', 'Gather in-battlefield resource.'],
+              ['Relic Contest', 'points', 'Participate in / escort the Relic.'],
               ['PvP eliminations', 'merits + points', 'Fight rival Kingdoms — no troop loss this event.'],
               ['Merits (total cap)', '600,000', 'Maximum from battles over the whole event.'],
             ],
+          },
+        },
+        {
+          kind: 'specTable',
+          titleKey: 'chaosrift.achievements.title',
+          anchor: 'chaos-quests',
+          options: {
+            intro:
+              'Chaos Quests (Event Center → Chaos Rift) — Personal + Kingdom tiers. Point milestones that reward Chaos Echoes + items. A sampling:',
+            columns: [{ header: 'Quest' }, { header: 'Do' }, { header: 'Target', align: 'right', color: '#2fd27a' }],
+            rows: [
+              ['Essence of Dew II / III', 'Earn personal pts gathering Alchemy Pools', '4K / 8K'],
+              ['Rising Fortune III', 'Earn personal pts picking up Stellar Gifts', '8K'],
+              ['Against Storms I', 'Earn personal pts defeating the Storm Wolf', '750'],
+              ['Oath of the Relic I / II', 'Earn personal pts in the Relic Contest', '6K / 15K'],
+              ['Domination III / IV', 'Total personal points earned', '180K / 360K'],
+              ['Stand Together I–III', 'Invite friends from other kingdoms to assist', '1 / 2 / 3'],
+            ],
+            footnote:
+              'Achievements remain part of this KvK. Targets transcribed from in-game; confirm in the Event Center.',
           },
         },
       ],

@@ -369,6 +369,25 @@
     grid-template-columns: 1fr;
   }
 }
+.de-crtotals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.de-crtotals label {
+  display: grid;
+  gap: 4px;
+}
+.de-crtotals label span {
+  font-size: var(--fs-micro);
+  color: var(--text-muted);
+}
+@media (max-width: 640px) {
+  .de-crtotals {
+    grid-template-columns: 1fr;
+  }
+}
 .de-bscore-col {
   border: 1px solid var(--border);
   border-radius: 10px;

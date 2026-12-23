@@ -236,6 +236,29 @@ export interface AttackDefenseData {
   defense: InvasionPhase;
 }
 
+/** One Chaos Rift battlefield session — 3 days × 3 fixed daily times (02/12/20
+ * UTC). An admin records, per session: which servers were matched, our result,
+ * and the Kingdom + Alliance points we scored. `day` (1–3) + `sessionIndex`
+ * (1–3) identify the slot; time is derived from sessionIndex. */
+export interface ChaosRiftSession {
+  day: number; // 1–3 (contest days)
+  sessionIndex: number; // 1–3 (02:00 / 12:00 / 20:00)
+  servers: string; // verbatim matchup, e.g. "#8 vs #77 vs #24"
+  result: 'win' | 'loss' | 'draw' | '';
+  kingdomPoints: number;
+  alliancePoints: number;
+}
+
+/** Chaos Rift session tracking — the 3×3 battlefield sessions + our running
+ * Kingdom/Alliance totals. Undefined when the event isn't Chaos Rift. */
+export interface ChaosRiftData {
+  sessions: ChaosRiftSession[];
+  /** Our Kingdom's running total (verbatim units — points, not billions). */
+  kingdomPointsTotal: number;
+  /** Our alliance's running total. */
+  alliancePointsTotal: number;
+}
+
 export interface PrepData {
   stages: PrepStage[];
   /** Our running total across all stages (billions). */
@@ -268,6 +291,9 @@ export interface EventData {
   /** Behemoth Attack-Defense invasion windows (coord/date/time per phase).
    * Undefined when the event has none / not yet set. */
   atkDef?: AttackDefenseData;
+  /** Chaos Rift 3×3 session tracking + our Kingdom/Alliance totals. Undefined
+   * when the event isn't Chaos Rift. */
+  chaosRift?: ChaosRiftData;
   diplomacy: DiplomacyRow[];
   research: ResearchData;
   serverTiers: TierMatrix;
@@ -293,8 +319,16 @@ export interface EventData {
     /** Dual-map blobs from the DB (event_map_state). Legacy fields above track
      * the LIVE doc so the economy tables are unaffected; these carry each full
      * map. `plan` is undefined when no plan row has been saved yet. */
-    live?: { state: Record<string, unknown>; routes: { actual: unknown[]; planned: unknown[] }; strongholds: unknown[] };
-    plan?: { state: Record<string, unknown>; routes: { actual: unknown[]; planned: unknown[] }; strongholds: unknown[] };
+    live?: {
+      state: Record<string, unknown>;
+      routes: { actual: unknown[]; planned: unknown[] };
+      strongholds: unknown[];
+    };
+    plan?: {
+      state: Record<string, unknown>;
+      routes: { actual: unknown[]; planned: unknown[] };
+      strongholds: unknown[];
+    };
   };
   /** alliance tag → server name, derived from ourAlliances + scouting rosters.
    * Lets the map colour opponent-held nodes by their server corner. */

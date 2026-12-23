@@ -41,7 +41,8 @@ export type WidgetKind =
   | 'behemothCurrent'
   | 'behemothCalc'
   | 'behemothBattlefield'
-  | 'bulletList';
+  | 'bulletList'
+  | 'chaosRiftSessions';
 
 /** Where a dashboard's data comes from. The DataSource seam branches on `kind`
  * so swapping static→Supabase is a config change, not a component change.
@@ -50,9 +51,7 @@ export type WidgetKind =
  * current (or a dated) occurrence of that event type from the `events` table,
  * reads its `event_data` doc, and falls back to the committed static JSON when
  * no DB row exists yet. `date` (YYYY-MM-DD) targets a past occurrence. */
-export type DataSourceRef =
-  | { kind: 'static'; slug: string }
-  | { kind: 'supabase'; typeSlug: string; date?: string };
+export type DataSourceRef = { kind: 'static'; slug: string } | { kind: 'supabase'; typeSlug: string; date?: string };
 
 /** A single widget instance within a tab. */
 export interface WidgetConfig {
@@ -308,4 +307,5 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   'behemothCalc',
   'behemothBattlefield',
   'bulletList',
+  'chaosRiftSessions',
 ] as const;
