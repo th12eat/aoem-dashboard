@@ -8,7 +8,7 @@
  * (−1 because the start date IS day 1, inclusive).
  */
 
-export type KvkType = 'stormlands' | 'desolate' | 'tme' | 'behemoth' | 'primordial';
+export type KvkType = 'stormlands' | 'desolate' | 'tme' | 'behemoth' | 'primordial' | 'chaos-rift';
 
 /** Event length in days (sum of Catherine's stage `days`, groups flattened). */
 const EVENT_DAYS: Record<KvkType, number> = {
@@ -22,18 +22,32 @@ const EVENT_DAYS: Record<KvkType, number> = {
   behemoth: 6,
   // PC: mm1 + battle3 + select1 + showdown1 + recovery1 = 7
   primordial: 7,
+  // CR: preview 2 + contest 3 = 5 (1v1v1 Rift Battlefield)
+  'chaos-rift': 5,
 };
 
-/** Kingdoms (servers) per type: 4-kingdom land/royale vs 2-kingdom head-to-head. */
-const KINGDOMS: Record<KvkType, 2 | 4> = {
+/** Kingdoms (servers) per type: 4-kingdom land/royale, 3-kingdom (CR 1v1v1),
+ * or 2-kingdom head-to-head. */
+const KINGDOMS: Record<KvkType, 2 | 3 | 4> = {
   stormlands: 4,
   desolate: 4,
   primordial: 4,
   tme: 2,
   behemoth: 2,
+  'chaos-rift': 3,
 };
 
-const RECOVERY_DAYS = 2;
+/** Flat post-event recovery window per type (most KvKs return ~65% troops over
+ * 2 days). CR has NO recovery window (no-unit-loss event), so its end date is
+ * just the last event day. */
+const RECOVERY_DAYS: Record<KvkType, number> = {
+  stormlands: 2,
+  desolate: 2,
+  tme: 2,
+  behemoth: 2,
+  primordial: 2,
+  'chaos-rift': 0,
+};
 
 export function isKvkType(slug: string): slug is KvkType {
   return slug in EVENT_DAYS;
@@ -44,12 +58,12 @@ export function eventLengthDays(type: string): number {
   return isKvkType(type) ? EVENT_DAYS[type] : 0;
 }
 
-/** Number of kingdoms (2 or 4) for a type; defaults to 4. */
-export function kingdomCount(type: string): 2 | 4 {
+/** Number of kingdoms (2/3/4) for a type; defaults to 4. */
+export function kingdomCount(type: string): 2 | 3 | 4 {
   return isKvkType(type) ? KINGDOMS[type] : 4;
 }
 
-/** Derived end date (YYYY-MM-DD) = start + event length + 2-day recovery.
+/** Derived end date (YYYY-MM-DD) = start + event length + per-type recovery.
  * Returns '' when start is blank or the type is unknown. Pure date math in UTC
  * to avoid timezone drift on the bare date string. */
 export function deriveEndDate(type: string, startDate: string): string {
@@ -57,7 +71,8 @@ export function deriveEndDate(type: string, startDate: string): string {
   if (!len || !startDate) return '';
   const ms = Date.parse(`${startDate}T00:00:00Z`);
   if (!Number.isFinite(ms)) return '';
+  const recovery = isKvkType(type) ? RECOVERY_DAYS[type] : 2;
   // start IS day 1 → add (len − 1) event days, then the recovery window.
-  const end = new Date(ms + (len - 1 + RECOVERY_DAYS) * 86400000);
+  const end = new Date(ms + (len - 1 + recovery) * 86400000);
   return end.toISOString().slice(0, 10);
 }

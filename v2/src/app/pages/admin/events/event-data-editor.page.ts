@@ -20,9 +20,18 @@ import type { AllianceHoldings } from '@shared/models/map.model';
 import type { Kingdom } from '@shared/models/event-data.model';
 import { EditableGridComponent, type GridColumn, type GridRow } from './sections/editable-grid.component';
 import { MapEditorPage } from '../map-editor/map-editor.page';
-import { IcInvasionMapComponent, type IcAlliance, type IcTool } from '@shared/components/ic-invasion-map/ic-invasion-map.component';
+import {
+  IcInvasionMapComponent,
+  type IcAlliance,
+  type IcTool,
+} from '@shared/components/ic-invasion-map/ic-invasion-map.component';
 import { ImportInfoComponent, type ImportColumn } from '@shared/components/import-info/import-info.component';
-import { emptyInvasionPlan, invasionAllianceColor, type InvasionPlan, type InvasionSide } from '@shared/models/invasion-plan.model';
+import {
+  emptyInvasionPlan,
+  invasionAllianceColor,
+  type InvasionPlan,
+  type InvasionSide,
+} from '@shared/models/invasion-plan.model';
 import { IMPERIAL_CITY_GEOMETRY } from '../../../configs/imperial-city.geo';
 import { blessStepTree, blessSetNode } from '@shared/models/behemoth-blessings';
 
@@ -67,7 +76,9 @@ interface SetupServer {
         {{ saving() ? 'Saving…' : '☁ Save' }}
       </button>
     </div>
-    @if (saveMsg()) { <p class="de-msg" [class.err]="saveErr()">{{ saveMsg() }}</p> }
+    @if (saveMsg()) {
+      <p class="de-msg" [class.err]="saveErr()">{{ saveMsg() }}</p>
+    }
     @if (draftBanner()) {
       <div class="de-draft">
         <span class="de-draft-text">
@@ -92,7 +103,9 @@ interface SetupServer {
           @for (s of sections(); track s.id) {
             <button type="button" [class.on]="active() === s.id" (click)="active.set(s.id)">
               {{ s.label }}
-              @if (s.missingKey && missing(s.missingKey)) { <span class="de-warn-dot" title="No data yet">⚠</span> }
+              @if (s.missingKey && missing(s.missingKey)) {
+                <span class="de-warn-dot" title="No data yet">⚠</span>
+              }
             </button>
           }
         </nav>
@@ -102,13 +115,27 @@ interface SetupServer {
             @case ('eventConfig') {
               <h3>Event setup</h3>
               <div class="de-form">
-                <label><span>Matchmaking start date</span><input type="date" [value]="ec('eventStart')" (input)="setStart($any($event.target).value)" /></label>
-                <label><span>End date (incl. recovery · derived)</span><input type="date" [value]="ec('eventEnd')" disabled /></label>
-                <label><span>Fight time (default 19:00 UTC)</span><input [value]="ec('zeusTime')" (input)="setEc('zeusTime', $any($event.target).value)" placeholder="19:00 UTC" /></label>
+                <label
+                  ><span>Matchmaking start date</span
+                  ><input type="date" [value]="ec('eventStart')" (input)="setStart($any($event.target).value)"
+                /></label>
+                <label
+                  ><span>End date (incl. recovery · derived)</span><input type="date" [value]="ec('eventEnd')" disabled
+                /></label>
+                <label
+                  ><span>Fight time (default 19:00 UTC)</span
+                  ><input
+                    [value]="ec('zeusTime')"
+                    (input)="setEc('zeusTime', $any($event.target).value)"
+                    placeholder="19:00 UTC"
+                /></label>
                 @if (isBehemoth()) {
                   <label>
                     <span>Trial of Scion starts on</span>
-                    <select [value]="ec('scionStart') || 'us'" (change)="setEc('scionStart', $any($event.target).value)">
+                    <select
+                      [value]="ec('scionStart') || 'us'"
+                      (change)="setEc('scionStart', $any($event.target).value)"
+                    >
                       <option value="us">Our server (default)</option>
                       <option value="them">Enemy server</option>
                     </select>
@@ -116,13 +143,30 @@ interface SetupServer {
                 }
               </div>
               @if (isBehemoth()) {
-                <p class="de-hint">Scion windows alternate servers each slot; this sets which server the <strong>first</strong> window is on (the game tends to start on the lowest server #, usually us).</p>
+                <p class="de-hint">
+                  Scion windows alternate servers each slot; this sets which server the <strong>first</strong> window is
+                  on (the game tends to start on the lowest server #, usually us).
+                </p>
               }
               <h4>Kingdoms ({{ kCount() }} servers)</h4>
-              @if (!isDuel()) {
-                <p class="de-hint">Enter each server's number (e.g. <code>8</code>), its map corner, and that server's alliance tags (comma-separated). Colour is fixed by corner.</p>
+              @if (!isDuel() && !noCorners()) {
+                <p class="de-hint">
+                  Enter each server's number (e.g. <code>8</code>), its map corner, and that server's alliance tags
+                  (comma-separated). Colour is fixed by corner.
+                </p>
+              } @else if (noCorners()) {
+                <p class="de-hint">
+                  1v1v1 — enter the <strong>3</strong> kingdoms' server numbers and alliance tags (comma-separated). No
+                  fixed corners on the Rift Battlefield.
+                </p>
               }
-              <app-editable-grid [columns]="SETUP_COLS()" [rows]="setupRows()" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setSetupRows($event)" />
+              <app-editable-grid
+                [columns]="SETUP_COLS()"
+                [rows]="setupRows()"
+                [fixedRows]="kCount()"
+                [hideMove]="true"
+                (rowsChange)="setSetupRows($event)"
+              />
             }
             @case ('map') {
               <app-map-editor [slug]="slug()" [eventId]="occId()" [doc]="doc()" />
@@ -130,48 +174,84 @@ interface SetupServer {
             @case ('invasionPlan') {
               <h3>Invasion plan — Imperial City</h3>
               <p class="de-hint">
-                Draw the battle plan. Our half is <strong>blue</strong>, the enemy's <strong>red</strong> — this flips with the
-                attack/defence side. Pick a tool, pick an alliance, then act on the map:
-                place a <strong>Rally</strong> 🚩, <strong>Tower</strong> 🗼, or <strong>Siege</strong> 💥 manager (click), draw their march line with
-                <strong>Arrow</strong> (drag from a leader to a node or open point — a march on the Imperial City auto-routes
-                through the nearest gate), drop a <strong>Hazard</strong> ⚠️, or paint a <strong>Teleport</strong> quarter of our
-                tile. <strong>Erase</strong> removes a leader (and its line) or a hazard.
+                Draw the battle plan. Our half is <strong>blue</strong>, the enemy's <strong>red</strong> — this flips
+                with the attack/defence side. Pick a tool, pick an alliance, then act on the map: place a
+                <strong>Rally</strong> 🚩, <strong>Tower</strong> 🗼, or <strong>Siege</strong> 💥 manager (click), draw
+                their march line with <strong>Arrow</strong> (drag from a leader to a node or open point — a march on
+                the Imperial City auto-routes through the nearest gate), drop a <strong>Hazard</strong> ⚠️, or paint a
+                <strong>Teleport</strong> quarter of our tile. <strong>Erase</strong> removes a leader (and its line) or
+                a hazard.
               </p>
 
               @if (icAlliances().length === 0) {
-                <p class="de-warn">Add our alliances on <strong>Event setup</strong> first — the plan's markers key off them.</p>
+                <p class="de-warn">
+                  Add our alliances on <strong>Event setup</strong> first — the plan's markers key off them.
+                </p>
               }
 
               <!-- side override -->
               <div class="de-ic-side">
                 <span class="de-ic-k">Side</span>
-                <button type="button" [class.on]="icSide() === 'attack'" (click)="icSetSide('attack')">⚔️ Attack (blue left)</button>
-                <button type="button" [class.on]="icSide() === 'defend'" (click)="icSetSide('defend')">🛡️ Defend (blue right)</button>
-                <button type="button" class="de-ic-auto" (click)="icSetSide(null)" title="Follow the prep leader automatically">Auto (prep)</button>
+                <button type="button" [class.on]="icSide() === 'attack'" (click)="icSetSide('attack')">
+                  ⚔️ Attack (blue left)
+                </button>
+                <button type="button" [class.on]="icSide() === 'defend'" (click)="icSetSide('defend')">
+                  🛡️ Defend (blue right)
+                </button>
+                <button
+                  type="button"
+                  class="de-ic-auto"
+                  (click)="icSetSide(null)"
+                  title="Follow the prep leader automatically"
+                >
+                  Auto (prep)
+                </button>
               </div>
 
               <!-- tool palette -->
               <div class="de-ic-tools">
                 <button type="button" [class.on]="icTool() === 'none'" (click)="icPickTool('none')">🖐 View</button>
-                <button type="button" [class.on]="icTool() === 'rally'" (click)="icPickTool('rally')">🚩 Rally Manager</button>
-                <button type="button" [class.on]="icTool() === 'tower'" (click)="icPickTool('tower')">🗼 Tower Manager</button>
+                <button type="button" [class.on]="icTool() === 'rally'" (click)="icPickTool('rally')">
+                  🚩 Rally Manager
+                </button>
+                <button type="button" [class.on]="icTool() === 'tower'" (click)="icPickTool('tower')">
+                  🗼 Tower Manager
+                </button>
                 <!-- Siege is a DEFENSE-only tool — hidden when we're attacking. -->
                 @if (icSide() === 'defend') {
-                  <button type="button" [class.on]="icTool() === 'siege'" (click)="icPickTool('siege')">💥 Siege Manager</button>
+                  <button type="button" [class.on]="icTool() === 'siege'" (click)="icPickTool('siege')">
+                    💥 Siege Manager
+                  </button>
                 }
                 <button type="button" [class.on]="icTool() === 'arrow'" (click)="icPickTool('arrow')">➴ Arrow</button>
-                <button type="button" [class.on]="icTool() === 'hazard'" (click)="icPickTool('hazard')">⚠️ Hazard</button>
-                <button type="button" [class.on]="icTool() === 'teleport'" (click)="icPickTool('teleport')">📍 Teleport</button>
+                <button type="button" [class.on]="icTool() === 'hazard'" (click)="icPickTool('hazard')">
+                  ⚠️ Hazard
+                </button>
+                <button type="button" [class.on]="icTool() === 'teleport'" (click)="icPickTool('teleport')">
+                  📍 Teleport
+                </button>
                 <button type="button" [class.on]="icTool() === 'erase'" (click)="icPickTool('erase')">⌫ Erase</button>
                 <button type="button" class="de-ic-clear" (click)="icClearPlan()">Clear all</button>
               </div>
 
               <!-- armed alliance (for place/arrow/teleport) -->
-              @if (icTool() === 'rally' || icTool() === 'siege' || icTool() === 'tower' || icTool() === 'arrow' || icTool() === 'teleport') {
+              @if (
+                icTool() === 'rally' ||
+                icTool() === 'siege' ||
+                icTool() === 'tower' ||
+                icTool() === 'arrow' ||
+                icTool() === 'teleport'
+              ) {
                 <div class="de-ic-arm">
                   <span class="de-ic-k">Alliance</span>
                   @for (a of icAlliances(); track a.tag) {
-                    <button type="button" class="de-ic-chip" [class.on]="icArmed() === a.tag" [style.--chip]="a.color" (click)="icArm(a.tag)">
+                    <button
+                      type="button"
+                      class="de-ic-chip"
+                      [class.on]="icArmed() === a.tag"
+                      [style.--chip]="a.color"
+                      (click)="icArm(a.tag)"
+                    >
                       <span class="de-ic-sw" [style.background]="a.color"></span>{{ a.tag }}
                     </button>
                   }
@@ -191,7 +271,10 @@ interface SetupServer {
               <!-- Tower assignments (feeds the PvE Guide's Tower Assignments). -->
               @if (icAlliances().length) {
                 <h4>Tower assignments</h4>
-                <p class="de-hint">Toggle each alliance's Sacred Tower(s) — an alliance can hold more than one. Shown on the PvE Guide tab.</p>
+                <p class="de-hint">
+                  Toggle each alliance's Sacred Tower(s) — an alliance can hold more than one. Shown on the PvE Guide
+                  tab.
+                </p>
                 <div class="de-ic-towers">
                   @for (a of icAlliances(); track a.tag) {
                     <div class="de-ic-tower">
@@ -226,7 +309,9 @@ interface SetupServer {
               <div class="de-bless">
                 @for (side of ['us', 'them']; track side) {
                   <div class="de-bless-col">
-                    <h4 [style.color]="side === 'us' ? '#5b8def' : '#f87171'">{{ side === 'us' ? 'Us (Era #008)' : 'Opponent' }}</h4>
+                    <h4 [style.color]="side === 'us' ? '#5b8def' : '#f87171'">
+                      {{ side === 'us' ? 'Us (Era #008)' : 'Opponent' }}
+                    </h4>
                     <div class="de-bracket">
                       @for (step of BLESS_TREE; track $index; let i = $index) {
                         @if (i > 0) {
@@ -279,26 +364,51 @@ interface SetupServer {
                     <h4 [style.color]="ph === 'attack' ? '#5b8def' : '#f87171'">
                       {{ ph === 'attack' ? 'Attack — we invade #077' : 'Defense — #077 invades #008' }}
                     </h4>
-                    <label><span>Coordinate</span>
-                      <input type="text" placeholder="e.g. 512, 640" [value]="atkDef($any(ph), 'coord')" (input)="setAtkDef($any(ph), 'coord', $any($event.target).value)" />
+                    <label
+                      ><span>Coordinate</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. 512, 640"
+                        [value]="atkDef($any(ph), 'coord')"
+                        (input)="setAtkDef($any(ph), 'coord', $any($event.target).value)"
+                      />
                     </label>
-                    <label><span>Date</span>
-                      <input type="date" [value]="atkDef($any(ph), 'date')" (input)="setAtkDef($any(ph), 'date', $any($event.target).value)" />
+                    <label
+                      ><span>Date</span>
+                      <input
+                        type="date"
+                        [value]="atkDef($any(ph), 'date')"
+                        (input)="setAtkDef($any(ph), 'date', $any($event.target).value)"
+                      />
                     </label>
-                    <label><span>Time window</span>
-                      <input type="text" placeholder="e.g. 19:00–20:30 UTC" [value]="atkDef($any(ph), 'time')" (input)="setAtkDef($any(ph), 'time', $any($event.target).value)" />
+                    <label
+                      ><span>Time window</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. 19:00–20:30 UTC"
+                        [value]="atkDef($any(ph), 'time')"
+                        (input)="setAtkDef($any(ph), 'time', $any($event.target).value)"
+                      />
                     </label>
                     <div class="de-shot">
-                      <span class="de-shot-lbl">Spawn screenshot <em>(live only — removed when the event completes)</em></span>
+                      <span class="de-shot-lbl"
+                        >Spawn screenshot <em>(live only — removed when the event completes)</em></span
+                      >
                       @if (atkDef($any(ph), 'screenshot'); as url) {
                         <img class="de-shot-thumb" [src]="url" alt="Spawn screenshot preview" />
                         <div class="de-shot-btns">
-                          <label class="de-shot-btn">Replace<input type="file" accept="image/*" hidden (change)="uploadSpawn($any(ph), $event)" /></label>
+                          <label class="de-shot-btn"
+                            >Replace<input type="file" accept="image/*" hidden (change)="uploadSpawn($any(ph), $event)"
+                          /></label>
                           <button type="button" class="de-shot-btn del" (click)="removeSpawn($any(ph))">Remove</button>
                         </div>
                       } @else {
                         <label class="de-shot-btn">
-                          @if (spawnBusy() === ph) { Uploading… } @else { ⬆ Upload image }
+                          @if (spawnBusy() === ph) {
+                            Uploading…
+                          } @else {
+                            ⬆ Upload image
+                          }
                           <input type="file" accept="image/*" hidden (change)="uploadSpawn($any(ph), $event)" />
                         </label>
                       }
@@ -318,31 +428,59 @@ interface SetupServer {
                 <div class="de-bscore">
                   <div class="de-bscore-col us">
                     <h4>Our Behemoth · {{ ourScoreLabel() }}</h4>
-                    <label><span>Behemoth Points</span>
-                      <input type="text" placeholder="e.g. 35B" [value]="bScore('us')" (input)="setBScore('us', $any($event.target).value)" />
+                    <label
+                      ><span>Behemoth Points</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. 35B"
+                        [value]="bScore('us')"
+                        (input)="setBScore('us', $any($event.target).value)"
+                      />
                     </label>
-                    <label><span>Bloodline Purity</span>
-                      <input type="text" placeholder="e.g. 382,673" [value]="bPurity('us')" (input)="setBPurity('us', $any($event.target).value)" />
+                    <label
+                      ><span>Bloodline Purity</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. 382,673"
+                        [value]="bPurity('us')"
+                        (input)="setBPurity('us', $any($event.target).value)"
+                      />
                     </label>
                   </div>
                   <div class="de-bscore-col them">
                     <h4>Enemy Behemoth · {{ oppScoreLabel() }}</h4>
-                    <label><span>Behemoth Points</span>
-                      <input type="text" placeholder="e.g. 63.9B" [value]="bScore('them')" (input)="setBScore('them', $any($event.target).value)" />
+                    <label
+                      ><span>Behemoth Points</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. 63.9B"
+                        [value]="bScore('them')"
+                        (input)="setBScore('them', $any($event.target).value)"
+                      />
                     </label>
-                    <label><span>Bloodline Purity</span>
-                      <input type="text" placeholder="e.g. 409,813" [value]="bPurity('them')" (input)="setBPurity('them', $any($event.target).value)" />
+                    <label
+                      ><span>Bloodline Purity</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. 409,813"
+                        [value]="bPurity('them')"
+                        (input)="setBPurity('them', $any($event.target).value)"
+                      />
                     </label>
                   </div>
                 </div>
               } @else if (isPrep()) {
                 <h3>Stage points</h3>
-                <p class="de-hint">Per-stage prep totals (billions). Values are locked — use the reconciler below, which keeps them summing to the grand total. Toggle manual edit to override a cell.</p>
+                <p class="de-hint">
+                  Per-stage prep totals (billions). Values are locked — use the reconciler below, which keeps them
+                  summing to the grand total. Toggle manual edit to override a cell.
+                </p>
 
                 <!-- reconcile calculator -->
                 <div class="de-calc">
                   <div class="de-calc-row">
-                    <label><span>Current stage</span>
+                    <label
+                      ><span>Current stage</span>
                       <select [value]="calcStage()" (change)="calcStage.set(+$any($event.target).value)">
                         @for (st of prepStageList(); track $index; let i = $index) {
                           <option [value]="i">{{ i + 1 }} · {{ st.label }}</option>
@@ -350,57 +488,149 @@ interface SetupServer {
                       </select>
                     </label>
                     @if (!calcIsInvasion()) {
-                      <label><span class="de-us">This stage — Us (B)</span><input type="text" inputmode="decimal" placeholder="e.g. 3.98 or 3.98B" [value]="calcOursStage()" (input)="calcOursStage.set($any($event.target).value)" /></label>
+                      <label
+                        ><span class="de-us">This stage — Us (B)</span
+                        ><input
+                          type="text"
+                          inputmode="decimal"
+                          placeholder="e.g. 3.98 or 3.98B"
+                          [value]="calcOursStage()"
+                          (input)="calcOursStage.set($any($event.target).value)"
+                      /></label>
                     }
-                    <label><span class="de-us">{{ calcIsInvasion() ? 'Final total — Us (B)' : 'Grand total — Us (B)' }}</span><input type="text" inputmode="decimal" placeholder="e.g. 63.9 or 63.9B" [value]="calcOursTotal()" (input)="calcOursTotal.set($any($event.target).value)" /></label>
+                    <label
+                      ><span class="de-us">{{
+                        calcIsInvasion() ? 'Final total — Us (B)' : 'Grand total — Us (B)'
+                      }}</span
+                      ><input
+                        type="text"
+                        inputmode="decimal"
+                        placeholder="e.g. 63.9 or 63.9B"
+                        [value]="calcOursTotal()"
+                        (input)="calcOursTotal.set($any($event.target).value)"
+                    /></label>
                     @if (!calcIsInvasion()) {
-                      <label><span class="de-opp">This stage — Opp (B)</span><input type="text" inputmode="decimal" placeholder="e.g. 3.98 or 3.98B" [value]="calcOppStage()" (input)="calcOppStage.set($any($event.target).value)" /></label>
+                      <label
+                        ><span class="de-opp">This stage — Opp (B)</span
+                        ><input
+                          type="text"
+                          inputmode="decimal"
+                          placeholder="e.g. 3.98 or 3.98B"
+                          [value]="calcOppStage()"
+                          (input)="calcOppStage.set($any($event.target).value)"
+                      /></label>
                     }
-                    <label><span class="de-opp">{{ calcIsInvasion() ? 'Final total — Opp (B)' : 'Grand total — Opp (B)' }}</span><input type="text" inputmode="decimal" placeholder="e.g. 63.9 or 63.9B" [value]="calcOppTotal()" (input)="calcOppTotal.set($any($event.target).value)" /></label>
+                    <label
+                      ><span class="de-opp">{{
+                        calcIsInvasion() ? 'Final total — Opp (B)' : 'Grand total — Opp (B)'
+                      }}</span
+                      ><input
+                        type="text"
+                        inputmode="decimal"
+                        placeholder="e.g. 63.9 or 63.9B"
+                        [value]="calcOppTotal()"
+                        (input)="calcOppTotal.set($any($event.target).value)"
+                    /></label>
                     <button type="button" class="de-calc-btn" (click)="reconcileStages()">↻ Reconcile</button>
                   </div>
                   @if (calcIsInvasion()) {
-                    <p class="de-hint">Invasion isn’t entered directly — enter each side’s <strong>final total</strong> and the invasion points are inferred (final − prep sum).</p>
+                    <p class="de-hint">
+                      Invasion isn’t entered directly — enter each side’s <strong>final total</strong> and the invasion
+                      points are inferred (final − prep sum).
+                    </p>
                   }
-                  @if (calcMsg()) { <p class="de-calc-msg" [class.warn]="calcWarn()">{{ calcMsg() }}</p> }
-                  <label class="de-calc-manual"><input type="checkbox" [checked]="stageManual()" (change)="stageManual.set($any($event.target).checked)" /> Allow manual stage edits</label>
+                  @if (calcMsg()) {
+                    <p class="de-calc-msg" [class.warn]="calcWarn()">{{ calcMsg() }}</p>
+                  }
+                  <label class="de-calc-manual"
+                    ><input
+                      type="checkbox"
+                      [checked]="stageManual()"
+                      (change)="stageManual.set($any($event.target).checked)"
+                    />
+                    Allow manual stage edits</label
+                  >
                 </div>
 
-                <app-editable-grid [columns]="stageCols()" [rows]="stageRows()" [fixedRows]="prepStageList().length" [hideMove]="true" (rowsChange)="setStages($event)" />
+                <app-editable-grid
+                  [columns]="stageCols()"
+                  [rows]="stageRows()"
+                  [fixedRows]="prepStageList().length"
+                  [hideMove]="true"
+                  (rowsChange)="setStages($event)"
+                />
               } @else {
                 <h3>Kingdom points &amp; scoreboard</h3>
-                <p class="de-hint">Last updated {{ kpUpdated() || '—' }} (set automatically on Save). Rank is derived from points.</p>
-                <app-editable-grid [columns]="SCOREBOARD_COLS()" [rows]="scoreboardRows()" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setScoreboard($event)" />
+                <p class="de-hint">
+                  Last updated {{ kpUpdated() || '—' }} (set automatically on Save). Rank is derived from points.
+                </p>
+                <app-editable-grid
+                  [columns]="SCOREBOARD_COLS()"
+                  [rows]="scoreboardRows()"
+                  [fixedRows]="kCount()"
+                  [hideMove]="true"
+                  (rowsChange)="setScoreboard($event)"
+                />
               }
             }
             @case ('alliancePoints') {
               <h3>Alliance points</h3>
               @if (isPrep()) {
-                <p class="de-hint">Our alliances (blue) and the opponent's (red). Tags auto-populate from Event Setup; enter points only.</p>
+                <p class="de-hint">
+                  Our alliances (blue) and the opponent's (red). Tags auto-populate from Event Setup; enter points only.
+                </p>
               }
-              <app-editable-grid [columns]="ALLIANCE_PTS_COLS" [rows]="alliancePtsRows()" [fixedRows]="alliancePtsRowCount()" [hideMove]="true" (rowsChange)="setAlliancePts($event)" />
+              <app-editable-grid
+                [columns]="ALLIANCE_PTS_COLS"
+                [rows]="alliancePtsRows()"
+                [fixedRows]="alliancePtsRowCount()"
+                [hideMove]="true"
+                (rowsChange)="setAlliancePts($event)"
+              />
             }
             @case ('diplomacy') {
               <h3>Diplomacy / Rules of Engagement</h3>
-              <p class="de-hint">One row per opponent server (from Event Setup). Set the <strong>relation</strong> and tick each <strong>front</strong> we fight on — the dashboard ROE table derives each server's stance (Ally / Neutral / Cautious / Aggressive / Hostile) from the fronts. Ally fights no fronts; Hostile fights all.</p>
-              <app-editable-grid [columns]="diplomacyCols()" [rows]="diplomacyRows()" [fixedRows]="oppCount()" [hideMove]="true" (rowsChange)="setDiplomacy($event)" />
+              <p class="de-hint">
+                One row per opponent server (from Event Setup). Set the <strong>relation</strong> and tick each
+                <strong>front</strong> we fight on — the dashboard ROE table derives each server's stance (Ally /
+                Neutral / Cautious / Aggressive / Hostile) from the fronts. Ally fights no fronts; Hostile fights all.
+              </p>
+              <app-editable-grid
+                [columns]="diplomacyCols()"
+                [rows]="diplomacyRows()"
+                [fixedRows]="oppCount()"
+                [hideMove]="true"
+                (rowsChange)="setDiplomacy($event)"
+              />
             }
             @case ('scouting') {
               <h3>Scouting</h3>
-              <p class="de-hint">Enter each server's Stellar Dynasty rank, top-4 alliances and top-15 players. For bulk entry, import a scouting CSV below — it fills every server's alliance &amp; player tables at once (blank cells keep what's already there).</p>
+              <p class="de-hint">
+                Enter each server's Stellar Dynasty rank, top-4 alliances and top-15 players. For bulk entry, import a
+                scouting CSV below — it fills every server's alliance &amp; player tables at once (blank cells keep
+                what's already there).
+              </p>
               <div class="de-scout-import">
                 <label class="de-ghost de-upload" title="Import a scouting CSV (alliances + players, all servers)">
                   ⬆ Import scouting CSV
                   <input type="file" accept=".csv,text/csv" (change)="importScoutingCsv($event)" hidden />
                 </label>
                 <app-import-info title="Scouting" templateName="scouting-template" [columns]="scoutImportColumns" />
-                @if (scoutImportMsg()) { <span class="de-scout-import-msg">{{ scoutImportMsg() }}</span> }
+                @if (scoutImportMsg()) {
+                  <span class="de-scout-import-msg">{{ scoutImportMsg() }}</span>
+                }
               </div>
               @if (scoutWarnings().length) {
                 <div class="de-scout-warn">
                   <strong>⚠ {{ scoutWarnings().length }} note{{ scoutWarnings().length === 1 ? '' : 's' }}:</strong>
-                  <button type="button" class="de-scout-warn-x" (click)="scoutWarnings.set([])" title="Dismiss">×</button>
-                  <ul>@for (w of scoutWarnings(); track w) { <li>{{ w }}</li> }</ul>
+                  <button type="button" class="de-scout-warn-x" (click)="scoutWarnings.set([])" title="Dismiss">
+                    ×
+                  </button>
+                  <ul>
+                    @for (w of scoutWarnings(); track w) {
+                      <li>{{ w }}</li>
+                    }
+                  </ul>
                 </div>
               }
               @for (srv of scoutServers(); track srv.key) {
@@ -408,36 +638,98 @@ interface SetupServer {
                   <h4><span class="de-swatch" [style.background]="srv.color"></span> {{ srv.name }}</h4>
                   <label class="de-sd">
                     <span>Stellar Dynasty rank</span>
-                    <input type="number" min="1" inputmode="numeric" placeholder="e.g. 41" [value]="srv.sdRank" (input)="setSdRank(srv.key, $any($event.target).value)" />
+                    <input
+                      type="number"
+                      min="1"
+                      inputmode="numeric"
+                      placeholder="e.g. 41"
+                      [value]="srv.sdRank"
+                      (input)="setSdRank(srv.key, $any($event.target).value)"
+                    />
                   </label>
                   <h5>Alliances (top 4)</h5>
-                  <app-editable-grid [columns]="SCOUT_ALLIANCE_COLS()" [rows]="srv.alliances" [fixedRows]="4" [hideMove]="true" (rowsChange)="setScoutGrid(srv.key, 'alliances', $event)" />
+                  <app-editable-grid
+                    [columns]="SCOUT_ALLIANCE_COLS()"
+                    [rows]="srv.alliances"
+                    [fixedRows]="4"
+                    [hideMove]="true"
+                    (rowsChange)="setScoutGrid(srv.key, 'alliances', $event)"
+                  />
                   <h5>Players (top 15)</h5>
-                  <app-editable-grid [columns]="scoutPlayerCols(srv.tags)" [rows]="srv.players" [fixedRows]="15" [hideMove]="true" (rowsChange)="setScoutGrid(srv.key, 'players', $event)" />
+                  <app-editable-grid
+                    [columns]="scoutPlayerCols(srv.tags)"
+                    [rows]="srv.players"
+                    [fixedRows]="15"
+                    [hideMove]="true"
+                    (rowsChange)="setScoutGrid(srv.key, 'players', $event)"
+                  />
                 </div>
               }
             }
             @case ('serverTiers') {
               <h3>Server tiers</h3>
-              <p class="de-hint">Labels are fixed. Server rows derive from Event Setup; enter a count per bracket. Import supported.</p>
-              <app-editable-grid [columns]="tierCols()" [rows]="tierRows()" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setTiers($event)" />
+              <p class="de-hint">
+                Labels are fixed. Server rows derive from Event Setup; enter a count per bracket. Import supported.
+              </p>
+              <app-editable-grid
+                [columns]="tierCols()"
+                [rows]="tierRows()"
+                [fixedRows]="kCount()"
+                [hideMove]="true"
+                (rowsChange)="setTiers($event)"
+              />
             }
             @case ('serverDepth') {
               <h3>Server depth</h3>
               <h4>Power</h4>
-              <app-editable-grid [columns]="depthCols()" [rows]="depthRows('power')" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setDepth('power', $event)" />
+              <app-editable-grid
+                [columns]="depthCols()"
+                [rows]="depthRows('power')"
+                [fixedRows]="kCount()"
+                [hideMove]="true"
+                (rowsChange)="setDepth('power', $event)"
+              />
               <h4>Merit</h4>
-              <app-editable-grid [columns]="depthCols()" [rows]="depthRows('merits')" [fixedRows]="kCount()" [hideMove]="true" (rowsChange)="setDepth('merits', $event)" />
+              <app-editable-grid
+                [columns]="depthCols()"
+                [rows]="depthRows('merits')"
+                [fixedRows]="kCount()"
+                [hideMove]="true"
+                (rowsChange)="setDepth('merits', $event)"
+              />
             }
             @case ('placerGold') {
               <h3>Placer economy</h3>
-              <p class="de-hint">Gates (by transition), Pillars and Gen /h are <strong>derived from the live map</strong> (read-only) — occupy nodes on the Map tab to change them. Pillars grant buffs/achievements but no placer gold. Only Flags and the peak columns are entered here.</p>
-              <app-editable-grid [columns]="PLACER_COLS" [rows]="placerRows()" [fixedRows]="4" [hideMove]="true" (rowsChange)="setPlacer($event)" />
+              <p class="de-hint">
+                Gates (by transition), Pillars and Gen /h are <strong>derived from the live map</strong> (read-only) —
+                occupy nodes on the Map tab to change them. Pillars grant buffs/achievements but no placer gold. Only
+                Flags and the peak columns are entered here.
+              </p>
+              <app-editable-grid
+                [columns]="PLACER_COLS"
+                [rows]="placerRows()"
+                [fixedRows]="4"
+                [hideMove]="true"
+                (rowsChange)="setPlacer($event)"
+              />
             }
             @case ('achievements') {
               <h3>Achievements (manual)</h3>
-              <p class="de-hint">Only the achievements the dashboard can't derive from the map or points (occupation-point / timed feats). Columns are our live alliance tags from Event Setup. Enter a number per alliance@if (hasBoolAchievement()) {, or <strong>yes</strong>/<strong>no</strong> for pass/fail rows}. Everything else on the dashboard's achievements table is computed automatically.</p>
-              <app-editable-grid [columns]="achievementCols()" [rows]="achievementRows()" [fixedRows]="manualAchievements().length" [hideMove]="true" (rowsChange)="setAchievements($event)" />
+              <p class="de-hint">
+                Only the achievements the dashboard can't derive from the map or points (occupation-point / timed
+                feats). Columns are our live alliance tags from Event Setup. Enter a number per alliance
+                @if (hasBoolAchievement()) {
+                  , or <strong>yes</strong>/<strong>no</strong> for pass/fail rows
+                }
+                . Everything else on the dashboard's achievements table is computed automatically.
+              </p>
+              <app-editable-grid
+                [columns]="achievementCols()"
+                [rows]="achievementRows()"
+                [fixedRows]="manualAchievements().length"
+                [hideMove]="true"
+                (rowsChange)="setAchievements($event)"
+              />
             }
           }
         </section>
@@ -519,11 +811,15 @@ export class EventDataEditorPage {
   readonly isBehemoth = computed(() => this.cfg()?.persistentBar === 'behemothScore');
   /** 1v1 events colour us blue / opponent red (vs. corner colours). */
   readonly isDuel = computed(() => this.kCount() === 2);
+  /** Chaos Rift (1v1v1) has a triangular map with no fixed corner layout — so the
+   * corner column + diplomacy/RoE don't apply (3-sided war, not bilateral). */
+  readonly noCorners = computed(() => this.slug() === 'chaos-rift');
 
-  /** Row swatch colour for a setup server: us=blue / opp=red in a 1v1, else the
-   * map-corner colour. */
+  /** Row swatch colour for a setup server: us=blue / opp=red in a 1v1, a neutral
+   * grey when the event has no corner layout (CR), else the map-corner colour. */
   private serverColor(s: SetupServer): string {
     if (this.isDuel()) return s.num === this.ourNum ? US_BLUE : OPP_RED;
+    if (this.noCorners()) return '#8a90a5';
     return cornerColor(s.corner).color;
   }
 
@@ -644,7 +940,9 @@ export class EventDataEditorPage {
   // ── Behemoth Points + Bloodline Purity ──────────────────────────────────────
   /** Side labels for the score form (our server · opponent). */
   readonly ourScoreLabel = computed(() => fmtServer(this.ourNum, 'full'));
-  readonly oppScoreLabel = computed(() => (this.opponents()[0]?.num ? fmtServer(this.opponents()[0].num, 'full') : 'Opponent'));
+  readonly oppScoreLabel = computed(() =>
+    this.opponents()[0]?.num ? fmtServer(this.opponents()[0].num, 'full') : 'Opponent',
+  );
   /** Raw-text edit buffers so the inputs show EXACTLY what the admin types
    * (e.g. mid-decimal "3.9") instead of re-deriving/reformatting on every
    * keystroke — which would fight the cursor and block decimals. Keyed
@@ -815,11 +1113,12 @@ export class EventDataEditorPage {
 
   // ── column defs ──────────────────────────────────────────────────────────
   // In a 1v1 the corner is meaningless (colour is fixed blue=us / red=them and
-  // nothing reads the corner), so we drop that column. 4-kingdom events keep it
-  // — corner is what assigns each server its map colour there.
+  // nothing reads the corner), so we drop that column. CR (1v1v1) has no fixed
+  // corner layout either. 4-kingdom events keep it — corner assigns the map colour.
   readonly SETUP_COLS = computed<GridColumn[]>(() => {
     const cols: GridColumn[] = [{ key: 'num', label: 'Server #', width: '90px' }];
-    if (!this.isDuel()) cols.push({ key: 'corner', label: 'Corner', type: 'select', options: CORNER_NAMES, width: '110px' });
+    if (!this.isDuel() && !this.noCorners())
+      cols.push({ key: 'corner', label: 'Corner', type: 'select', options: CORNER_NAMES, width: '110px' });
     cols.push({ key: 'color', label: 'Colour', swatch: true, width: '70px' });
     cols.push({ key: 'alliances', label: 'Alliances (comma-separated tags)' });
     return cols;
@@ -871,10 +1170,15 @@ export class EventDataEditorPage {
     // Map only when the event actually has geometry.
     if (this.hasMap()) base.push({ id: 'map', label: 'Map' });
     // Prep events show stage points; land-war events show the kingdom scoreboard.
-    base.push({ id: 'kingdomPoints', label: this.isBehemoth() ? 'Behemoth points' : prep ? 'Stage points' : 'Kingdom points', missingKey: 'kingdomScoreboard' });
+    base.push({
+      id: 'kingdomPoints',
+      label: this.isBehemoth() ? 'Behemoth points' : prep ? 'Stage points' : 'Kingdom points',
+      missingKey: 'kingdomScoreboard',
+    });
     base.push({ id: 'alliancePoints', label: 'Alliance points', missingKey: 'alliancePoints' });
-    // Rules of Engagement is a land-war surface (no diplomacy on a prep-tug event).
-    if (!prep) base.push({ id: 'diplomacy', label: 'Diplomacy / ROE', missingKey: 'diplomacy' });
+    // Rules of Engagement is a bilateral land-war surface — no diplomacy on a
+    // prep-tug event, nor on CR (a 3-sided 1v1v1 with no per-opponent RoE).
+    if (!prep && !this.noCorners()) base.push({ id: 'diplomacy', label: 'Diplomacy / ROE', missingKey: 'diplomacy' });
     base.push({ id: 'scouting', label: 'Scouting', missingKey: 'scouting' });
     base.push({ id: 'serverTiers', label: 'Server tiers', missingKey: 'serverTiers' });
     base.push({ id: 'serverDepth', label: 'Server depth', missingKey: 'serverDepth' });
@@ -1011,7 +1315,14 @@ export class EventDataEditorPage {
           ourServer: fmtServer(this.ourNum, 'spaced'),
           ourAlliances: ourTags,
           kingdoms: ourTags.length
-            ? [{ server: fmtServer(this.ourNum, 'spaced'), display: fmtServer(this.ourNum, 'full'), us: true, alliances: ourTags }]
+            ? [
+                {
+                  server: fmtServer(this.ourNum, 'spaced'),
+                  display: fmtServer(this.ourNum, 'full'),
+                  us: true,
+                  alliances: ourTags,
+                },
+              ]
             : [],
         },
       };
@@ -1144,18 +1455,24 @@ export class EventDataEditorPage {
   }
   setSetupRows(rows: GridRow[]): void {
     const duel = this.isDuel();
+    const noCorners = this.noCorners();
     const kingdoms = rows.map(r => {
       const num = serverNumber(r['num']);
-      // 1v1 has no corner column; colour is fixed blue=us / red=them. 4-kingdom
-      // takes its colour (+rgb/bar) from the chosen corner.
+      // 1v1 has no corner column; colour is fixed blue=us / red=them. CR (1v1v1)
+      // has no corners → neutral grey. 4-kingdom takes its colour from the corner.
       const corner = r['corner'] ?? '';
       const us = num === this.ourNum;
       const cc = duel
         ? us
           ? { color: US_BLUE, rgb: US_BLUE_RGB, barColor: US_BLUE }
           : { color: OPP_RED, rgb: OPP_RED_RGB, barColor: OPP_RED }
-        : cornerColor(corner);
-      const alliances = (r['alliances'] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+        : noCorners
+          ? { color: '#8a90a5', rgb: '138,144,165', barColor: '#8a90a5' }
+          : cornerColor(corner);
+      const alliances = (r['alliances'] ?? '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
       return {
         server: fmtServer(num, 'spaced'), // normalized "Era 8" for data compatibility
         display: fmtServer(num, 'full'),
@@ -1171,7 +1488,8 @@ export class EventDataEditorPage {
     const ec: Doc = { ...this.ecObj(), kingdoms };
     ec['servers'] = kingdoms.map(k => k['server']);
     ec['ourServer'] = fmtServer(this.ourNum, 'spaced');
-    ec['ourAlliances'] = (this.setup().find(s => s.num === this.ourNum)?.alliances) ?? (kingdoms.find(k => k['us'])?.alliances ?? []);
+    ec['ourAlliances'] =
+      this.setup().find(s => s.num === this.ourNum)?.alliances ?? kingdoms.find(k => k['us'])?.alliances ?? [];
     // recompute ourAlliances from the edited rows
     const oursRow = kingdoms.find(k => k['us']);
     if (oursRow) ec['ourAlliances'] = oursRow['alliances'];
@@ -1182,7 +1500,13 @@ export class EventDataEditorPage {
   /** Default prep stage labels when the doc has no prep block yet (fresh TME). */
   // Five prep stages + the Invasion stage. Invasion isn't entered directly: you
   // enter the FINAL total and its points are inferred (final − Σ prep).
-  private static readonly TME_PREP_STAGES = ['Forging Gear', 'Enhancing Buildings', 'Enhancing Technologies', 'Unit Training', 'Power Boost'];
+  private static readonly TME_PREP_STAGES = [
+    'Forging Gear',
+    'Enhancing Buildings',
+    'Enhancing Technologies',
+    'Unit Training',
+    'Power Boost',
+  ];
   static readonly INVASION_LABEL = 'Invasion';
   private static readonly TME_STAGES = [...EventDataEditorPage.TME_PREP_STAGES, EventDataEditorPage.INVASION_LABEL];
 
@@ -1212,7 +1536,9 @@ export class EventDataEditorPage {
   /** When off (default) the stage cells are locked; the reconciler writes them. */
   readonly stageManual = signal(false);
 
-  readonly oppLabel = computed(() => this.opponents()[0]?.num ? fmtServer(this.opponents()[0].num, 'full') : 'Opponent');
+  readonly oppLabel = computed(() =>
+    this.opponents()[0]?.num ? fmtServer(this.opponents()[0].num, 'full') : 'Opponent',
+  );
 
   stageCols(): GridColumn[] {
     const locked = !this.stageManual();
@@ -1282,7 +1608,10 @@ export class EventDataEditorPage {
   /** True when the reconciler's selected stage is the Invasion stage — which
    * behaves differently: you enter the FINAL total, and the invasion points are
    * INFERRED as final − Σ(prep stages). */
-  readonly calcIsInvasion = computed(() => this.calcStage() === this.prepStageList().length - 1 && this.invasionIdx() === this.prepStageList().length - 1);
+  readonly calcIsInvasion = computed(
+    () =>
+      this.calcStage() === this.prepStageList().length - 1 && this.invasionIdx() === this.prepStageList().length - 1,
+  );
 
   /** Reconcile. Prep stages (1-5): set the current stage, true-up the PRIOR so
    * they sum to the grand total. Invasion stage: the grand total is the FINAL
@@ -1326,7 +1655,12 @@ export class EventDataEditorPage {
     const apply = (key: 'ours' | 'opp', stageVal: number | null, totalStr: string) => {
       const total = num(totalStr);
       if (total == null || !Number.isFinite(total)) return; // no grand total → skip this side
-      const r = reconcileStage(stages.map(s => s[key]), idx, stageVal, total);
+      const r = reconcileStage(
+        stages.map(s => s[key]),
+        idx,
+        stageVal,
+        total,
+      );
       r.values.forEach((v, i) => (stages[i][key] = v));
       if (r.clamped) warned = true;
     };
@@ -1347,7 +1681,9 @@ export class EventDataEditorPage {
   }
   scoreboardRows(): GridRow[] {
     const existing = (this.doc()['kingdomScoreboard'] as Doc[] | undefined) ?? [];
-    const pointsByServer = new Map(existing.map(r => [serverNumber(String(r['server'] ?? '')), String(r['points'] ?? '')]));
+    const pointsByServer = new Map(
+      existing.map(r => [serverNumber(String(r['server'] ?? '')), String(r['points'] ?? '')]),
+    );
     const rows = this.setup().map(s => ({
       server: fmtServer(s.num, 'full'),
       // 1v1 → us-blue / opp-red (serverColor); 4-kingdom → corner colour.
@@ -1370,7 +1706,10 @@ export class EventDataEditorPage {
    * Tags auto-populate from Event Setup (locked); only points are editable;
    * colour is us-blue / opp-red; no rank (entry order is irrelevant). */
   private alliancePtsSides(): { tag: string; side: 'us' | 'opp' }[] {
-    const sides: { tag: string; side: 'us' | 'opp' }[] = (this.ours()?.alliances ?? []).map(tag => ({ tag, side: 'us' }));
+    const sides: { tag: string; side: 'us' | 'opp' }[] = (this.ours()?.alliances ?? []).map(tag => ({
+      tag,
+      side: 'us',
+    }));
     if (this.isPrep()) {
       const opp = this.opponents()[0]?.alliances ?? [];
       for (const tag of opp.slice(0, 4)) sides.push({ tag, side: 'opp' });
@@ -1407,7 +1746,11 @@ export class EventDataEditorPage {
       const n = parseToUnit(v, 1);
       return Number.isFinite(n) ? n : 0;
     };
-    const entries = rows.map((r, i) => ({ tag: sides[i]?.tag ?? '', points: toRaw(r['points']), side: sides[i]?.side }));
+    const entries = rows.map((r, i) => ({
+      tag: sides[i]?.tag ?? '',
+      points: toRaw(r['points']),
+      side: sides[i]?.side,
+    }));
     this.patch('alliancePoints', entries);
     // TME's dashboard "Alliance Rankings" reads prep.ourRankings / oppRankings
     // (the normalizer re-ranks them), NOT alliancePoints — so for prep events we
@@ -1430,7 +1773,11 @@ export class EventDataEditorPage {
     for (const tab of cfg?.tabs ?? []) {
       for (const w of tab.widgets ?? []) {
         if (w.kind === 'achievements') {
-          const list = (w.options as { achievements?: { name: string; req: string; derive?: string; bool?: boolean }[] } | undefined)?.achievements ?? [];
+          const list =
+            (
+              w.options as
+                { achievements?: { name: string; req: string; derive?: string; bool?: boolean }[] } | undefined
+            )?.achievements ?? [];
           return list.filter(a => !a.derive).map(a => ({ name: a.name, req: a.req, bool: !!a.bool }));
         }
       }
@@ -1446,7 +1793,11 @@ export class EventDataEditorPage {
     // bool achievements (Tower/Aaru) render as a checkbox per alliance cell;
     // numeric ones stay text inputs — both live in the same tag columns, so the
     // checkbox is decided per-ROW via the achievement name.
-    const boolNames = new Set(this.manualAchievements().filter(a => a.bool).map(a => a.name));
+    const boolNames = new Set(
+      this.manualAchievements()
+        .filter(a => a.bool)
+        .map(a => a.name),
+    );
     const isBoolRow = (row: GridRow) => boolNames.has(String(row['name'] ?? ''));
     return [
       { key: 'name', label: 'Achievement', locked: true },
@@ -1592,7 +1943,15 @@ export class EventDataEditorPage {
       { key: 'merits', label: 'Merits' },
     ];
   }
-  scoutServers(): { key: string; name: string; color: string; tags: string[]; sdRank: string; alliances: GridRow[]; players: GridRow[] }[] {
+  scoutServers(): {
+    key: string;
+    name: string;
+    color: string;
+    tags: string[];
+    sdRank: string;
+    alliances: GridRow[];
+    players: GridRow[];
+  }[] {
     const research = this.obj(this.doc()['research']);
     const rosterFor = (num: number): Doc => {
       if (num === this.ourNum) return this.obj(research['ours']);
@@ -1618,10 +1977,18 @@ export class EventDataEditorPage {
           r.tag = tag;
           if (!r.name) r.name = ourNameByTag.get(tag) ?? '';
         } else if (!r) {
-          allianceRows.push({ tag, name: ourNameByTag.get(tag) ?? '', power: '', merits: '', crossBorder: '', rank: '' });
+          allianceRows.push({
+            tag,
+            name: ourNameByTag.get(tag) ?? '',
+            power: '',
+            merits: '',
+            crossBorder: '',
+            rank: '',
+          });
         }
       });
-      while (allianceRows.length < 4) allianceRows.push({ tag: '', name: '', power: '', merits: '', crossBorder: '', rank: '' });
+      while (allianceRows.length < 4)
+        allianceRows.push({ tag: '', name: '', power: '', merits: '', crossBorder: '', rank: '' });
       const aRanks = rankByDesc(allianceRows, 'power');
       allianceRows.forEach((r, i) => (r['rank'] = String(aRanks[i])));
 
@@ -1698,7 +2065,9 @@ export class EventDataEditorPage {
     const labels = this.obj(this.doc()['serverTiers'])['labels'] as string[] | undefined;
     // Keep stored labels only if they already cover all six brackets; otherwise
     // fall back to the canonical set so the 600M+ column always appears.
-    return labels && labels.length >= EventDataEditorPage.TIER_LABELS.length ? labels : [...EventDataEditorPage.TIER_LABELS];
+    return labels && labels.length >= EventDataEditorPage.TIER_LABELS.length
+      ? labels
+      : [...EventDataEditorPage.TIER_LABELS];
   }
   tierCols(): GridColumn[] {
     return [
@@ -1754,7 +2123,9 @@ export class EventDataEditorPage {
       // Show the stored value as "###.##M" so the editor matches the dashboard;
       // parseToMillions first so legacy raw numbers (487000000) also display as
       // "487M" — re-saving then normalises them in the DB. Blank stays blank.
-      this.depthRanks().forEach((_, i) => (row[`r${i}`] = vals[i] != null ? formatMillions(parseToMillions(vals[i])) : ''));
+      this.depthRanks().forEach(
+        (_, i) => (row[`r${i}`] = vals[i] != null ? formatMillions(parseToMillions(vals[i])) : ''),
+      );
       return row;
     });
   }
@@ -1783,7 +2154,7 @@ export class EventDataEditorPage {
   // ── Placer (DD) ──────────────────────────────────────────────────────────────
   placerRows(): GridRow[] {
     const tags = this.ours()?.alliances ?? [];
-    const existing = ((this.obj(this.doc()['placerGold'])['alliances'] as Doc[] | undefined) ?? []);
+    const existing = (this.obj(this.doc()['placerGold'])['alliances'] as Doc[] | undefined) ?? [];
     const byTag = new Map(existing.map(a => [String(a['tag'] ?? ''), a]));
     const holdings = this.mapHoldings();
     return Array.from({ length: 4 }, (_, i) => {
@@ -1833,8 +2204,19 @@ export class EventDataEditorPage {
   readonly scoutImportColumns: ImportColumn[] = [
     { key: 'type', required: true, example: 'player', help: 'alliance | player' },
     { key: 'server', required: true, aliases: ['kingdom'], example: 'Era #38', help: 'Era #, E#, or just the number' },
-    { key: 'name', required: true, aliases: ['player', 'ign'], example: 'Collin', help: 'player name, or alliance name for an alliance row' },
-    { key: 'alliance', aliases: ['tag'], example: 'eRa', help: 'the tag; on player rows it must match that server’s known tags or it’s left blank' },
+    {
+      key: 'name',
+      required: true,
+      aliases: ['player', 'ign'],
+      example: 'Collin',
+      help: 'player name, or alliance name for an alliance row',
+    },
+    {
+      key: 'alliance',
+      aliases: ['tag'],
+      example: 'eRa',
+      help: 'the tag; on player rows it must match that server’s known tags or it’s left blank',
+    },
     { key: 'power', aliases: ['pwr'], example: '337M', help: 'accepts 1.2B / 337M / 278,136,398' },
     { key: 'merits', aliases: ['merit', 'kp'], example: '68M', help: 'accepts 1.2B / 68M / commas' },
   ];
@@ -1849,7 +2231,11 @@ export class EventDataEditorPage {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const servers: ScoutServer[] = this.scoutServers().map(s => ({ num: serverNumber(s.name), key: s.key, tags: s.tags }));
+        const servers: ScoutServer[] = this.scoutServers().map(s => ({
+          num: serverNumber(s.name),
+          key: s.key,
+          tags: s.tags,
+        }));
         const res = mergeScoutingCsv(this.doc(), String(reader.result ?? ''), servers);
         this.doc.set(res.doc);
         this.scoutWarnings.set(res.warnings);
