@@ -448,7 +448,9 @@
     "subtitle": "Three-Kingdom Rift Battlefield · 1v1v1",
     "tabs": {
       "overview": "Overview",
-      "points": "Points & Rewards"
+      "points": "Points & Rewards",
+      "research": "Scouting",
+      "map": "Battlefield"
     },
     "stage": {
       "previewStart": "Preview Start",
@@ -471,6 +473,17 @@
     },
     "points": {
       "intro": "Governors earn Chaos Echoes and personal points continuously by gathering from Alchemy Pools, picking up Stellar Gifts, defeating Faction Monsters, and fighting Governors from other Kingdoms. Spend Chaos Echoes to strengthen Resonance and unlock additional powerful buffs."
+    },
+    "research": {
+      "alliances": "Enemy Kingdom Alliances",
+      "players": "Enemy Kingdom Players"
+    },
+    "map": {
+      "intro": "The Rift Battlefield is a triangular map — each of the three Kingdoms starts from one corner and fights toward the center. Troops enter via their Faction Spawn Point and revive there 15s after being defeated. Intruder Spawn Points sit along the three edges, where invaders respawn.",
+      "caption": "Rift Battlefield — 3-kingdom triangular map (in-game Map Details)"
+    },
+    "contest": {
+      "intro": "Every 10 minutes, 4 contest objectives (Faction Monsters) appear on the map. Join a contest to tickle points, but you must DEFEAT the monster before its respawn countdown ends — or the contest is lost."
     }
   }
 }

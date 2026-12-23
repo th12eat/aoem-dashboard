@@ -95,8 +95,9 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
       jumpToAnchor: 'session-schedule',
     },
   },
-  // No mapGeometry yet — the triangular node layout is still being mapped.
-  // No live kingdom scoreboard data yet either, so hide the persistent bar.
+  // No mapGeometry yet — the triangular node layout isn't fully mapped, so the
+  // Battlefield tab shows the static cropped Map Details image instead of the
+  // interactive map. No live kingdom scoreboard data yet, so hide the bar.
   persistentBar: 'none',
   dataSource: { kind: 'supabase', typeSlug: 'chaos-rift' },
   tabs: [
@@ -119,8 +120,8 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
               'The Rift Battlefield opens three times a day during the Contest Stage. No troop loss — contest freely. (Provisional — confirm in-client.)',
             columns: [{ header: 'What' }, { header: 'Detail', align: 'right', color: '#2fd27a' }, { header: 'Notes' }],
             rows: [
-              ['Format', '1v1v1', 'Three kingdoms, triangular map, each starts in a corner.'],
-              ['Round length', '5 days', 'First 2 days are the Preview phase; Contest follows.'],
+              ['Format', '1v1v1', 'Three Kingdoms, triangular map, each starts in a corner.'],
+              ['Round length', '5 days', '2-day Preview (buildup) + 3-day Contest Stage.'],
               ['Troops', '2 marches', 'Enter or leave the battlefield at any time.'],
               ['Respawn', '15 s', 'No units lost — defeated troops revive at your Faction Spawn Point.'],
               ['Merit cap', '600,000', 'Max Merits earnable per event from battles.'],
@@ -156,6 +157,78 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
       ],
     },
 
+    // ───────────────────────────── BATTLEFIELD (map + contest objectives) ─────
+    {
+      id: 'map',
+      labelKey: 'chaosrift.tabs.map',
+      widgets: [
+        {
+          kind: 'richText',
+          titleKey: 'chaosrift.map.battlefield',
+          options: {
+            paragraphKeys: ['chaosrift.map.intro'],
+            image: 'assets/chaos-rift-map.jpg',
+            imageAlt: 'Rift Battlefield — 3-kingdom triangular map (in-game Map Details)',
+          },
+        },
+        {
+          kind: 'specTable',
+          titleKey: 'chaosrift.map.elements',
+          options: {
+            intro: 'Map elements (from the in-game Map Details).',
+            columns: [{ header: 'Element' }, { header: 'What it is' }],
+            rows: [
+              ['Faction Spawn Point', "Your Kingdom's entry; troops revive here 15s after defeat."],
+              ['Intruder Spawn Point', 'Along the three edges — where invading Governors respawn.'],
+              ['Contest Point', 'Hosts a timed Faction-Monster contest (see below).'],
+              ['Gathering Point', 'A random Gathering Target appears every 5 min.'],
+              ['Faction Monsters', 'Roaming contest objectives (red routes on the map).'],
+            ],
+          },
+        },
+        {
+          kind: 'specTable',
+          titleKey: 'chaosrift.contest.objectives',
+          anchor: 'contest-objectives',
+          options: {
+            intro:
+              'Every 10 minutes, 4 contest objectives (Faction Monsters, ~450M units) appear. Joining a contest tickles points/echo per second; WINNING (defeat it before the respawn countdown) grants the lump reward. Fail to defeat it in time and the contest is lost.',
+            columns: [
+              { header: 'Objective' },
+              { header: 'Join (per sec)', align: 'right', color: '#2fd27a' },
+              { header: 'Win reward', align: 'right', color: '#2fd27a' },
+            ],
+            rows: [
+              ['Sandstorm Priest', '+30 pts / +15 echo', '10K kingdom · 10K pts · 6K echo'],
+              ['Redland Rioter', '+30 pts / +15 echo', '10K kingdom · 12K pts · 6K echo'],
+              ['Roaming Knight', '+30 pts / +15 echo', '10K kingdom · (pts) · (echo)'],
+              ['Storm Wolf (gather)', '—', '+750 pts · +375 echo (200K archers)'],
+            ],
+          },
+        },
+      ],
+    },
+
+    // ───────────────────────────── SCOUTING ─────────────────────────────
+    {
+      id: 'research',
+      labelKey: 'chaosrift.tabs.research',
+      widgets: [
+        {
+          kind: 'scoutingGrid',
+          bind: 'research',
+          titleKey: 'chaosrift.research.alliances',
+          options: { show: 'alliances' },
+        },
+        {
+          kind: 'scoutingGrid',
+          bind: 'research',
+          titleKey: 'chaosrift.research.players',
+          options: { show: 'players' },
+        },
+      ],
+    },
+
     // ───────────────────────────── POINTS & REWARDS ─────────────────────────────
     {
       id: 'points',
@@ -176,10 +249,16 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
               { header: 'Notes' },
             ],
             rows: [
+              [
+                'Contest objective (win)',
+                '10K kingdom + 10–12K pts + 6K echo',
+                'Defeat the Faction Monster before its countdown.',
+              ],
+              ['Contest objective (join)', '+30 pts/s + 15 echo/s', 'While contesting, even before the win.'],
               ['Stellar Gift pickup', '1.08K echoes + 2.16K pts', 'Spawns on the battlefield; grab them on the move.'],
-              ['Faction Monsters', 'echoes + points', 'Defeat the roaming monsters (red routes on the map).'],
+              ['Storm Wolf (gather)', '+750 pts + 375 echo', 'Smaller gather mob (200K archers).'],
               ['Alchemy Pools', 'echoes + points', 'Gather in-battlefield resource.'],
-              ['PvP eliminations', 'merits + points', 'Fight rival kingdoms — no troop loss this event.'],
+              ['PvP eliminations', 'merits + points', 'Fight rival Kingdoms — no troop loss this event.'],
               ['Merits (total cap)', '600,000', 'Maximum from battles over the whole event.'],
             ],
           },

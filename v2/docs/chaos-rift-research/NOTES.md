@@ -52,7 +52,17 @@ After entering, Governors continuously earn Chaos Echoes + points by:
 - defeating **Faction Monsters**
 - fighting Governors from other Kingdoms
 Every 10 minutes, **Desert Guardians, Wonder Outposts, and Relics** appear at random locations.
-(continuously awards Chaos Echoes + points to individual Governors — tail text cut off.)
+
+### Contest objectives / Faction Monsters (from screenshots, confirmed 2026-12-21)
+"Every 10 minutes, **4 objectives** appear on the map." / "The first is contesting key[...]"
+/ "You must defeat it before the respawn countdown ends, or the contest is lost."
+Named Faction Monsters seen (each **450,000,000 units**, timed "Disappears in mm:ss"):
+- **Sandstorm Priest** — Join Contest: +30/s Personal Points, +15/s Chaos Echo. Contest Won: 10,000 Kingdom Points, 10,000 Personal Points, (6,000) Chaos Echo.
+- **Redland Rioter** — Join Contest +30/s PP, +15/s Echo. Contest Won: 10,000 Kingdom Points, **12,000** Personal Points, 6,000 Chaos Echo. Actions: Attack / Focus Attack.
+- **Roaming Knight** — Join Contest +30/s PP, +15/s Echo. Contest Won: 10,000 Kingdom Points (+…). Attack / Focus Attack.
+Smaller gather-mob:
+- **Storm Wolf** — Archers 200,000; +750 Personal Points, +375 Chaos Echo (a gathering target, not a contest objective).
+So: Contest Points host a timed Faction-Monster contest; "join" tickles points/echo per second, winning the contest grants the lump Kingdom+Personal+Echo rewards. 4 spawn every 10 min; must be beaten before the countdown or the contest is lost.
 
 ## Other mechanics (from rules text)
 - Formidable foes from the past, Buildings once fought over, and lost Relics appear at random.
