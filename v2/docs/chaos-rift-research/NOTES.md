@@ -88,9 +88,15 @@ Examples (name · requirement · target):
 (Confirms point sources: Alchemy Pools, Stellar Gifts, Storm Wolf, Relic Contest,
 and friend-invites. Achievements stay part of this KvK.)
 
-## NOTE: no battlefield map in the resonance/achievements folder
-The "better map" expected there wasn't present (all 26 were resonance/quests).
-Current map asset = crop of map_uncropped.png (Map Details panel removed).
+## Map (updated 2026-12-23)
+Hi-res battlefield map WAS in the resonance/achievements folder after all —
+"WhatsApp Image 2026-12-23 at 2.47.01 PM.jpeg" (1560x720). Cropped the Map Details
+panel out cleanly → chaos-rift-map.jpg (700x660, replaces the earlier lower-res
+crop). Full source saved as map-hires-source.jpeg.
+Its Map Details text added two facts:
+- **Contest Target**: a random contest target appears at each Contest Point every 10 min.
+- **Desert Guardian**: Governors near a Desert Guardian count as contest participants
+  and earn ~150 Chaos Echo (stand near the Contest Point to count).
 
 ## Other mechanics (from rules text)
 - Formidable foes from the past, Buildings once fought over, and lost Relics appear at random.

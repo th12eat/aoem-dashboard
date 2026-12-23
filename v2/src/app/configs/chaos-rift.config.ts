@@ -168,7 +168,7 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
           options: {
             paragraphKeys: ['chaosrift.map.intro'],
             image: 'assets/chaos-rift-map.jpg',
-            imageAlt: 'Rift Battlefield — 3-kingdom triangular map (in-game Map Details)',
+            imageAlt: 'Rift Battlefield — triangular 3-kingdom map, each Kingdom starts in a corner',
           },
         },
         {
@@ -202,8 +202,11 @@ export const CHAOS_RIFT_CONFIG: EventDashboardConfig = {
               ['Sandstorm Priest', '+30 pts / +15 echo', '10K kingdom · 10K pts · 6K echo'],
               ['Redland Rioter', '+30 pts / +15 echo', '10K kingdom · 12K pts · 6K echo'],
               ['Roaming Knight', '+30 pts / +15 echo', '10K kingdom · (pts) · (echo)'],
+              ['Desert Guardian', 'participate nearby', '~150 echo (stand near the Contest Point to count)'],
               ['Storm Wolf (gather)', '—', '+750 pts · +375 echo (200K archers)'],
             ],
+            footnote:
+              'A random Contest Target appears at each Contest Point every 10 min. Governors near a Desert Guardian count as participants and earn Chaos Echo.',
           },
         },
       ],
