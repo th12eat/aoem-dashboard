@@ -122,13 +122,15 @@ interface SetupServer {
                 <label
                   ><span>End date (incl. recovery · derived)</span><input type="date" [value]="ec('eventEnd')" disabled
                 /></label>
-                <label
-                  ><span>Fight time (default 19:00 UTC)</span
-                  ><input
-                    [value]="ec('zeusTime')"
-                    (input)="setEc('zeusTime', $any($event.target).value)"
-                    placeholder="19:00 UTC"
-                /></label>
+                @if (!noCorners()) {
+                  <label
+                    ><span>Fight time (default 19:00 UTC)</span
+                    ><input
+                      [value]="ec('zeusTime')"
+                      (input)="setEc('zeusTime', $any($event.target).value)"
+                      placeholder="19:00 UTC"
+                  /></label>
+                }
                 @if (isBehemoth()) {
                   <label>
                     <span>Trial of Scion starts on</span>
@@ -148,7 +150,7 @@ interface SetupServer {
                   on (the game tends to start on the lowest server #, usually us).
                 </p>
               }
-              <h4>Kingdoms ({{ kCount() }} servers)</h4>
+              <h4>{{ noCorners() ? 'Our Kingdom' : 'Kingdoms (' + kCount() + ' servers)' }}</h4>
               @if (!isDuel() && !noCorners()) {
                 <p class="de-hint">
                   Enter each server's number (e.g. <code>8</code>), its map corner, and that server's alliance tags
@@ -156,14 +158,14 @@ interface SetupServer {
                 </p>
               } @else if (noCorners()) {
                 <p class="de-hint">
-                  1v1v1 — enter the <strong>3</strong> kingdoms' server numbers and alliance tags (comma-separated). No
-                  fixed corners on the Rift Battlefield.
+                  1v1v1 — matchups are random each session, so we only record <strong>our own</strong> server number and
+                  alliance tags here. (The opposing kingdoms per session go in the Sessions tab.)
                 </p>
               }
               <app-editable-grid
                 [columns]="SETUP_COLS()"
                 [rows]="setupRows()"
-                [fixedRows]="kCount()"
+                [fixedRows]="setupRowCount()"
                 [hideMove]="true"
                 (rowsChange)="setSetupRows($event)"
               />
@@ -851,6 +853,9 @@ export class EventDataEditorPage {
   /** Chaos Rift (1v1v1) has a triangular map with no fixed corner layout — so the
    * corner column + diplomacy/RoE don't apply (3-sided war, not bilateral). */
   readonly noCorners = computed(() => this.slug() === 'chaos-rift');
+  /** How many server rows the setup grid shows. CR records only OUR server
+   * (opponents are random per session); other events list every kingdom. */
+  readonly setupRowCount = computed(() => (this.noCorners() ? 1 : this.kCount()));
 
   /** Row swatch colour for a setup server: us=blue / opp=red in a 1v1, a neutral
    * grey when the event has no corner layout (CR), else the map-corner colour. */
@@ -1156,7 +1161,8 @@ export class EventDataEditorPage {
     const cols: GridColumn[] = [{ key: 'num', label: 'Server #', width: '90px' }];
     if (!this.isDuel() && !this.noCorners())
       cols.push({ key: 'corner', label: 'Corner', type: 'select', options: CORNER_NAMES, width: '110px' });
-    cols.push({ key: 'color', label: 'Colour', swatch: true, width: '70px' });
+    // CR has no fixed corner colour, so the swatch column is noise — drop it.
+    if (!this.noCorners()) cols.push({ key: 'color', label: 'Colour', swatch: true, width: '70px' });
     cols.push({ key: 'alliances', label: 'Alliances (comma-separated tags)' });
     return cols;
   });
@@ -1533,8 +1539,10 @@ export class EventDataEditorPage {
       alliances: s.alliances.join(', '),
     }));
     // seed to the fixed count (first row defaults to ours). In a 1v1 the colour
-    // is us-blue (row 0) / opp-red; else neutral until a corner is chosen.
-    while (rows.length < this.kCount()) {
+    // is us-blue (row 0) / opp-red; else neutral until a corner is chosen. CR
+    // records only OUR row (count 1).
+    const count = this.setupRowCount();
+    while (rows.length < count) {
       const isUs = rows.length === 0;
       rows.push({
         num: isUs ? String(this.ourNum) : '',
@@ -1543,7 +1551,7 @@ export class EventDataEditorPage {
         alliances: '',
       });
     }
-    return rows.slice(0, this.kCount());
+    return rows.slice(0, count);
   }
   setSetupRows(rows: GridRow[]): void {
     const duel = this.isDuel();

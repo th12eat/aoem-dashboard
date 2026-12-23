@@ -73,6 +73,7 @@ export const EVENT_DISPLAY_NAME: Record<string, string> = {
   primordial: 'Primordial Conflict',
   behemoth: 'Behemoth Conquest',
   tme: 'The Mightiest Empire',
+  'chaos-rift': 'Chaos Rift',
 };
 
 /** Full event name for a slug (falls back to the raw slug, uppercased, when
@@ -170,7 +171,11 @@ export function normalizeLegacy(e: RawHistoryEvent): HistoryEvent {
       const i = ranked.findIndex(r => r.s === server);
       return i >= 0 ? i + 1 : null;
     };
-    oppServers = entries.map(([server, rows]) => ({ server: normServerLabel(server), totals: topSum(rows), rank: rankOf(server) }));
+    oppServers = entries.map(([server, rows]) => ({
+      server: normServerLabel(server),
+      totals: topSum(rows),
+      rank: rankOf(server),
+    }));
     // combined opponent = average across servers (v1.0 collapsed view)
     const n = entries.length || 1;
     opp_ = {
